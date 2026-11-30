@@ -963,6 +963,15 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean fragmentDropAnimationEnabled = true; // Totem animation with prismarine shard on fragment drop
 
+    @SerialEntry
+    public boolean starforgedAnimationEnabled = true; // Big HUD + particle animation on the smithing state "Sternengeschmiedet"
+
+    @SerialEntry
+    public boolean statisticsTabEnabled = true; // Own tab on the vanilla statistics screen
+
+    @SerialEntry
+    public boolean itemViewerCraftCount = true; // Number of crafts in the Item Viewer tooltip
+
     // Material Tracker Settings
     @SerialEntry
     public boolean materialTrackerEnabled = true;
@@ -2098,6 +2107,12 @@ public class CCLiveUtilitiesConfig {
                                         .binding(true, () -> HANDLER.instance().showItemViewer, newVal -> HANDLER.instance().showItemViewer = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Herstellungen anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt im Tooltip eines Bauplans, wie oft das Item schon hergestellt wurde")))
+                                        .binding(true, () -> HANDLER.instance().itemViewerCraftCount, newVal -> HANDLER.instance().itemViewerCraftCount = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .option(Option.<String>createBuilder()
                                         .name(Component.literal("Maximale Slot-Anzahl"))
                                         .description(OptionDescription.of(Component.literal(
@@ -2109,6 +2124,15 @@ public class CCLiveUtilitiesConfig {
                                                     net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.onMaxSlotsConfigChanged();
                                                 })
                                         .controller(StringControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Statistiken"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Statistik-Tab anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Fügt der Statistikseite im Pausenmenü einen Tab mit CactusClicker Statistiken hinzu")))
+                                        .binding(true, () -> HANDLER.instance().statisticsTabEnabled, newVal -> HANDLER.instance().statisticsTabEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
@@ -2191,6 +2215,12 @@ public class CCLiveUtilitiesConfig {
                                         .name(Component.literal("Talismanfragment Animation"))
                                         .description(OptionDescription.of(Component.literal("Spielt die Totem-Animation mit einer Prismarinscherbe ab, wenn ein Talismanfragment gefunden wird")))
                                         .binding(true, () -> HANDLER.instance().fragmentDropAnimationEnabled, newVal -> HANDLER.instance().fragmentDropAnimationEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Sternengeschmiedet Animation"))
+                                        .description(OptionDescription.of(Component.literal("Spielt eine große Animation ab, wenn ein Item beim Schmied den Schmiedezustand Sternengeschmiedet erhält")))
+                                        .binding(true, () -> HANDLER.instance().starforgedAnimationEnabled, newVal -> HANDLER.instance().starforgedAnimationEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
@@ -2970,8 +3000,10 @@ public class CCLiveUtilitiesConfig {
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
+                .categories(net.felix.api.CCLiveAddons.configCategories())
                 .save(() -> {
                     HANDLER.save();
+                    net.felix.api.CCLiveAddons.saveOptions();
                 })
                 .build()
                 .generateScreen(parent);
