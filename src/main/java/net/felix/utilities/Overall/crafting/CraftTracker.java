@@ -18,7 +18,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.Community.leaderboards.collectors.SmithSkillCollector;
 import net.felix.utilities.Overall.eventsound.chat.EventSoundMatcher;
+import net.felix.utilities.Overall.itemviewer.search.ForgingConditionCalculator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -43,6 +45,9 @@ public final class CraftTracker {
 	static final long CLICK_MEMORY_MS = 120_000L;
 	/** How long a chat craft message stays linked to a following state message. */
 	static final long CRAFT_MESSAGE_MEMORY_MS = 5_000L;
+
+	/** Smith level from which "Sternengeschmiedet" is possible. */
+	static final int STAR_SMITH_LEVEL = 100;
 
 	private static final Pattern CRAFTED_PATTERN = Pattern.compile(
 			"^\\[Legend\\]\\s*(.+?)\\s+erfolgreich hergestellt!");
@@ -80,6 +85,8 @@ public final class CraftTracker {
 	private static final List<Listener> LISTENERS = new ArrayList<>();
 	private static final Map<String, CraftStats> STATS = new LinkedHashMap<>();
 	private static boolean loaded;
+	/** True if the last counted craft could have become "Sternengeschmiedet". */
+	private static boolean lastCraftStarPossible;
 
 	// Last blueprints clicked with "[Linksklick]: Herstellen": left click crafts one, shift + left click 10.
 	private static ItemStack lastSingleItem;
@@ -175,6 +182,11 @@ public final class CraftTracker {
 		return suffix > 0 ? name.substring(0, suffix).trim() : name;
 	}
 
+	/** {@code smithLevel} null (unknown) counts as too low, so the star rate only holds certain crafts. */
+	static boolean isStarPossible(Integer smithLevel, boolean itemAllowsStar) {
+		return smithLevel != null && smithLevel >= STAR_SMITH_LEVEL && itemAllowsStar;
+	}
+
 	/** True if a clicked item's name and a chat item name refer to the same item. */
 	static boolean sameItem(String clickedName, String chatName) {
 		String a = itemName(clickedName).toLowerCase(Locale.ROOT);
@@ -266,6 +278,12 @@ public final class CraftTracker {
 					String name = craftedName(line);
 					String item = name != null ? itemName(name) : recentBatchItemName(now);
 					stats().addCrafts(item, crafts);
+					lastCraftStarPossible = isStarPossible(
+							SmithSkillCollector.currentLevel(Minecraft.getInstance()),
+							ForgingConditionCalculator.canBeStarforged(item));
+					if (lastCraftStarPossible) {
+						stats().addStarCrafts(crafts);
+					}
 					save();
 					notifyListeners(listener -> listener.onCraft(item, crafts));
 				}
@@ -274,7 +292,8 @@ public final class CraftTracker {
 			}
 		}
 		if (starforged && count) {
-			stats().addStar();
+			boolean recent = lastCraftAtMs >= 0L && now - lastCraftAtMs <= CRAFT_MESSAGE_MEMORY_MS;
+			stats().addStar(recent && lastCraftStarPossible);
 			save();
 			notifyListeners(Listener::onStarforged);
 		}

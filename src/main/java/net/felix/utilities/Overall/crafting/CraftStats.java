@@ -2,6 +2,8 @@ package net.felix.utilities.Overall.crafting;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -10,6 +12,9 @@ public final class CraftStats {
 
 	private long crafts;
 	private long stars;
+	// Both only count crafts whose smith level and item score were known, so the rate is exact.
+	private long starCrafts;
+	private long starCraftStars;
 	private final Map<String, Long> items = new TreeMap<>();
 
 	public long crafts() {
@@ -23,6 +28,31 @@ public final class CraftStats {
 	/** How often the item was crafted. */
 	public long crafts(String itemName) {
 		return itemName == null ? 0L : items.getOrDefault(itemName, 0L);
+	}
+
+	/** Crafts that could have become "Sternengeschmiedet" (smith level and item score high enough). */
+	public long starCrafts() {
+		return starCrafts;
+	}
+
+	/** Stars that came from {@link #starCrafts()}; older stars are only part of {@link #stars()}. */
+	public long starCraftStars() {
+		return starCraftStars;
+	}
+
+	/** Stars per craft that could have become one (0..1), 0 without such crafts. */
+	public double starCraftRate() {
+		return starCrafts == 0L ? 0.0 : (double) starCraftStars / starCrafts;
+	}
+
+	/** Crafts per item, most crafted first. */
+	public Map<String, Long> itemsByCount() {
+		Map<String, Long> sorted = new LinkedHashMap<>();
+		// The sort is stable, so equal counts keep the name order of the tree map.
+		items.entrySet().stream()
+				.sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+				.forEach(entry -> sorted.put(entry.getKey(), entry.getValue()));
+		return sorted;
 	}
 
 	/** Stars per craft (0..1), 0 without crafts. */
@@ -41,14 +71,24 @@ public final class CraftStats {
 		}
 	}
 
-	void addStar() {
+	void addStarCrafts(int count) {
+		starCrafts += Math.max(0, count);
+	}
+
+	/** {@code fromStarCraft}: the star belongs to a craft counted by {@link #addStarCrafts}. */
+	void addStar(boolean fromStarCraft) {
 		stars++;
+		if (fromStarCraft) {
+			starCraftStars++;
+		}
 	}
 
 	JsonObject toJson() {
 		JsonObject json = new JsonObject();
 		json.addProperty("crafts", crafts);
 		json.addProperty("stars", stars);
+		json.addProperty("starCrafts", starCrafts);
+		json.addProperty("starCraftStars", starCraftStars);
 		JsonObject perItem = new JsonObject();
 		items.forEach(perItem::addProperty);
 		json.add("items", perItem);
@@ -57,13 +97,19 @@ public final class CraftStats {
 
 	static CraftStats fromJson(JsonObject json) {
 		CraftStats stats = new CraftStats();
-		stats.crafts = json.has("crafts") ? Math.max(0L, json.get("crafts").getAsLong()) : 0L;
-		stats.stars = json.has("stars") ? Math.max(0L, json.get("stars").getAsLong()) : 0L;
+		stats.crafts = count(json, "crafts");
+		stats.stars = count(json, "stars");
+		stats.starCrafts = count(json, "starCrafts");
+		stats.starCraftStars = count(json, "starCraftStars");
 		if (json.has("items")) {
 			for (Map.Entry<String, JsonElement> item : json.getAsJsonObject("items").entrySet()) {
 				stats.items.put(item.getKey(), Math.max(0L, item.getValue().getAsLong()));
 			}
 		}
 		return stats;
+	}
+
+	private static long count(JsonObject json, String key) {
+		return json.has(key) ? Math.max(0L, json.get(key).getAsLong()) : 0L;
 	}
 }

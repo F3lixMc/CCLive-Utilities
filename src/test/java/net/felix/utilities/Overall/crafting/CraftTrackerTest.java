@@ -17,6 +17,14 @@ class CraftTrackerTest {
 	}
 
 	@Test
+	void starNeedsSmithLevelAndItemScore() {
+		assertTrue(CraftTracker.isStarPossible(100, true));
+		assertFalse(CraftTracker.isStarPossible(99, true));
+		assertFalse(CraftTracker.isStarPossible(100, false));
+		assertFalse(CraftTracker.isStarPossible(null, true));
+	}
+
+	@Test
 	void parsesSingleCraftName() {
 		assertEquals("Schattenstahl Leggings",
 				CraftTracker.craftedName("[Legend] Schattenstahl Leggings erfolgreich hergestellt!"));
