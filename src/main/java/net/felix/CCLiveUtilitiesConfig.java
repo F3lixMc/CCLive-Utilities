@@ -2979,8 +2979,10 @@ public class CCLiveUtilitiesConfig {
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
+                .categories(net.felix.api.CCLiveAddons.configCategories())
                 .save(() -> {
                     HANDLER.save();
+                    net.felix.api.CCLiveAddons.saveOptions();
                 })
                 .build()
                 .generateScreen(parent);

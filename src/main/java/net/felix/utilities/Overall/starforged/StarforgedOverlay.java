@@ -1,22 +1,21 @@
 package net.felix.utilities.Overall.starforged;
 
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.argb;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.clamp01;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.easeInCubic;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.easeInQuad;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.easeOutBack;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.easeOutCubic;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.easeOutElastic;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.hsvToRgb;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.letterProgress;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.lerpRgb;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.progress;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.pulse;
-import static net.felix.utilities.Overall.starforged.StarforgedAnimationMath.shimmer;
+import static net.felix.utilities.Overall.animation.AnimationMath.argb;
+import static net.felix.utilities.Overall.animation.AnimationMath.clamp01;
+import static net.felix.utilities.Overall.animation.AnimationMath.easeInCubic;
+import static net.felix.utilities.Overall.animation.AnimationMath.easeInQuad;
+import static net.felix.utilities.Overall.animation.AnimationMath.easeOutBack;
+import static net.felix.utilities.Overall.animation.AnimationMath.easeOutCubic;
+import static net.felix.utilities.Overall.animation.AnimationMath.easeOutElastic;
+import static net.felix.utilities.Overall.animation.AnimationMath.hsvToRgb;
+import static net.felix.utilities.Overall.animation.AnimationMath.letterProgress;
+import static net.felix.utilities.Overall.animation.AnimationMath.lerpRgb;
+import static net.felix.utilities.Overall.animation.AnimationMath.progress;
+import static net.felix.utilities.Overall.animation.AnimationMath.pulse;
+import static net.felix.utilities.Overall.animation.AnimationMath.shimmer;
 
 import java.util.Random;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -203,7 +202,7 @@ final class StarforgedOverlay {
 		startedAtMs = Util.getMillis();
 	}
 
-	static void render(GuiGraphicsExtractor g, DeltaTracker tickCounter) {
+	static void render(GuiGraphicsExtractor g) {
 		if (startedAtMs < 0L) {
 			return;
 		}

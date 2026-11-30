@@ -1,5 +1,6 @@
 package net.felix.utilities.Overall.starforged;
 
+import net.felix.utilities.Overall.animation.AnimationMath;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -10,40 +11,40 @@ class StarforgedAnimationTest {
 
 	@Test
 	void detectsStarforgedSmithingMessage() {
-		assertTrue(StarforgedAnimationUtility.isStarforgedMessage(
+		assertTrue(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(
 				"[Legend] Schmiedezustand erhalten: [Sternengeschmiedet]"));
-		assertTrue(StarforgedAnimationUtility.isStarforgedMessage(
+		assertTrue(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(
 				"§r[Legend] Schmiedezustand erhalten: [Sterngeschmiedet] Schwert"));
-		assertTrue(StarforgedAnimationUtility.isStarforgedMessage(
+		assertTrue(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(
 				"[Legend] Schmiedezustand erhalten: [Starforged]"));
 	}
 
 	@Test
 	void ignoresOtherStatesAndPlayerChat() {
-		assertFalse(StarforgedAnimationUtility.isStarforgedMessage(
+		assertFalse(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(
 				"[Legend] Schmiedezustand erhalten: [Frostgeschmiedet]"));
-		assertFalse(StarforgedAnimationUtility.isStarforgedMessage(
+		assertFalse(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(
 				"Spieler >> [Legend] Schmiedezustand erhalten: [Sternengeschmiedet]"));
-		assertFalse(StarforgedAnimationUtility.isStarforgedMessage("Sternengeschmiedet"));
-		assertFalse(StarforgedAnimationUtility.isStarforgedMessage(null));
+		assertFalse(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage("Sternengeschmiedet"));
+		assertFalse(net.felix.utilities.Overall.crafting.CraftTracker.isStarforgedMessage(null));
 	}
 
 	@Test
 	void hsvToRgbHitsPrimaryColorsAndWraps() {
-		assertEquals(0xFF0000, StarforgedAnimationMath.hsvToRgb(0f, 1f, 1f));
-		assertEquals(0x00FF00, StarforgedAnimationMath.hsvToRgb(1f / 3f, 1f, 1f));
-		assertEquals(0x0000FF, StarforgedAnimationMath.hsvToRgb(2f / 3f, 1f, 1f));
-		assertEquals(0xFF0000, StarforgedAnimationMath.hsvToRgb(1f, 1f, 1f));
-		assertEquals(0xFF0000, StarforgedAnimationMath.hsvToRgb(-1f, 1f, 1f));
-		assertEquals(0xFFFFFF, StarforgedAnimationMath.hsvToRgb(0.4f, 0f, 1f));
+		assertEquals(0xFF0000, AnimationMath.hsvToRgb(0f, 1f, 1f));
+		assertEquals(0x00FF00, AnimationMath.hsvToRgb(1f / 3f, 1f, 1f));
+		assertEquals(0x0000FF, AnimationMath.hsvToRgb(2f / 3f, 1f, 1f));
+		assertEquals(0xFF0000, AnimationMath.hsvToRgb(1f, 1f, 1f));
+		assertEquals(0xFF0000, AnimationMath.hsvToRgb(-1f, 1f, 1f));
+		assertEquals(0xFFFFFF, AnimationMath.hsvToRgb(0.4f, 0f, 1f));
 	}
 
 	@Test
 	void pulseStartsFullAndDecays() {
-		assertEquals(0f, StarforgedAnimationMath.pulse(99f, 100f, 200f));
-		assertEquals(1f, StarforgedAnimationMath.pulse(100f, 100f, 200f));
-		assertEquals(0f, StarforgedAnimationMath.pulse(300f, 100f, 200f));
-		assertTrue(StarforgedAnimationMath.pulse(150f, 100f, 200f) < 1f);
+		assertEquals(0f, AnimationMath.pulse(99f, 100f, 200f));
+		assertEquals(1f, AnimationMath.pulse(100f, 100f, 200f));
+		assertEquals(0f, AnimationMath.pulse(300f, 100f, 200f));
+		assertTrue(AnimationMath.pulse(150f, 100f, 200f) < 1f);
 	}
 
 	@Test
