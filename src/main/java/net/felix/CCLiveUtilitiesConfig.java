@@ -963,6 +963,9 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean fragmentDropAnimationEnabled = true; // Totem animation with prismarine shard on fragment drop
 
+    @SerialEntry
+    public boolean starforgedAnimationEnabled = true; // Big HUD + particle animation on the smithing state "Sternengeschmiedet"
+
     // Material Tracker Settings
     @SerialEntry
     public boolean materialTrackerEnabled = true;
@@ -2193,6 +2196,12 @@ public class CCLiveUtilitiesConfig {
                                         .binding(true, () -> HANDLER.instance().fragmentDropAnimationEnabled, newVal -> HANDLER.instance().fragmentDropAnimationEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Sternengeschmiedet Animation"))
+                                        .description(OptionDescription.of(Component.literal("Spielt eine große Animation ab, wenn ein Item beim Schmied den Schmiedezustand Sternengeschmiedet erhält")))
+                                        .binding(true, () -> HANDLER.instance().starforgedAnimationEnabled, newVal -> HANDLER.instance().starforgedAnimationEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Animation Blocker"))
@@ -2970,8 +2979,10 @@ public class CCLiveUtilitiesConfig {
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
+                .categories(net.felix.api.CCLiveAddons.configCategories())
                 .save(() -> {
                     HANDLER.save();
+                    net.felix.api.CCLiveAddons.saveOptions();
                 })
                 .build()
                 .generateScreen(parent);
