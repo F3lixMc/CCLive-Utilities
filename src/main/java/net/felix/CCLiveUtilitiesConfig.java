@@ -620,6 +620,31 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean killsUtilityShowNextLevel = true; // "Nächste Ebene" Zeile anzeigen
 
+    // Shred tracker settings
+    @SerialEntry
+    public boolean shredTrackerEnabled = true;
+
+    @SerialEntry
+    public int shredTrackerX = 734;
+
+    @SerialEntry
+    public int shredTrackerY = 210;
+
+    @SerialEntry
+    public Color shredTrackerHeaderColor = new Color(0xFFFFFF00);
+
+    @SerialEntry
+    public Color shredTrackerTextColor = new Color(0xE6FFFFFF);
+
+    @SerialEntry
+    public boolean shredTrackerShowBackground = true;
+
+    @SerialEntry
+    public float shredTrackerScale = 1.0f;
+
+    @SerialEntry
+    public RateDisplayUnit shredTrackerRateUnit = RateDisplayUnit.PER_MINUTE;
+
     // Coin Tracker Settings
     @SerialEntry
     public boolean coinTrackerEnabled = true;
@@ -962,6 +987,15 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public boolean fragmentDropAnimationEnabled = true; // Totem animation with prismarine shard on fragment drop
+
+    @SerialEntry
+    public boolean starforgedAnimationEnabled = true; // Big HUD + particle animation on the smithing state "Sternengeschmiedet"
+
+    @SerialEntry
+    public boolean statisticsTabEnabled = true; // Own tab on the vanilla statistics screen
+
+    @SerialEntry
+    public boolean itemViewerCraftCount = true; // Number of crafts in the Item Viewer tooltip
 
     // Material Tracker Settings
     @SerialEntry
@@ -2098,6 +2132,12 @@ public class CCLiveUtilitiesConfig {
                                         .binding(true, () -> HANDLER.instance().showItemViewer, newVal -> HANDLER.instance().showItemViewer = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Herstellungen anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt im Tooltip eines Bauplans, wie oft das Item schon hergestellt wurde")))
+                                        .binding(true, () -> HANDLER.instance().itemViewerCraftCount, newVal -> HANDLER.instance().itemViewerCraftCount = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .option(Option.<String>createBuilder()
                                         .name(Component.literal("Maximale Slot-Anzahl"))
                                         .description(OptionDescription.of(Component.literal(
@@ -2109,6 +2149,15 @@ public class CCLiveUtilitiesConfig {
                                                     net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.onMaxSlotsConfigChanged();
                                                 })
                                         .controller(StringControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Statistiken"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Statistik-Tab anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Fügt der Statistikseite im Pausenmenü einen Tab mit CactusClicker Statistiken hinzu")))
+                                        .binding(true, () -> HANDLER.instance().statisticsTabEnabled, newVal -> HANDLER.instance().statisticsTabEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
@@ -2191,6 +2240,12 @@ public class CCLiveUtilitiesConfig {
                                         .name(Component.literal("Talismanfragment Animation"))
                                         .description(OptionDescription.of(Component.literal("Spielt die Totem-Animation mit einer Prismarinscherbe ab, wenn ein Talismanfragment gefunden wird")))
                                         .binding(true, () -> HANDLER.instance().fragmentDropAnimationEnabled, newVal -> HANDLER.instance().fragmentDropAnimationEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Sternengeschmiedet Animation"))
+                                        .description(OptionDescription.of(Component.literal("Spielt eine große Animation ab, wenn ein Item beim Schmied den Schmiedezustand Sternengeschmiedet erhält")))
+                                        .binding(true, () -> HANDLER.instance().starforgedAnimationEnabled, newVal -> HANDLER.instance().starforgedAnimationEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
@@ -2654,6 +2709,37 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Fetzen Tracker"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Fetzen Tracker aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in Aincraft-Ebenen die gefarmten Pergamentfetzen: jeder gefundene Bauplan zählt 1/3 seines Fetzen-Preises im Bauplan Shop")))
+                                        .binding(true, () -> HANDLER.instance().shredTrackerEnabled, newVal -> HANDLER.instance().shredTrackerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(rateUnitOption("Rate-Einheit",
+                                        "Rate-Einheit für Pergamentfetzen (X/min ↔ X/h)",
+                                        () -> HANDLER.instance().shredTrackerRateUnit,
+                                        v -> HANDLER.instance().shredTrackerRateUnit = v))
+                                .option(Option.<Color>createBuilder()
+                                        .name(Component.literal("Überschriftenfarbe"))
+                                        .description(OptionDescription.of(Component.literal("Farbe für die Überschrift im Fetzen Tracker")))
+                                        .binding(new Color(0xFFFFFF00), () -> HANDLER.instance().shredTrackerHeaderColor, newVal -> HANDLER.instance().shredTrackerHeaderColor = newVal)
+                                        .controller(ColorControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Color>createBuilder()
+                                        .name(Component.literal("Textfarbe"))
+                                        .description(OptionDescription.of(Component.literal("Farbe für den Text im Fetzen Tracker")))
+                                        .binding(new Color(0xE6FFFFFF), () -> HANDLER.instance().shredTrackerTextColor, newVal -> HANDLER.instance().shredTrackerTextColor = newVal)
+                                        .controller(ColorControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Hintergrund anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Schwarzen Hintergrund hinter dem Fetzen Tracker anzeigen oder ausblenden")))
+                                        .binding(true, () -> HANDLER.instance().shredTrackerShowBackground, newVal -> HANDLER.instance().shredTrackerShowBackground = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Karten"))
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Karten anzeigen"))
@@ -2970,8 +3056,10 @@ public class CCLiveUtilitiesConfig {
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
+                .categories(net.felix.api.CCLiveAddons.configCategories())
                 .save(() -> {
                     HANDLER.save();
+                    net.felix.api.CCLiveAddons.saveOptions();
                 })
                 .build()
                 .generateScreen(parent);

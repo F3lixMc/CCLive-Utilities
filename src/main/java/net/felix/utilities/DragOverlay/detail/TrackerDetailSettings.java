@@ -12,6 +12,7 @@ import net.felix.utilities.Aincraft.cardsstatues.overlay.CardsDraggableOverlay;
 import net.felix.utilities.Aincraft.cardsstatues.overlay.StatuesDraggableOverlay;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDisplayMode;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDraggableOverlay;
+import net.felix.utilities.Aincraft.shreds.ShredTracker;
 import net.felix.utilities.Factory.bosshp.BossHPDraggableOverlay;
 import net.felix.utilities.Factory.essencefarm.EssenceFarmDraggableOverlay;
 import net.felix.utilities.Factory.essencefarm.EssenceFarmSettingsScreen;
@@ -44,6 +45,9 @@ public final class TrackerDetailSettings {
     public static String title(DraggableOverlay overlay) {
         if (overlay instanceof CoinTrackerDraggableOverlay) {
             return "Coin Tracker";
+        }
+        if (overlay instanceof ShredTracker.Overlay) {
+            return "Fetzen Tracker";
         }
         if (overlay instanceof CardsDraggableOverlay) {
             return "Cards";
@@ -91,6 +95,17 @@ public final class TrackerDetailSettings {
                             () -> config.coinTrackerHeaderColor, value -> config.coinTrackerHeaderColor = value),
                     color("Textfarbe", "Farbe für den Text im Coin Tracker", new Color(0xE6FFFFFF),
                             () -> config.coinTrackerTextColor, value -> config.coinTrackerTextColor = value))));
+        } else if (overlay instanceof ShredTracker.Overlay) {
+            buttons.add(rateUnitToggle(
+                    () -> config.shredTrackerRateUnit,
+                    value -> config.shredTrackerRateUnit = value));
+            buttons.add(toggle("Hintergrund: " + onOff(config.shredTrackerShowBackground),
+                    () -> config.shredTrackerShowBackground = !config.shredTrackerShowBackground));
+            buttons.add(colors(returnTo, "Fetzen Tracker Farben", List.of(
+                    color("Überschriftenfarbe", "Farbe für die Überschrift im Fetzen Tracker", new Color(0xFFFFFF00),
+                            () -> config.shredTrackerHeaderColor, value -> config.shredTrackerHeaderColor = value),
+                    color("Textfarbe", "Farbe für den Text im Fetzen Tracker", new Color(0xE6FFFFFF),
+                            () -> config.shredTrackerTextColor, value -> config.shredTrackerTextColor = value))));
         } else if (overlay instanceof CardsDraggableOverlay) {
             buttons.add(toggle("Overlay-Typ: " + overlayTypeLabel(config.cardOverlayType),
                     () -> config.cardOverlayType = nextOverlayType(config.cardOverlayType)));
