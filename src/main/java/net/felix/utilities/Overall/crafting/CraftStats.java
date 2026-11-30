@@ -46,7 +46,7 @@ public final class CraftStats {
 		return starCrafts == 0L ? 0.0 : (double) starCraftStars / starCrafts;
 	}
 
-	/** Shreds ("Pergamentfetzen") the blueprints found on the floors are worth when dismantled. */
+	/** Shreds ("Pergamentfetzen") received according to chat. */
 	public long paperShreds() {
 		return paperShreds;
 	}

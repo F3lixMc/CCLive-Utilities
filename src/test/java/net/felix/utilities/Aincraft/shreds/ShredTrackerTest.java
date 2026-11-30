@@ -48,6 +48,14 @@ class ShredTrackerTest {
 	}
 
 	@Test
+	void readsReceivedShreds() {
+		assertEquals(6019, ShredTracker.received("[Legend] Du erhältst 6,019 Pergamentfetzen."));
+		assertEquals(673, ShredTracker.received("§7[§622:11§7] §r[Legend] Du erhältst 673 Pergamentfetzen."));
+		assertEquals(0, ShredTracker.received("Spieler >> [Legend] Du erhältst 673 Pergamentfetzen."));
+		assertEquals(0, ShredTracker.received("[Legend] Du erhältst Drachenzahn - [Bauplan]"));
+	}
+
+	@Test
 	void floorAndRate() {
 		assertEquals(38, ShredTracker.floorNumber("floor_38_2"));
 		assertEquals(-1, ShredTracker.floorNumber("overworld"));

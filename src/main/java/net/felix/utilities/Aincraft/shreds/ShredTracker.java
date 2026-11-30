@@ -42,9 +42,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Parchment shreds ("Pergamentfetzen") farmed on the Aincraft floors. A dismantled blueprint returns a third
- * of its shop price, so every blueprint drop in chat is worth that many shreds. The dismantle message is not
- * counted: it would count blueprints twice and leaves out kept ones (favorites are never dismantled). The total is
- * counted even with the overlay off.
+ * of its shop price, so the overlay counts that many shreds for every blueprint drop in chat. This is an estimate:
+ * favorites are not dismantled and the server rounds slightly differently. The statistics therefore only count the
+ * shreds really received according to chat, everywhere and even with the overlay off.
  */
 public final class ShredTracker {
 
@@ -53,6 +53,8 @@ public final class ShredTracker {
 	/** A dismantled blueprint returns its shop price divided by this. */
 	private static final int DISMANTLE_DIVISOR = 3;
 	private static final Pattern QUANTITY = Pattern.compile("\\+\\s*(\\d{1,4})x\\s+");
+	private static final Pattern RECEIVED = Pattern.compile(
+			"^(?:\\[\\d{1,2}:\\d{2}(?::\\d{2})?]\\s*)?\\[Legend]\\s*Du erhältst ([\\d.,]{1,20}) Pergamentfetzen");
 	private static final Pattern FLOOR = Pattern.compile("floor_(\\d{1,4})");
 
 	private static final int MIN_WIDTH = 120;
@@ -92,6 +94,16 @@ public final class ShredTracker {
 		}
 		String name = EventSoundMatcher.blueprintName(line);
 		return name == null || count <= 0 ? null : new Drop(name, count);
+	}
+
+	/** Shreds received according to an official chat line, 0 if it is another line. */
+	static long received(String rawLine) {
+		Matcher matcher = RECEIVED.matcher(EventSoundMatcher.normalize(rawLine));
+		if (!matcher.find()) {
+			return 0L;
+		}
+		String digits = matcher.group(1).replaceAll("[.,]", "");
+		return digits.matches("\\d{1,15}") ? Long.parseLong(digits) : 0L;
 	}
 
 	/** Shreds for dismantling a blueprint with this shop price, 0 if the price is unknown. */
@@ -150,14 +162,26 @@ public final class ShredTracker {
 		Minecraft client = Minecraft.getInstance();
 		// handleSystemChat runs twice per packet; only the client thread pass counts (see CraftTracker).
 		if (overlay || message == null || !client.isSameThread() || client.level == null
-				|| !CCLiveUtilitiesConfig.isModRuntimeEnabled() || !BossBarHudValueDecoder.isFloorDimension()
-				|| isShopOpen(client)) {
+				|| !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return;
 		}
+		// One packet may hold several lines (e.g. the rewards of a combo chest).
+		String[] lines = message.getString().split("\n");
+		for (String line : lines) {
+			long received = received(line);
+			if (received > 0L) {
+				CraftTracker.addPaperShreds(received);
+			}
+		}
+		if (BossBarHudValueDecoder.isFloorDimension() && !isShopOpen(client)) {
+			countDrops(client, lines);
+		}
+	}
+
+	private static void countDrops(Minecraft client, String[] lines) {
 		updateSession(client);
 		int floor = floorNumber(client.level.dimension().identifier().getPath());
-		// One packet may hold several lines (e.g. the rewards of a combo chest).
-		for (String line : message.getString().split("\n")) {
+		for (String line : lines) {
 			Drop drop = drop(line);
 			if (drop == null) {
 				continue;
@@ -169,7 +193,6 @@ public final class ShredTracker {
 			}
 			sessionShreds += shreds;
 			sessionBlueprints += drop.count();
-			CraftTracker.addPaperShreds(shreds);
 		}
 	}
 

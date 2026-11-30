@@ -252,7 +252,7 @@ public final class CraftTracker {
 		return STATS.computeIfAbsent(account, key -> new CraftStats());
 	}
 
-	/** Counts farmed shreds for the current account. */
+	/** Counts received shreds for the current account. */
 	public static void addPaperShreds(long count) {
 		stats().addPaperShreds(count);
 		save();
