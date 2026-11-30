@@ -52,6 +52,7 @@ public final class StatisticsTab extends GridLayoutTab {
 	static List<Row> rows(CraftStats stats) {
 		List<Row> rows = new ArrayList<>();
 		addCraftSection(rows, stats);
+		addFarmSection(rows, stats);
 		addItemSection(rows, stats.itemsByCount());
 		return rows;
 	}
@@ -65,6 +66,11 @@ public final class StatisticsTab extends GridLayoutTab {
 		rows.add(new Row("Sternquote", stats.starCrafts() == 0L ? "-"
 				: String.format(Locale.GERMANY, "%.2f %% (%,d / %,d)", stats.starCraftRate() * 100.0,
 						stats.starCraftStars(), stats.starCrafts())));
+	}
+
+	private static void addFarmSection(List<Row> rows, CraftStats stats) {
+		startSection(rows, "Aincraft");
+		rows.add(new Row("Pergamentfetzen gefarmt", number(stats.paperShreds())));
 	}
 
 	private static void addItemSection(List<Row> rows, Map<String, Long> items) {

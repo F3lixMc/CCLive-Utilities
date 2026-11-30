@@ -20,7 +20,10 @@ class CraftStatsTest {
 		stats.addStar(false);
 		stats.addStarCrafts(10);
 		stats.addStar(true);
+		stats.addPaperShreds(74);
+		stats.addPaperShreds(36);
 		CraftStats copy = CraftStats.fromJson(stats.toJson());
+		assertEquals(110, copy.paperShreds());
 		assertEquals(32, copy.crafts());
 		assertEquals(11, copy.crafts("Frostaxt"));
 		assertEquals(0, copy.crafts("Unbekannt"));

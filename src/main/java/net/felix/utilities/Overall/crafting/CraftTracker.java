@@ -252,6 +252,12 @@ public final class CraftTracker {
 		return STATS.computeIfAbsent(account, key -> new CraftStats());
 	}
 
+	/** Counts farmed shreds for the current account. */
+	public static void addPaperShreds(long count) {
+		stats().addPaperShreds(count);
+		save();
+	}
+
 	public static void handleIncomingMessage(Component message, boolean overlay) {
 		// handleSystemChat runs twice per packet: first on the network thread, which re-schedules it on the
 		// client thread. Only the client thread pass is used, otherwise every craft would be counted twice.

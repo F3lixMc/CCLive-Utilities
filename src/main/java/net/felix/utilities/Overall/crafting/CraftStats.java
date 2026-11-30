@@ -15,6 +15,7 @@ public final class CraftStats {
 	// Both only count crafts whose smith level and item score were known, so the rate is exact.
 	private long starCrafts;
 	private long starCraftStars;
+	private long paperShreds;
 	private final Map<String, Long> items = new TreeMap<>();
 
 	public long crafts() {
@@ -43,6 +44,11 @@ public final class CraftStats {
 	/** Stars per craft that could have become one (0..1), 0 without such crafts. */
 	public double starCraftRate() {
 		return starCrafts == 0L ? 0.0 : (double) starCraftStars / starCrafts;
+	}
+
+	/** Shreds ("Pergamentfetzen") the blueprints found on the floors are worth when dismantled. */
+	public long paperShreds() {
+		return paperShreds;
 	}
 
 	/** Crafts per item, most crafted first. */
@@ -83,12 +89,17 @@ public final class CraftStats {
 		}
 	}
 
+	void addPaperShreds(long count) {
+		paperShreds += Math.max(0L, count);
+	}
+
 	JsonObject toJson() {
 		JsonObject json = new JsonObject();
 		json.addProperty("crafts", crafts);
 		json.addProperty("stars", stars);
 		json.addProperty("starCrafts", starCrafts);
 		json.addProperty("starCraftStars", starCraftStars);
+		json.addProperty("paperShreds", paperShreds);
 		JsonObject perItem = new JsonObject();
 		items.forEach(perItem::addProperty);
 		json.add("items", perItem);
@@ -101,6 +112,7 @@ public final class CraftStats {
 		stats.stars = count(json, "stars");
 		stats.starCrafts = count(json, "starCrafts");
 		stats.starCraftStars = count(json, "starCraftStars");
+		stats.paperShreds = count(json, "paperShreds");
 		if (json.has("items")) {
 			for (Map.Entry<String, JsonElement> item : json.getAsJsonObject("items").entrySet()) {
 				stats.items.put(item.getKey(), Math.max(0L, item.getValue().getAsLong()));
