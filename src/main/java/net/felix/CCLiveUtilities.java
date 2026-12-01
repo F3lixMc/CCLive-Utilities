@@ -77,6 +77,7 @@ public class CCLiveUtilities implements ModInitializer {
 		net.felix.utilities.Farmworld.fishing.found.FishTrapFoundUtility.initialize();
 		UpdateCheckerUtility.initialize();
 		OverlayEditorUtility.initialize();
+		net.felix.utilities.Overall.ui.UiCommander.initialize();
 		KitFilterUtility.initialize();
 		DamageTrackingUtility.initialize();
 		net.felix.utilities.Aincraft.cointracker.CoinTrackerUtility.initialize();

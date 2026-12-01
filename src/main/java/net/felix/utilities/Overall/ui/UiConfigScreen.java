@@ -34,7 +34,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import net.felix.CCLiveUtilities;
+import net.felix.utilities.DragOverlay.keybind.DetailKeybindActions;
+import net.felix.utilities.DragOverlay.keybind.DetailKeybindCapture;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -67,8 +71,18 @@ public class UiConfigScreen extends Screen {
     private static final int RESET_SIZE = 14;
     private static final int TOGGLE_WIDTH = 28;
     private static final int DOT_SIZE = 4;
+    public static final String KEYBINDS_CATEGORY_ID = "keybinds:Tastenbelegung";
+    private static final String KEYBINDS_HINT = "Änderungen werden sofort gespeichert (unabhängig von Speichern/Abbrechen).";
 
     private static final Map<String, SessionState> SESSION_STATES = new HashMap<>();
+
+    /** Pure keybind input for unit-testable category grouping. */
+    public record KeybindRecord(String id, String categoryId, String categoryName, String displayName) {
+    }
+
+    /** Pure grouped keybind output produced by {@link #groupKeybinds(List)}. */
+    public record KeybindGroupRecord(String categoryId, String categoryName, List<KeybindRecord> entries) {
+    }
 
     /** Pure sidebar category input for unit-testable flattening. */
     public record SidebarGroup(String id, String name) {
@@ -95,10 +109,11 @@ public class UiConfigScreen extends Screen {
     }
 
     private record GroupModel(String id, String name, String description, boolean root,
-                              List<OptionRow> rows) {
+                              List<OptionRow> rows, List<KeybindRow> keybindRows) {
     }
 
-    private sealed interface ContentEntry permits GroupHeaderEntry, BreadcrumbEntry, OptionContentEntry, ActionContentEntry {
+    private sealed interface ContentEntry permits GroupHeaderEntry, BreadcrumbEntry, HintContentEntry,
+            OptionContentEntry, KeybindContentEntry, ActionContentEntry {
         int y();
         int height();
     }
@@ -109,10 +124,33 @@ public class UiConfigScreen extends Screen {
     private record BreadcrumbEntry(String breadcrumb, int y, int height) implements ContentEntry {
     }
 
+    private record HintContentEntry(String text, int y, int height) implements ContentEntry {
+    }
+
     private record OptionContentEntry(OptionRow row, int y, int height) implements ContentEntry {
     }
 
+    private record KeybindContentEntry(KeybindRow row, int y, int height) implements ContentEntry {
+    }
+
     private record ActionContentEntry(UiSearchIndex.Entry entry, int y, int height) implements ContentEntry {
+    }
+
+    private static final class KeybindRow {
+        final String groupId;
+        final String breadcrumb;
+        final String displayName;
+        final KeyMapping mapping;
+        final UiButton button;
+        UiSearchIndex.Entry searchEntry;
+
+        KeybindRow(String groupId, String breadcrumb, String displayName, KeyMapping mapping, UiButton button) {
+            this.groupId = groupId;
+            this.breadcrumb = breadcrumb;
+            this.displayName = displayName;
+            this.mapping = mapping;
+            this.button = button;
+        }
     }
 
     private record OptionRow(
@@ -133,9 +171,11 @@ public class UiConfigScreen extends Screen {
     private final SessionState session;
     private final UiSearchIndex searchIndex = new UiSearchIndex();
     private final Map<UiSearchIndex.Entry, OptionRow> entryToRow = new IdentityHashMap<>();
+    private final Map<UiSearchIndex.Entry, KeybindRow> entryToKeybindRow = new IdentityHashMap<>();
     private final Set<UiSearchIndex.Entry> dropsParentEntries = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<CategoryModel> categories = new ArrayList<>();
     private final List<OptionRow> allRows = new ArrayList<>();
+    private final List<KeybindRow> allKeybindRows = new ArrayList<>();
     private final List<SidebarCategory> sidebarCategories = new ArrayList<>();
     private final List<ContentEntry> visibleContent = new ArrayList<>();
     private final List<AbstractWidget> contentWidgets = new ArrayList<>();
@@ -242,7 +282,7 @@ public class UiConfigScreen extends Screen {
                         allRows.add(row);
                     }
                 }
-                groupModels.add(new GroupModel(grpId, grpName, grpDesc, root, groupRows));
+                groupModels.add(new GroupModel(grpId, grpName, grpDesc, root, groupRows, List.of()));
                 if (!root) {
                     sidebarGroups.add(new SidebarGroup(grpId, grpName));
                 }
@@ -251,6 +291,120 @@ public class UiConfigScreen extends Screen {
             categories.add(new CategoryModel(catId, catName, catTooltip, category, groupModels, false, null));
             sidebarCategories.add(new SidebarCategory(catId, catName, sidebarGroups));
         }
+
+        buildKeybindCategory();
+    }
+
+    /** Returns the sidebar group ID for a mod key mapping category. */
+    public static String keybindGroupId(KeyMapping.Category category) {
+        if (category == null || category.id() == null) {
+            return "keybinds/unknown";
+        }
+        return "keybinds/" + category.id();
+    }
+
+    /** Groups plain keybind records by category ID while preserving encounter order. */
+    public static List<KeybindGroupRecord> groupKeybinds(List<KeybindRecord> records) {
+        if (records == null || records.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<KeybindRecord>> grouped = new LinkedHashMap<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        for (KeybindRecord record : records) {
+            if (record == null || record.id() == null || record.id().isBlank()
+                    || record.categoryId() == null || record.categoryId().isBlank()) {
+                continue;
+            }
+            String catName = record.categoryName() == null || record.categoryName().isBlank()
+                    ? record.categoryId()
+                    : record.categoryName();
+            names.putIfAbsent(record.categoryId(), catName);
+            grouped.computeIfAbsent(record.categoryId(), k -> new ArrayList<>()).add(record);
+        }
+        List<KeybindGroupRecord> out = new ArrayList<>(grouped.size());
+        for (Map.Entry<String, List<KeybindRecord>> entry : grouped.entrySet()) {
+            out.add(new KeybindGroupRecord(entry.getKey(), names.get(entry.getKey()),
+                    Collections.unmodifiableList(entry.getValue())));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    private void buildKeybindCategory() {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.options == null || client.options.keyMappings == null) {
+            return;
+        }
+        List<KeybindRecord> records = new ArrayList<>();
+        Map<String, KeyMapping> byId = new HashMap<>();
+        int idx = 0;
+        for (KeyMapping mapping : client.options.keyMappings) {
+            if (mapping == null || mapping.getCategory() == null || mapping.getCategory().id() == null) {
+                continue;
+            }
+            if (!CCLiveUtilities.MOD_ID.equals(mapping.getCategory().id().getNamespace())) {
+                continue;
+            }
+            String groupId = keybindGroupId(mapping.getCategory());
+            String groupName = textOf(mapping.getCategory().label(), mapping.getCategory().id().getPath());
+            String displayName = Component.translatable(mapping.getName()).getString();
+            String id = (idx++) + ":" + mapping.getName();
+            records.add(new KeybindRecord(id, groupId, groupName, displayName));
+            byId.put(id, mapping);
+        }
+        List<KeybindGroupRecord> grouped = groupKeybinds(records);
+        if (grouped.isEmpty()) {
+            return;
+        }
+
+        List<GroupModel> groupModels = new ArrayList<>(grouped.size());
+        List<SidebarGroup> sidebarGroups = new ArrayList<>(grouped.size());
+        for (KeybindGroupRecord group : grouped) {
+            String grpId = group.categoryId();
+            String grpName = group.categoryName();
+            String breadcrumb = "Tastenbelegung > " + grpName;
+            List<KeybindRow> kbRows = new ArrayList<>(group.entries().size());
+            for (KeybindRecord rec : group.entries()) {
+                KeyMapping mapping = byId.get(rec.id());
+                if (mapping == null) {
+                    continue;
+                }
+                UiButton button = new UiButton(0, 0, 120, UiTheme.BUTTON_HEIGHT,
+                        Component.literal(DetailKeybindActions.buttonLabel(mapping)),
+                        UiButton.Variant.NORMAL,
+                        () -> {
+                            if (searchField != null) {
+                                searchField.setFocused(false);
+                            }
+                            DetailKeybindActions.begin(mapping);
+                        });
+                KeybindRow kbRow = new KeybindRow(grpId, breadcrumb, rec.displayName(), mapping, button);
+                String keyLabel = mapping.getTranslatedKeyMessage().getString();
+                UiSearchIndex.Entry indexEntry = searchIndex.add(
+                        rec.displayName(),
+                        breadcrumb,
+                        (grpName + " " + keyLabel).trim(),
+                        UiSearchIndex.SourceType.KEYBIND,
+                        () -> navigateTo(KEYBINDS_CATEGORY_ID, grpId)
+                );
+                kbRow.searchEntry = indexEntry;
+                entryToKeybindRow.put(indexEntry, kbRow);
+                kbRows.add(kbRow);
+                allKeybindRows.add(kbRow);
+            }
+            groupModels.add(new GroupModel(grpId, grpName, "", false, List.of(), kbRows));
+            sidebarGroups.add(new SidebarGroup(grpId, grpName));
+        }
+
+        categories.add(new CategoryModel(
+                KEYBINDS_CATEGORY_ID,
+                "Tastenbelegung",
+                "Tastenbelegungen für diese Mod",
+                null,
+                groupModels,
+                false,
+                null
+        ));
+        sidebarCategories.add(new SidebarCategory(KEYBINDS_CATEGORY_ID, "Tastenbelegung", sidebarGroups));
     }
 
     private OptionRow createOptionRow(String catId, String grpId, String breadcrumb,
@@ -437,6 +591,7 @@ public class UiConfigScreen extends Screen {
     }
 
     private void openClassicMenu() {
+        DetailKeybindActions.abort();
         closePopups();
         Minecraft client = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
         if (client == null) {
@@ -455,6 +610,7 @@ public class UiConfigScreen extends Screen {
         if (buttonOption == null || buttonOption.action() == null) {
             return;
         }
+        DetailKeybindActions.abort();
         closePopups();
         Minecraft client = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
         YACLScreen bridge = new YACLScreen(library, this) {
@@ -538,6 +694,7 @@ public class UiConfigScreen extends Screen {
         if (cat == null) {
             return;
         }
+        DetailKeybindActions.abort();
         closePopups();
         session.selectedCategoryId = cat.id();
         GroupModel grp = findGroup(cat, groupId);
@@ -558,6 +715,12 @@ public class UiConfigScreen extends Screen {
     }
 
     void copyConfigOptionsTo(UiSearchIndex target, Screen parentForOpen) {
+        copyConfigOptionsTo(target, parentForOpen, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    void copyConfigOptionsTo(UiSearchIndex target, Screen parentForOpen,
+                             Map<UiSearchIndex.Entry, UiSearchSources.CommanderMeta> metaOut) {
         if (target == null) {
             return;
         }
@@ -568,21 +731,101 @@ public class UiConfigScreen extends Screen {
             }
             String catId = row.categoryId();
             String grpId = row.groupId();
-            target.add(entry.title(), entry.path(), entry.keywords(), UiSearchIndex.SourceType.CONFIG_OPTION, () -> {
-                Minecraft client = Minecraft.getInstance();
-                if (client == null) {
-                    return;
-                }
-                Screen config = net.felix.CCLiveUtilitiesConfig.createConfigScreen(parentForOpen);
-                if (config instanceof UiConfigScreen uiConfig) {
-                    uiConfig.selectGroup(catId, grpId);
-                }
-                client.gui.setScreen(config);
-            });
+            UiSearchIndex.Entry added = target.add(
+                    entry.title(), entry.path(), entry.keywords(), UiSearchIndex.SourceType.CONFIG_OPTION, () -> {
+                        Minecraft client = Minecraft.getInstance();
+                        if (client == null) {
+                            return;
+                        }
+                        if (parentForOpen instanceof UiConfigScreen existingConfig) {
+                            existingConfig.selectGroup(catId, grpId);
+                            client.gui.setScreen(existingConfig);
+                            return;
+                        }
+                        Screen config = net.felix.CCLiveUtilitiesConfig.createConfigScreen(parentForOpen);
+                        if (config instanceof UiConfigScreen uiConfig) {
+                            uiConfig.selectGroup(catId, grpId);
+                        }
+                        client.gui.setScreen(config);
+                    });
+            if (metaOut != null && row.isToggle() && row.option() != null) {
+                Option<Boolean> boolOpt = (Option<Boolean>) row.option();
+                metaOut.put(added, new UiSearchSources.CommanderMeta(
+                        () -> Boolean.TRUE.equals(boolOpt.binding().getValue()),
+                        boolOpt::available,
+                        () -> {
+                            boolean next = !Boolean.TRUE.equals(boolOpt.binding().getValue());
+                            boolOpt.requestSet(next);
+                            if (!boolOpt.applyValue()) {
+                                boolOpt.binding().setValue(next);
+                            }
+                            if (library.saveFunction() != null) {
+                                library.saveFunction().run();
+                            } else {
+                                net.felix.CCLiveUtilitiesConfig.HANDLER.save();
+                            }
+                            if (parentForOpen instanceof UiConfigScreen existingConfig) {
+                                existingConfig.syncExternalOptionToggle(boolOpt);
+                            }
+                        },
+                        false
+                ));
+            }
         }
     }
 
+    /** Captures currently edited options before the Commander opens on top of this screen. */
+    public void captureEditedBeforeLeavingIfUnset() {
+        if (editedBeforeLeaving != null) {
+            return;
+        }
+        editedBeforeLeaving = Collections.newSetFromMap(new IdentityHashMap<>());
+        OptionUtils.forEachOptions(library, option -> {
+            if (option.changed()) {
+                editedBeforeLeaving.add(option);
+            }
+        });
+    }
+
+    /** Records currently edited options right before leaving for a child screen that returns here. */
+    public void prepareForExternalNavigation() {
+        DetailKeybindActions.abort();
+        closePopups();
+        setFocused(null);
+        editedBeforeLeaving = Collections.newSetFromMap(new IdentityHashMap<>());
+        OptionUtils.forEachOptions(library, option -> {
+            if (option.changed()) {
+                editedBeforeLeaving.add(option);
+            }
+        });
+    }
+
+    /** Shows the unsaved-changes confirmation dialog before running a navigation action. */
+    public void requestExternalNavigation(Runnable action) {
+        if (action == null) {
+            return;
+        }
+        DetailKeybindActions.abort();
+        closePopups();
+        setFocused(null);
+        pendingNavigationAction = action;
+        confirmDialogOpen = true;
+    }
+
+    /** Syncs an option toggled from the Commander so returning to this screen preserves the new state. */
+    void syncExternalOptionToggle(Option<?> toggled) {
+        if (toggled == null) {
+            return;
+        }
+        if (editedBeforeLeaving != null) {
+            editedBeforeLeaving.remove(toggled);
+        }
+        toggled.forgetPendingValue();
+        pendingSync = true;
+    }
+
     private void navigateTo(String catId, String grpId) {
+        DetailKeybindActions.abort();
         closePopups();
         session.selectedCategoryId = catId;
         session.selectedGroupId = grpId;
@@ -610,6 +853,7 @@ public class UiConfigScreen extends Screen {
             searchField.setResponder(value -> {
                 String next = value == null ? "" : value;
                 if (!next.equals(searchQuery)) {
+                    DetailKeybindActions.abort();
                     searchQuery = next;
                     closePopups();
                     contentScroll.setScrollOffset(0);
@@ -630,6 +874,9 @@ public class UiConfigScreen extends Screen {
             if (row.widget() != null) {
                 addWidget(row.widget());
             }
+        }
+        for (KeybindRow kbRow : allKeybindRows) {
+            addWidget(kbRow.button);
         }
 
         confirmSaveButton = new UiButton(0, 0, 76, UiTheme.BUTTON_HEIGHT, Component.literal("Speichern"),
@@ -683,6 +930,10 @@ public class UiConfigScreen extends Screen {
                 row.widget().active = false;
             }
         }
+        for (KeybindRow kbRow : allKeybindRows) {
+            kbRow.button.visible = false;
+            kbRow.button.active = false;
+        }
 
         int y = 0;
         if (searchQuery != null && !searchQuery.isBlank()) {
@@ -700,6 +951,7 @@ public class UiConfigScreen extends Screen {
                 y += BREADCRUMB_HEIGHT;
                 for (UiSearchIndex.Entry searchEntry : entry.getValue()) {
                     OptionRow row = entryToRow.get(searchEntry);
+                    KeybindRow kbRow = row == null ? entryToKeybindRow.get(searchEntry) : null;
                     if (row != null) {
                         int h = rowHeight(row);
                         visibleContent.add(new OptionContentEntry(row, y, h));
@@ -707,6 +959,10 @@ public class UiConfigScreen extends Screen {
                             contentWidgets.add(row.widget());
                         }
                         y += h;
+                    } else if (kbRow != null) {
+                        visibleContent.add(new KeybindContentEntry(kbRow, y, UiTheme.ROW));
+                        contentWidgets.add(kbRow.button);
+                        y += UiTheme.ROW;
                     } else {
                         visibleContent.add(new ActionContentEntry(searchEntry, y, UiTheme.ROW));
                         y += UiTheme.ROW;
@@ -717,39 +973,22 @@ public class UiConfigScreen extends Screen {
         } else {
             CategoryModel cat = findCategory(session.selectedCategoryId);
             if (cat != null) {
+                if (KEYBINDS_CATEGORY_ID.equals(cat.id())) {
+                    int hintH = hintHeight(KEYBINDS_HINT);
+                    visibleContent.add(new HintContentEntry(KEYBINDS_HINT, y, hintH));
+                    y += hintH + UiTheme.GAP;
+                }
                 if (cat.isPlaceholder()) {
                     // PlaceholderCategory has no groups; offer classic menu button directly.
                     // Handled in render if empty.
                 } else if (session.selectedGroupId != null) {
                     GroupModel grp = findGroup(cat, session.selectedGroupId);
                     if (grp != null) {
-                        if (!grp.root()) {
-                            visibleContent.add(new GroupHeaderEntry(grp.name(), grp.description(), y, HEADER_HEIGHT));
-                            y += HEADER_HEIGHT;
-                        }
-                        for (OptionRow row : grp.rows()) {
-                            int h = rowHeight(row);
-                            visibleContent.add(new OptionContentEntry(row, y, h));
-                            if (row.widget() != null) {
-                                contentWidgets.add(row.widget());
-                            }
-                            y += h;
-                        }
+                        y = appendGroupContent(grp, y);
                     }
                 } else {
                     for (GroupModel grp : cat.groups()) {
-                        if (!grp.root()) {
-                            visibleContent.add(new GroupHeaderEntry(grp.name(), grp.description(), y, HEADER_HEIGHT));
-                            y += HEADER_HEIGHT;
-                        }
-                        for (OptionRow row : grp.rows()) {
-                            int h = rowHeight(row);
-                            visibleContent.add(new OptionContentEntry(row, y, h));
-                            if (row.widget() != null) {
-                                contentWidgets.add(row.widget());
-                            }
-                            y += h;
-                        }
+                        y = appendGroupContent(grp, y);
                         y += UiTheme.GAP;
                     }
                 }
@@ -759,6 +998,33 @@ public class UiConfigScreen extends Screen {
         contentScroll.setViewHeight(bodyHeight());
         contentScroll.setContentHeight(y);
         syncContentLayout();
+    }
+
+    private int appendGroupContent(GroupModel grp, int y) {
+        if (!grp.root()) {
+            visibleContent.add(new GroupHeaderEntry(grp.name(), grp.description(), y, HEADER_HEIGHT));
+            y += HEADER_HEIGHT;
+        }
+        for (OptionRow row : grp.rows()) {
+            int h = rowHeight(row);
+            visibleContent.add(new OptionContentEntry(row, y, h));
+            if (row.widget() != null) {
+                contentWidgets.add(row.widget());
+            }
+            y += h;
+        }
+        for (KeybindRow kbRow : grp.keybindRows()) {
+            visibleContent.add(new KeybindContentEntry(kbRow, y, UiTheme.ROW));
+            contentWidgets.add(kbRow.button);
+            y += UiTheme.ROW;
+        }
+        return y;
+    }
+
+    private int hintHeight(String hint) {
+        int maxW = Math.max(40, rightContentWidth() - 12);
+        List<FormattedCharSequence> lines = this.font.split(Component.literal(hint), maxW);
+        return Math.max(16, lines.size() * (this.font.lineHeight + 2) + 4);
     }
 
     private int rowHeight(OptionRow row) {
@@ -783,23 +1049,32 @@ public class UiConfigScreen extends Screen {
         int controlRight = rx + listW;
 
         for (ContentEntry entry : visibleContent) {
-            if (!(entry instanceof OptionContentEntry optEntry)) {
-                continue;
-            }
-            OptionRow row = optEntry.row();
-            if (row.widget() == null) {
-                continue;
-            }
-            int rowY = top + optEntry.y() - scroll;
-            int wWidth = row.isToggle ? TOGGLE_WIDTH : controlWidth;
-            int wHeight = row.isToggle ? UiTheme.ROW : UiTheme.BUTTON_HEIGHT;
-            int wX = controlRight - wWidth;
-            int wY = rowY + (optEntry.height() - wHeight) / 2;
+            if (entry instanceof OptionContentEntry optEntry) {
+                OptionRow row = optEntry.row();
+                if (row.widget() == null) {
+                    continue;
+                }
+                int rowY = top + optEntry.y() - scroll;
+                int wWidth = row.isToggle ? TOGGLE_WIDTH : controlWidth;
+                int wHeight = row.isToggle ? UiTheme.ROW : UiTheme.BUTTON_HEIGHT;
+                int wX = controlRight - wWidth;
+                int wY = rowY + (optEntry.height() - wHeight) / 2;
 
-            row.widget().setX(wX);
-            row.widget().setY(wY);
-            row.widget().setWidth(wWidth);
-            row.widget().setHeight(wHeight);
+                row.widget().setX(wX);
+                row.widget().setY(wY);
+                row.widget().setWidth(wWidth);
+                row.widget().setHeight(wHeight);
+            } else if (entry instanceof KeybindContentEntry kbEntry) {
+                KeybindRow kbRow = kbEntry.row();
+                int rowY = top + kbEntry.y() - scroll;
+                int wX = controlRight - controlWidth;
+                int wY = rowY + (kbEntry.height() - UiTheme.BUTTON_HEIGHT) / 2;
+
+                kbRow.button.setX(wX);
+                kbRow.button.setY(wY);
+                kbRow.button.setWidth(controlWidth);
+                kbRow.button.setHeight(UiTheme.BUTTON_HEIGHT);
+            }
         }
 
         contentScroll.updateWidgetVisibility(rx, top, listW, viewH, contentWidgets);
@@ -1047,8 +1322,20 @@ public class UiConfigScreen extends Screen {
                 int ty = rowY + (crumb.height() - this.font.lineHeight) / 2;
                 context.text(this.font, shown, rx + 2, ty, UiTheme.ACCENT, false);
                 context.fill(rx + 2, rowY + crumb.height() - 2, rx + listW - 2, rowY + crumb.height() - 1, UiTheme.BORDER);
+            } else if (entry instanceof HintContentEntry hint) {
+                List<FormattedCharSequence> lines = this.font.split(Component.literal(hint.text()), Math.max(40, listW - 12));
+                int ly = rowY + 2;
+                for (FormattedCharSequence line : lines) {
+                    context.text(this.font, line, rx + 6, ly, UiTheme.TEXT_MUTED, false);
+                    ly += this.font.lineHeight + 2;
+                }
             } else if (entry instanceof OptionContentEntry optEntry) {
                 String tip = renderOptionRow(context, mouseX, mouseY, delta, optEntry, rx, rowY, listW, top, viewH);
+                if (tip != null) {
+                    hoveredTooltip = tip;
+                }
+            } else if (entry instanceof KeybindContentEntry kbEntry) {
+                String tip = renderKeybindRow(context, mouseX, mouseY, delta, kbEntry, rx, rowY, listW, top, viewH);
                 if (tip != null) {
                     hoveredTooltip = tip;
                 }
@@ -1105,26 +1392,12 @@ public class UiConfigScreen extends Screen {
 
         boolean showReset = canShowReset(row);
         int resetX = (widget != null ? widget.getX() : rx + listW) - RESET_SIZE - 4;
-        int resetY = rowY + (optEntry.height() - RESET_SIZE) / 2;
-        boolean resetHovered = showReset && inside(mouseX, mouseY, resetX, resetY, RESET_SIZE, RESET_SIZE)
-                && mouseY >= top && mouseY < top + viewH;
-        if (showReset) {
-            if (resetHovered) {
-                context.fill(resetX, resetY, resetX + RESET_SIZE, resetY + RESET_SIZE, UiTheme.SURFACE);
-                UiPanel.drawBorder(context, resetX, resetY, RESET_SIZE, RESET_SIZE, UiTheme.BORDER);
-            }
-            drawResetArrow(context, resetX, resetY, resetHovered ? UiTheme.ACCENT_HOVER : UiTheme.TEXT_MUTED);
-        }
+        boolean resetHovered = drawRowReset(context, showReset, resetX, rowY, optEntry.height(), mouseX, mouseY, top, viewH);
 
-        int labelX = rx + 8;
-        int labelLimitX = showReset ? resetX - 4 : (widget != null ? widget.getX() - 6 : rx + listW - 4);
-        int maxLabelW = Math.max(0, labelLimitX - labelX);
         String fullName = textOf(option.name(), "");
-        boolean nameTrimmed = this.font.width(fullName) > maxLabelW;
-        String shownName = trim(this.font, fullName, maxLabelW);
-        int labelY = rowY + (optEntry.height() - this.font.lineHeight) / 2;
-        int nameColor = available ? UiTheme.TEXT : UiTheme.TEXT_MUTED;
-        context.text(this.font, shownName, labelX, labelY, nameColor, false);
+        int labelLimitX = showReset ? resetX - 4 : (widget != null ? widget.getX() - 6 : rx + listW - 4);
+        boolean nameTrimmed = drawRowLabel(context, fullName, rx + 8, labelLimitX, rowY, optEntry.height(),
+                available ? UiTheme.TEXT : UiTheme.TEXT_MUTED);
 
         if (resetHovered) {
             return "Auf Standard zurücksetzen";
@@ -1145,6 +1418,61 @@ public class UiConfigScreen extends Screen {
             return desc;
         }
         return null;
+    }
+
+    private String renderKeybindRow(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
+                                    KeybindContentEntry kbEntry, int rx, int rowY, int listW, int top, int viewH) {
+        KeybindRow row = kbEntry.row();
+        boolean hovered = inside(mouseX, mouseY, rx, rowY, listW, kbEntry.height())
+                && mouseY >= top && mouseY < top + viewH;
+        if (hovered) {
+            context.fill(rx, rowY, rx + listW, rowY + kbEntry.height(), UiTheme.SURFACE_HOVER);
+        }
+
+        row.button.setMessage(Component.literal(DetailKeybindActions.buttonLabel(row.mapping)));
+        row.button.active = row.button.visible;
+        row.button.extractRenderState(context, mouseX, mouseY, delta);
+
+        boolean showReset = !row.mapping.isDefault();
+        int resetX = row.button.getX() - RESET_SIZE - 4;
+        boolean resetHovered = drawRowReset(context, showReset, resetX, rowY, kbEntry.height(), mouseX, mouseY, top, viewH);
+
+        int labelLimitX = showReset ? resetX - 4 : row.button.getX() - 6;
+        boolean nameTrimmed = drawRowLabel(context, row.displayName, rx + 8, labelLimitX, rowY, kbEntry.height(), UiTheme.TEXT);
+
+        if (resetHovered) {
+            return "Auf Standard zurücksetzen";
+        }
+        if (hovered && nameTrimmed && !row.displayName.isBlank()) {
+            return row.displayName;
+        }
+        return null;
+    }
+
+    private boolean drawRowReset(GuiGraphicsExtractor context, boolean showReset, int resetX, int rowY, int rowH,
+                                 int mouseX, int mouseY, int top, int viewH) {
+        if (!showReset) {
+            return false;
+        }
+        int resetY = rowY + (rowH - RESET_SIZE) / 2;
+        boolean resetHovered = inside(mouseX, mouseY, resetX, resetY, RESET_SIZE, RESET_SIZE)
+                && mouseY >= top && mouseY < top + viewH;
+        if (resetHovered) {
+            context.fill(resetX, resetY, resetX + RESET_SIZE, resetY + RESET_SIZE, UiTheme.SURFACE);
+            UiPanel.drawBorder(context, resetX, resetY, RESET_SIZE, RESET_SIZE, UiTheme.BORDER);
+        }
+        drawResetArrow(context, resetX, resetY, resetHovered ? UiTheme.ACCENT_HOVER : UiTheme.TEXT_MUTED);
+        return resetHovered;
+    }
+
+    private boolean drawRowLabel(GuiGraphicsExtractor context, String fullName, int labelX, int labelLimitX,
+                                 int rowY, int rowH, int color) {
+        int maxLabelW = Math.max(0, labelLimitX - labelX);
+        boolean trimmed = this.font.width(fullName) > maxLabelW;
+        String shown = trim(this.font, fullName, maxLabelW);
+        int labelY = rowY + (rowH - this.font.lineHeight) / 2;
+        context.text(this.font, shown, labelX, labelY, color, false);
+        return trimmed;
     }
 
     private String renderActionRow(GuiGraphicsExtractor context, int mouseX, int mouseY,
@@ -1274,6 +1602,7 @@ public class UiConfigScreen extends Screen {
         }
 
         if (legacyBtn == 0 && UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
+            DetailKeybindActions.abort();
             onClose();
             return true;
         }
@@ -1322,12 +1651,25 @@ public class UiConfigScreen extends Screen {
             }
         }
 
+        if (DetailKeybindCapture.isCapturing() && !isOverVisibleKeybindButton(mouseX, mouseY)) {
+            DetailKeybindActions.abort();
+        }
+
         boolean handled = super.mouseClicked(event, doubled);
         if (!handled && legacyBtn == 0) {
             setFocused(null);
         }
         trackOpenPopup();
         return handled;
+    }
+
+    private boolean isOverVisibleKeybindButton(double mouseX, double mouseY) {
+        for (KeybindRow kbRow : allKeybindRows) {
+            if (kbRow.button.visible && kbRow.button.isMouseOver(mouseX, mouseY)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void handleSidebarClick(double mouseX, double mouseY) {
@@ -1339,6 +1681,7 @@ public class UiConfigScreen extends Screen {
             return;
         }
         SidebarItem item = items.get(index);
+        DetailKeybindActions.abort();
         closePopups();
         if (item.isGroup()) {
             session.selectedCategoryId = item.categoryId();
@@ -1373,27 +1716,40 @@ public class UiConfigScreen extends Screen {
         int viewH = bodyHeight();
         int scroll = contentScroll.getScrollOffset();
         for (ContentEntry entry : visibleContent) {
-            if (!(entry instanceof OptionContentEntry optEntry)) {
-                continue;
-            }
-            OptionRow row = optEntry.row();
-            if (!canShowReset(row) || row.widget() == null) {
-                continue;
-            }
-            int rowY = top + optEntry.y() - scroll;
-            int resetX = row.widget().getX() - RESET_SIZE - 4;
-            int resetY = rowY + (optEntry.height() - RESET_SIZE) / 2;
-            if (inside(mouseX, mouseY, resetX, resetY, RESET_SIZE, RESET_SIZE)
-                    && mouseY >= top && mouseY < top + viewH) {
-                if (row.widget() instanceof UiSlider slider && slider.isEditing()) {
-                    slider.cancelEditing();
+            if (entry instanceof OptionContentEntry optEntry) {
+                OptionRow row = optEntry.row();
+                if (!canShowReset(row) || row.widget() == null) {
+                    continue;
                 }
-                if (row.widget() instanceof UiTextField textField) {
-                    textField.setFocused(false);
+                int rowY = top + optEntry.y() - scroll;
+                int resetX = row.widget().getX() - RESET_SIZE - 4;
+                int resetY = rowY + (optEntry.height() - RESET_SIZE) / 2;
+                if (inside(mouseX, mouseY, resetX, resetY, RESET_SIZE, RESET_SIZE)
+                        && mouseY >= top && mouseY < top + viewH) {
+                    if (row.widget() instanceof UiSlider slider && slider.isEditing()) {
+                        slider.cancelEditing();
+                    }
+                    if (row.widget() instanceof UiTextField textField) {
+                        textField.setFocused(false);
+                    }
+                    row.option().requestSetDefault();
+                    syncAllOptionStates();
+                    return true;
                 }
-                row.option().requestSetDefault();
-                syncAllOptionStates();
-                return true;
+            } else if (entry instanceof KeybindContentEntry kbEntry) {
+                KeybindRow kbRow = kbEntry.row();
+                if (kbRow.mapping.isDefault()) {
+                    continue;
+                }
+                int rowY = top + kbEntry.y() - scroll;
+                int resetX = kbRow.button.getX() - RESET_SIZE - 4;
+                int resetY = rowY + (kbEntry.height() - RESET_SIZE) / 2;
+                if (inside(mouseX, mouseY, resetX, resetY, RESET_SIZE, RESET_SIZE)
+                        && mouseY >= top && mouseY < top + viewH) {
+                    DetailKeybindActions.resetToDefault(kbRow.mapping);
+                    refreshKeybindSearchEntry(kbRow);
+                    return true;
+                }
             }
         }
         return false;
@@ -1425,6 +1781,7 @@ public class UiConfigScreen extends Screen {
         if (entry == null || entry.open() == null) {
             return;
         }
+        DetailKeybindActions.abort();
         closePopups();
         setFocused(null);
         if (dropsParentEntries.contains(entry) && hasPendingChanges()) {
@@ -1563,6 +1920,13 @@ public class UiConfigScreen extends Screen {
             }
             return true;
         }
+        if (DetailKeybindCapture.blocksModHotkeys()) {
+            if (DetailKeybindCapture.isCapturing()) {
+                DetailKeybindActions.onKey(event.key());
+                refreshAllKeybindSearchEntries();
+            }
+            return true;
+        }
         if (openDropdown != null && openDropdown.isOpen()) {
             boolean handled = openDropdown.keyPressed(event);
             if (!openDropdown.isOpen()) {
@@ -1608,7 +1972,7 @@ public class UiConfigScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (confirmDialogOpen) {
+        if (confirmDialogOpen || DetailKeybindCapture.blocksModHotkeys()) {
             return true;
         }
         if (openColorField != null && openColorField.isOpen()) {
@@ -1618,7 +1982,20 @@ public class UiConfigScreen extends Screen {
     }
 
     @Override
+    public void tick() {
+        super.tick();
+        DetailKeybindActions.tick();
+    }
+
+    @Override
+    public void removed() {
+        DetailKeybindActions.abort();
+        super.removed();
+    }
+
+    @Override
     public void onClose() {
+        DetailKeybindActions.abort();
         if (confirmDialogOpen) {
             confirmDialogOpen = false;
             pendingNavigationAction = null;
@@ -1638,6 +2015,7 @@ public class UiConfigScreen extends Screen {
     }
 
     private void saveAndClose() {
+        DetailKeybindActions.abort();
         closePopups();
         // A button click runs before the focus change, so commit a slider value that is still being typed.
         setFocused(null);
@@ -1667,6 +2045,7 @@ public class UiConfigScreen extends Screen {
     }
 
     private void cancelAndClose() {
+        DetailKeybindActions.abort();
         closePopups();
         OptionUtils.forEachOptions(library, Option::forgetPendingValue);
         finishConfirmOrClose();
@@ -1701,7 +2080,7 @@ public class UiConfigScreen extends Screen {
         }
     }
 
-    private boolean hasPendingChanges() {
+    public boolean hasPendingChanges() {
         final boolean[] changed = {false};
         OptionUtils.consumeOptions(library, option -> {
             if (option.changed()) {
@@ -1711,6 +2090,38 @@ public class UiConfigScreen extends Screen {
             return false;
         });
         return changed[0];
+    }
+
+    private void refreshAllKeybindSearchEntries() {
+        for (KeybindRow kbRow : allKeybindRows) {
+            refreshKeybindSearchEntry(kbRow);
+        }
+    }
+
+    private void refreshKeybindSearchEntry(KeybindRow kbRow) {
+        if (kbRow == null || kbRow.searchEntry == null) {
+            return;
+        }
+        String keyLabel = kbRow.mapping.getTranslatedKeyMessage().getString();
+        String groupName = kbRow.breadcrumb.startsWith("Tastenbelegung > ")
+                ? kbRow.breadcrumb.substring("Tastenbelegung > ".length())
+                : "";
+        String newKeywords = (groupName + " " + keyLabel).trim();
+        if (newKeywords.equals(kbRow.searchEntry.keywords())) {
+            return;
+        }
+        UiSearchIndex.Entry updated = new UiSearchIndex.Entry(
+                kbRow.searchEntry.title(),
+                kbRow.searchEntry.path(),
+                newKeywords,
+                kbRow.searchEntry.sourceType(),
+                kbRow.searchEntry.open()
+        );
+        if (searchIndex.replace(kbRow.searchEntry, updated)) {
+            entryToKeybindRow.remove(kbRow.searchEntry);
+            kbRow.searchEntry = updated;
+            entryToKeybindRow.put(updated, kbRow);
+        }
     }
 
     private boolean canShowReset(OptionRow row) {

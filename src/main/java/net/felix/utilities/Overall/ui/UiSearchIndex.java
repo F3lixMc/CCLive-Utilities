@@ -15,7 +15,8 @@ public final class UiSearchIndex {
         CONFIG_OPTION,
         F6_WIDGET,
         KEYBIND,
-        MENU
+        MENU,
+        COMMAND
     }
 
     public record Entry(
@@ -51,6 +52,18 @@ public final class UiSearchIndex {
         Entry entry = new Entry(title, path, keywords, sourceType, open);
         entries.add(entry);
         return entry;
+    }
+
+    public boolean replace(Entry oldEntry, Entry newEntry) {
+        if (oldEntry == null || newEntry == null) {
+            return false;
+        }
+        int idx = entries.indexOf(oldEntry);
+        if (idx < 0) {
+            return false;
+        }
+        entries.set(idx, newEntry);
+        return true;
     }
 
     public void clear() {

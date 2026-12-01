@@ -1,9 +1,21 @@
 package net.felix.utilities.Overall.ui;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.Community.chat.ignore.ChatIgnoreScreen;
@@ -29,7 +41,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +57,22 @@ public final class UiSearchSources {
     public static final String PATH_NPC_ALERTS = "NPC Alerts";
     public static final String PATH_KEYBINDS = "Tastenbelegung";
     public static final String PATH_MENU = "Menü";
+    public static final String PATH_COMMANDS = "Befehle";
+
+    public static final Set<String> MOD_COMMAND_ROOTS = Set.of(
+            "cclive", "bp", "cards-statues", "mats", "chat"
+    );
+
+    public record CommanderMeta(
+            BooleanSupplier toggleGetter,
+            BooleanSupplier toggleAvailable,
+            Runnable toggleAction,
+            boolean dropsParent
+    ) {
+        public boolean hasToggle() {
+            return toggleAction != null;
+        }
+    }
 
     public record F6WidgetSpec(String displayName, String overlayKey, List<String> detailLabels, Runnable open) {
     }
@@ -75,6 +102,7 @@ public final class UiSearchSources {
             case KEYBIND -> "Taste";
             case MENU -> "Menü";
             case CONFIG_OPTION -> "Option";
+            case COMMAND -> "Befehl";
         };
     }
 
@@ -184,14 +212,14 @@ public final class UiSearchSources {
     }
 
     /**
-     * Adds F6 widgets, NPC alerts, keybinds, and menus to the main config screen's search index.
+     * Adds F6 widgets, NPC alerts, and menus to the main config screen's search index.
+     * Keybinds are indexed directly by {@link UiConfigScreen} as editable rows.
      * Each source runs in its own try/catch so a single failure never breaks the screen.
      */
     public static void addConfigPageSources(UiSearchIndex index, Screen currentScreen,
                                             Set<UiSearchIndex.Entry> dropsParentOut) {
-        runSource("F6-Widgets", () -> addLiveF6Sources(index, currentScreen, null));
+        runSource("F6-Widgets", () -> addLiveF6Sources(index, currentScreen, null, null));
         runSource("NPC-Alerts", () -> addLiveNpcAlertSources(index, currentScreen));
-        runSource("Tastenbelegungen", () -> addLiveKeybindSources(index, currentScreen));
         runSource("Menüs", () -> addLiveMenuSources(index, currentScreen, dropsParentOut, false));
     }
 
@@ -200,11 +228,104 @@ public final class UiSearchSources {
      * list's search index. Each source runs in its own try/catch.
      */
     public static void addOverlayListSources(UiSearchIndex index, OverlayEditorScreen editor) {
-        runSource("F6-Detailoptionen", () -> addLiveF6Sources(index, editor, editor));
+        runSource("F6-Detailoptionen", () -> addLiveF6Sources(index, editor, editor, null));
         runSource("NPC-Alerts", () -> addLiveNpcAlertSources(index, editor));
         runSource("Tastenbelegungen", () -> addLiveKeybindSources(index, editor));
         runSource("Menüs", () -> addLiveMenuSources(index, editor, null, true));
-        runSource("Konfiguration", () -> addLiveConfigOptionSources(index, editor));
+        runSource("Konfiguration", () -> addLiveConfigOptionSources(index, editor, null));
+    }
+
+    /**
+     * Populates the Commander palette search index with all sources (config options, F6 widgets,
+     * NPC alerts, keybinds, menus, and no-argument client commands of this mod).
+     */
+    public static void addCommanderSources(UiSearchIndex index, Screen previousScreen,
+                                           Map<UiSearchIndex.Entry, CommanderMeta> metaOut) {
+        OverlayEditorScreen existingEditor = previousScreen instanceof OverlayEditorScreen editor ? editor : null;
+        Set<UiSearchIndex.Entry> dropsParent = Collections.newSetFromMap(new IdentityHashMap<>());
+        runSource("Konfiguration", () -> addLiveConfigOptionSources(index, previousScreen, metaOut));
+        runSource("F6-Widgets", () -> addLiveF6Sources(index, previousScreen, existingEditor, metaOut));
+        runSource("NPC-Alerts", () -> addLiveNpcAlertSources(index, previousScreen));
+        runSource("Tastenbelegungen", () -> addLiveKeybindSources(index, previousScreen));
+        runSource("Menüs", () -> addLiveMenuSources(index, previousScreen, dropsParent, existingEditor != null));
+        for (UiSearchIndex.Entry entry : dropsParent) {
+            metaOut.put(entry, new CommanderMeta(null, null, null, true));
+        }
+        runSource("Befehle", () -> addLiveCommandSources(index, metaOut));
+    }
+
+    /** Returns true for staff or dev command paths that must never be offered in the Commander. */
+    public static boolean isExcludedCommanderCommand(List<String> segments) {
+        if (segments == null || segments.isEmpty()) {
+            return true;
+        }
+        String first = segments.get(0);
+        if ("mod".equals(first) || "perms".equals(first) || "devtools".equals(first)) {
+            return true;
+        }
+        if (segments.size() >= 2 && "cclive".equals(first)) {
+            String second = segments.get(1);
+            return "mod".equals(second) || "perms".equals(second) || "devtools".equals(second);
+        }
+        return false;
+    }
+
+    /**
+     * Collects executable no-argument literal command paths from {@code dispatcher}, restricted to
+     * {@code allowedRoots}, respecting {@link CommandNode#canUse(Object)} and {@code excludedPath}.
+     */
+    public static <S> List<String> collectNoArgCommands(
+            CommandDispatcher<S> dispatcher,
+            S source,
+            Set<String> allowedRoots,
+            Predicate<List<String>> excludedPath) {
+        if (dispatcher == null || allowedRoots == null || allowedRoots.isEmpty()) {
+            return List.of();
+        }
+        Set<String> collected = new LinkedHashSet<>();
+        Set<CommandNode<S>> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (CommandNode<S> child : dispatcher.getRoot().getChildren()) {
+            if (!(child instanceof LiteralCommandNode<S> literal) || !allowedRoots.contains(literal.getName())) {
+                continue;
+            }
+            collectLiteralCommands(literal, source, new ArrayList<>(), excludedPath, collected, visited);
+        }
+        List<String> out = new ArrayList<>(collected);
+        Collections.sort(out);
+        return out;
+    }
+
+    private static <S> void collectLiteralCommands(
+            LiteralCommandNode<S> node,
+            S source,
+            List<String> prefix,
+            Predicate<List<String>> excludedPath,
+            Set<String> out,
+            Set<CommandNode<S>> visited) {
+        if (!visited.add(node)) {
+            return;
+        }
+        try {
+            if (source != null && !node.canUse(source)) {
+                return;
+            }
+            prefix.add(node.getName());
+            if (excludedPath != null && excludedPath.test(Collections.unmodifiableList(prefix))) {
+                prefix.remove(prefix.size() - 1);
+                return;
+            }
+            if (node.getCommand() != null) {
+                out.add(String.join(" ", prefix));
+            }
+            for (CommandNode<S> child : node.getChildren()) {
+                if (child instanceof LiteralCommandNode<S> literalChild) {
+                    collectLiteralCommands(literalChild, source, prefix, excludedPath, out, visited);
+                }
+            }
+            prefix.remove(prefix.size() - 1);
+        } finally {
+            visited.remove(node);
+        }
     }
 
     private static void runSource(String name, Runnable task) {
@@ -215,25 +336,49 @@ public final class UiSearchSources {
         }
     }
 
-    private static void addLiveF6Sources(UiSearchIndex index, Screen currentScreen, OverlayEditorScreen existingEditor) {
+    private static void addLiveF6Sources(UiSearchIndex index, Screen currentScreen,
+                                         OverlayEditorScreen existingEditor,
+                                         Map<UiSearchIndex.Entry, CommanderMeta> metaOut) {
         OverlayEditorScreen sourceEditor = existingEditor != null ? existingEditor : new OverlayEditorScreen(currentScreen);
         List<OverlayListPanel.Entry> entries = sourceEditor.buildOverlayListEntries();
         Minecraft client = Minecraft.getInstance();
         Font font = client != null ? client.font : null;
 
-        List<F6WidgetSpec> specs = new ArrayList<>(entries.size());
         for (OverlayListPanel.Entry entry : entries) {
+            if (entry.displayName() == null || entry.displayName().isBlank()) {
+                continue;
+            }
             DraggableOverlay overlay = entry.overlay();
             String key = overlay != null ? OverlayEditorScreen.overlayKey(overlay) : null;
             List<String> detailLabels = entry.hasDetails() && overlay != null
                     ? collectDetailLabels(overlay, font)
                     : List.of();
             Runnable open = existingEditor != null
-                    ? () -> existingEditor.openDetailPanelForEntry(entry)
+                    ? (entry.hasDetails()
+                            ? () -> existingEditor.openDetailPanelForEntry(entry)
+                            : existingEditor::openOverlayList)
                     : () -> OverlayEditorScreen.openFor(currentScreen, key);
-            specs.add(new F6WidgetSpec(entry.displayName(), key, detailLabels, open));
+            UiSearchIndex.Entry widgetEntry = index.add(
+                    entry.displayName(), PATH_F6, "", UiSearchIndex.SourceType.F6_WIDGET, open);
+            if (metaOut != null) {
+                BooleanSupplier getter = () -> entry.kitFilterGroup()
+                        ? CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled
+                        : (overlay != null && overlay.isConfigEnabled());
+                metaOut.put(widgetEntry, new CommanderMeta(
+                        getter,
+                        () -> true,
+                        () -> sourceEditor.toggleOverlayEntry(entry),
+                        false));
+            }
+            if (!detailLabels.isEmpty()) {
+                String detailPath = PATH_F6 + " > " + entry.displayName();
+                for (String detailLabel : detailLabels) {
+                    if (detailLabel != null && !detailLabel.isBlank()) {
+                        index.add(detailLabel, detailPath, "", UiSearchIndex.SourceType.F6_WIDGET, open);
+                    }
+                }
+            }
         }
-        addF6WidgetEntries(index, specs);
     }
 
     private static void addLiveNpcAlertSources(UiSearchIndex index, Screen currentScreen) {
@@ -268,14 +413,27 @@ public final class UiSearchSources {
             }
             String title = Component.translatable(mapping.getName()).getString();
             String keyLabel = mapping.getTranslatedKeyMessage().getString();
-            specs.add(new KeybindSpec(title, keyLabel, () -> {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc != null) {
-                    mc.gui.setScreen(new KeyBindsScreen(currentScreen, mc.options));
-                }
-            }));
+            String groupId = UiConfigScreen.keybindGroupId(mapping.getCategory());
+            specs.add(new KeybindSpec(title, keyLabel, () -> openConfigGroup(currentScreen, UiConfigScreen.KEYBINDS_CATEGORY_ID, groupId)));
         }
         addKeybindEntries(index, specs);
+    }
+
+    private static void openConfigGroup(Screen parent, String categoryId, String groupId) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return;
+        }
+        if (parent instanceof UiConfigScreen existingConfig) {
+            existingConfig.selectGroup(categoryId, groupId);
+            mc.gui.setScreen(existingConfig);
+            return;
+        }
+        Screen config = CCLiveUtilitiesConfig.createConfigScreen(parent);
+        if (config instanceof UiConfigScreen uiConfig) {
+            uiConfig.selectGroup(categoryId, groupId);
+        }
+        mc.gui.setScreen(config);
     }
 
     private static void addLiveMenuSources(UiSearchIndex index, Screen currentScreen,
@@ -338,10 +496,64 @@ public final class UiSearchSources {
         addMenuEntries(index, menus, dropsParentOut);
     }
 
-    private static void addLiveConfigOptionSources(UiSearchIndex index, Screen editorParent) {
-        Screen created = CCLiveUtilitiesConfig.createConfigScreen(editorParent);
+    private static void addLiveConfigOptionSources(UiSearchIndex index, Screen parentForOpen,
+                                                   Map<UiSearchIndex.Entry, CommanderMeta> metaOut) {
+        if (parentForOpen instanceof UiConfigScreen existingConfig && metaOut != null) {
+            existingConfig.copyConfigOptionsTo(index, existingConfig, metaOut);
+            return;
+        }
+        Screen created = CCLiveUtilitiesConfig.createConfigScreen(parentForOpen);
         if (created instanceof UiConfigScreen configScreen) {
-            configScreen.copyConfigOptionsTo(index, editorParent);
+            configScreen.copyConfigOptionsTo(index, parentForOpen, metaOut);
+        }
+    }
+
+    private static void addLiveCommandSources(UiSearchIndex index, Map<UiSearchIndex.Entry, CommanderMeta> metaOut) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        CommandDispatcher<FabricClientCommandSource> dispatcher = ClientCommands.getActiveDispatcher();
+        if (dispatcher == null) {
+            return;
+        }
+        if (!(client.player.connection.getSuggestionsProvider() instanceof FabricClientCommandSource source)) {
+            return;
+        }
+        List<String> commands = collectNoArgCommands(
+                dispatcher, source, MOD_COMMAND_ROOTS, UiSearchSources::isExcludedCommanderCommand);
+        for (String command : commands) {
+            UiSearchIndex.Entry entry = index.add(
+                    "/" + command,
+                    PATH_COMMANDS,
+                    command,
+                    UiSearchIndex.SourceType.COMMAND,
+                    () -> executeClientCommand(command)
+            );
+            if (metaOut != null) {
+                metaOut.put(entry, new CommanderMeta(null, null, null, true));
+            }
+        }
+    }
+
+    private static void executeClientCommand(String command) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        CommandDispatcher<FabricClientCommandSource> dispatcher = ClientCommands.getActiveDispatcher();
+        if (dispatcher == null) {
+            return;
+        }
+        if (!(client.player.connection.getSuggestionsProvider() instanceof FabricClientCommandSource source)) {
+            return;
+        }
+        try {
+            dispatcher.execute(command, source);
+        } catch (CommandSyntaxException e) {
+            source.sendError(Component.literal(e.getMessage()));
+        } catch (Exception e) {
+            LOGGER.error("Failed to run client command '/{}'", command, e);
         }
     }
 
