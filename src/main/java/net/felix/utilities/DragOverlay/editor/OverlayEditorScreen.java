@@ -920,13 +920,14 @@ public class OverlayEditorScreen extends Screen {
         if (!hasControlModifier(event.modifiers())) {
             return false;
         }
-        int keyCode = event.key();
+        // key() is the physical US key; shortcutKey() follows the keyboard layout (QWERTZ swaps Y and Z).
+        int keyCode = event.shortcutKey();
         boolean shift = hasShiftModifier(event.modifiers());
-        if (keyCode == InputConstants.KEY_Z && !shift) {
+        if (keyCode == 'z' && !shift) {
             restoreSnapshot(undoStack.undo(captureSnapshot()));
             return true;
         }
-        if (keyCode == InputConstants.KEY_Y || (keyCode == InputConstants.KEY_Z && shift)) {
+        if (keyCode == 'y' || (keyCode == 'z' && shift)) {
             restoreSnapshot(undoStack.redo(captureSnapshot()));
             return true;
         }
