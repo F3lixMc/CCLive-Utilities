@@ -2,7 +2,10 @@ package net.felix.utilities.DragOverlay.editor;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Overall.language.ModTexts;
 import net.felix.utilities.Aincraft.materials.tracker.MaterialTrackerDisplayMode;
@@ -69,7 +72,16 @@ public class OverlayEditorScreen extends Screen {
     private static final Identifier DOCK_MAGNET_ICON = Identifier.fromNamespaceAndPath("cclive-utilities", "textures/gui/magnet.png");
     private static final int MIN_OVERLAY_RESIZE_WIDTH = 20;
     private static final int MIN_OVERLAY_RESIZE_HEIGHT = 6;
-    
+    private static final int GUIDE_COLOR = 0xFF4C8DFF;
+    private static final int GROUP_FILL_COLOR = 0x304C8DFF;
+    private static final long ARROW_BURST_GAP_MS = 500L;
+
+    private record GroupMember(DraggableOverlay overlay, int startX, int startY, OverlayGroupGeometry.Bounds bounds) {
+    }
+
+    private record ResizeMember(DraggableOverlay overlay, float startScale) {
+    }
+
     private final List<DraggableOverlay> overlays = new ArrayList<>();
     private DraggableOverlay draggingOverlay = null;
     private DraggableOverlay resizingOverlay = null;
@@ -80,10 +92,38 @@ public class OverlayEditorScreen extends Screen {
     private int resizeStartWidth = 0;
     private int resizeStartHeight = 0;
     private int resizeStartOverlayX = 0; // Speichere die ursprüngliche X-Position beim Resize-Start
+    private int resizeStartOverlayY = 0;
     private int dragStartX = 0;
     private int dragStartY = 0;
     private boolean dragDetached = false;
     private OverlayDockSnap.Candidate snapOffer;
+    private int dragRawX = 0;
+    private int dragRawY = 0;
+    private OverlayGroupGeometry.Snap dragGuideSnap = null;
+
+    private final OverlayUndoStack undoStack = new OverlayUndoStack();
+    private OverlayUndoStack.Snapshot gestureBefore = null;
+    private DraggableOverlay selectedOverlay = null;
+
+    private boolean groupDragging = false;
+    private List<GroupMember> dragGroupMembers = List.of();
+    private OverlayGroupGeometry.Bounds dragGroupStartBounds = null;
+
+    private boolean groupResizing = false;
+    private List<ResizeMember> resizeGroupMembers = List.of();
+    private OverlayGroupGeometry.Bounds resizeGroupStartBounds = null;
+
+    private boolean arrowBurstOpen = false;
+    private long arrowBurstLastTime = 0L;
+    private OverlayUndoStack.Snapshot arrowBurstBefore = null;
+    private DraggableOverlay arrowBurstOverlay = null;
+    private boolean arrowBurstGroup = false;
+    private int arrowBurstDx = 0;
+    private int arrowBurstDy = 0;
+    private int arrowBurstRootStartX = 0;
+    private int arrowBurstRootStartY = 0;
+    private List<GroupMember> arrowBurstMembers = List.of();
+    private OverlayGroupGeometry.Bounds arrowBurstStartBounds = null;
     
     private Button doneButton;
     private Button resetButton;
@@ -621,6 +661,8 @@ public class OverlayEditorScreen extends Screen {
                 }
             }
         }
+        renderGuideLines(context);
+        renderSelectionAndGroupOutline(context, mouseX, mouseY);
         renderDockMarkers(context);
         
         // Render instructions
@@ -749,15 +791,416 @@ public class OverlayEditorScreen extends Screen {
             ModTexts.get("cclive.f6.instruction.move"),
             ModTexts.get("cclive.f6.instruction.resize"),
             ModTexts.get("cclive.f6.instruction.nudge"),
+            ModTexts.get("cclive.f6.instruction.group"),
+            ModTexts.get("cclive.f6.instruction.group_resize"),
+            ModTexts.get("cclive.f6.instruction.undo"),
+            ModTexts.get("cclive.f6.instruction.guides"),
             ModTexts.get("cclive.f6.instruction.close"),
             ModTexts.get("cclive.f6.instruction.buttons")
         };
-        int y = height - 104;
+        int y = height - 140;
         
         for (String instruction : instructions) {
             context.text(font, instruction, 10, y, 0xFFFFFFFF, false);
             y += 12;
         }
+    }
+
+    private boolean isShiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+    }
+
+    private boolean isAltDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LALT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RALT);
+    }
+
+    private static boolean hasShiftModifier(int modifiers) {
+        return (modifiers & InputConstants.MOD_SHIFT) != 0;
+    }
+
+    private static boolean hasControlModifier(int modifiers) {
+        return (modifiers & InputConstants.MOD_CONTROL) != 0;
+    }
+
+    private boolean settingsUiOpen() {
+        return overlaySettingsOpen || clipboardSettingsOpen || materialTrackerSettingsOpen
+                || killTrackerSettingsOpen || openTrackerDetail != null;
+    }
+
+    private OverlayGroupGeometry.Bounds boundsOf(DraggableOverlay overlay) {
+        return new OverlayGroupGeometry.Bounds(overlay.getX(), overlay.getY(),
+                OverlayDockLayout.shownWidth(overlay), OverlayDockLayout.shownHeight(overlay));
+    }
+
+    private String overlayKey(DraggableOverlay overlay, int index) {
+        String id = overlay.dockId();
+        return id != null && !id.isBlank() ? id : "#" + index;
+    }
+
+    private OverlayUndoStack.Snapshot captureSnapshot() {
+        Map<String, OverlayUndoStack.OverlayState> states = new LinkedHashMap<>();
+        for (int i = 0; i < overlays.size(); i++) {
+            DraggableOverlay overlay = overlays.get(i);
+            states.put(overlayKey(overlay, i),
+                    new OverlayUndoStack.OverlayState(overlay.undockedX(), overlay.undockedY(), overlay.getScale()));
+        }
+        return new OverlayUndoStack.Snapshot(states, OverlayDockStore.links());
+    }
+
+    private void pushUndo(OverlayUndoStack.Snapshot before) {
+        if (before != null) {
+            undoStack.push(before, captureSnapshot());
+        }
+    }
+
+    private void restoreSnapshot(OverlayUndoStack.Snapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        for (int i = 0; i < overlays.size(); i++) {
+            OverlayUndoStack.OverlayState state = snapshot.overlays().get(overlayKey(overlays.get(i), i));
+            if (state != null && Float.isFinite(state.scale())) {
+                overlays.get(i).setScale(state.scale());
+            }
+        }
+        for (int i = 0; i < overlays.size(); i++) {
+            OverlayUndoStack.OverlayState state = snapshot.overlays().get(overlayKey(overlays.get(i), i));
+            if (state != null) {
+                overlays.get(i).setPosition(state.undockedX(), state.undockedY());
+            }
+        }
+        OverlayDockStore.replaceAll(snapshot.links());
+        OverlayDockLayout.invalidatePositions();
+        OverlayDockLayout.syncEditor(overlays, width, height);
+        CCLiveUtilitiesConfig.HANDLER.save();
+    }
+
+    private boolean handleUndoRedo(net.minecraft.client.input.KeyEvent event) {
+        if (settingsUiOpen() || getFocused() instanceof net.minecraft.client.gui.components.EditBox
+                || (transparencySlider != null && getFocused() == transparencySlider)) {
+            return false;
+        }
+        if (!hasControlModifier(event.modifiers())) {
+            return false;
+        }
+        int keyCode = event.key();
+        boolean shift = hasShiftModifier(event.modifiers());
+        if (keyCode == InputConstants.KEY_Z && !shift) {
+            restoreSnapshot(undoStack.undo(captureSnapshot()));
+            return true;
+        }
+        if (keyCode == InputConstants.KEY_Y || (keyCode == InputConstants.KEY_Z && shift)) {
+            restoreSnapshot(undoStack.redo(captureSnapshot()));
+            return true;
+        }
+        return false;
+    }
+
+    private Set<String> groupIds(DraggableOverlay root) {
+        if (root == null) {
+            return Set.of();
+        }
+        return OverlayGroupGeometry.component(root.dockId(), OverlayDockStore.links());
+    }
+
+    private List<GroupMember> groupMembers(DraggableOverlay root, Set<String> ids) {
+        List<GroupMember> members = new ArrayList<>();
+        if (ids == null || ids.isEmpty()) {
+            return members;
+        }
+        for (DraggableOverlay overlay : overlays) {
+            String id = overlay.dockId();
+            if (id != null && ids.contains(id)) {
+                members.add(new GroupMember(overlay, overlay.getX(), overlay.getY(), boundsOf(overlay)));
+            }
+        }
+        return members;
+    }
+
+    private OverlayGroupGeometry.Bounds unionOf(List<GroupMember> members) {
+        List<OverlayGroupGeometry.Member> records = new ArrayList<>();
+        for (GroupMember member : members) {
+            records.add(new OverlayGroupGeometry.Member(member.overlay().dockId(),
+                    member.bounds().x(), member.bounds().y(), member.bounds().w(), member.bounds().h(),
+                    member.overlay().isDrawnInEditor()));
+        }
+        return OverlayGroupGeometry.union(records);
+    }
+
+    private List<OverlayGroupGeometry.Bounds> otherBounds(Set<String> excludedIds) {
+        List<OverlayGroupGeometry.Bounds> others = new ArrayList<>();
+        for (DraggableOverlay overlay : overlays) {
+            if (!overlay.isDrawnInEditor()) {
+                continue;
+            }
+            String id = overlay.dockId();
+            if (id != null && excludedIds != null && excludedIds.contains(id)) {
+                continue;
+            }
+            others.add(boundsOf(overlay));
+        }
+        return others;
+    }
+
+    private boolean hasDockCandidate(int x, int y) {
+        if (!dragDetached || !OverlayDockStore.isMagnetEnabled() || draggingOverlay == null) {
+            return false;
+        }
+        String id = draggingOverlay.dockId();
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        return OverlayDockSnap.findBest(id,
+                new OverlayDockRect(x, y, OverlayDockLayout.shownWidth(draggingOverlay),
+                        OverlayDockLayout.shownHeight(draggingOverlay)),
+                snapParticipants(id), null, true, OverlayDockStore.links(), width, height) != null;
+    }
+
+    private void applyGroupDrag(int mouseX, int mouseY, Set<String> ids) {
+        int rawRootX = mouseX - dragOffsetX;
+        int rawRootY = mouseY - dragOffsetY;
+        int rawDx = rawRootX - dragStartX;
+        int rawDy = rawRootY - dragStartY;
+        dragRawX = rawRootX;
+        dragRawY = rawRootY;
+        dragGuideSnap = null;
+
+        OverlayGroupGeometry.Delta delta = OverlayGroupGeometry.clampDelta(
+                dragGroupStartBounds, new OverlayGroupGeometry.Delta(rawDx, rawDy), width, height);
+        if (!isAltDown() && dragGroupStartBounds != null) {
+            OverlayGroupGeometry.Bounds moving = dragGroupStartBounds.withPos(
+                    dragGroupStartBounds.x() + rawDx, dragGroupStartBounds.y() + rawDy);
+            OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+                    moving, otherBounds(ids), width, height);
+            if (snap.moved()) {
+                dragGuideSnap = snap;
+                delta = OverlayGroupGeometry.clampDelta(dragGroupStartBounds,
+                        new OverlayGroupGeometry.Delta(rawDx + snap.dx(), rawDy + snap.dy()), width, height);
+            }
+        }
+
+        for (GroupMember member : dragGroupMembers) {
+            member.overlay().setPosition(member.startX() + delta.dx(), member.startY() + delta.dy());
+        }
+        OverlayDockLayout.invalidatePositions();
+    }
+
+    private boolean applyGroupResize(int newWidth, int newHeight) {
+        if (resizingOverlay == null || resizeStartWidth <= 0) {
+            return false;
+        }
+        float factor = (float) newWidth / (float) resizeStartWidth;
+        if (!Float.isFinite(factor) || factor <= 0f) {
+            return false;
+        }
+        resizingOverlay.setSize(newWidth, newHeight);
+        for (ResizeMember member : resizeGroupMembers) {
+            if (member.overlay() == resizingOverlay || !Float.isFinite(member.startScale())) {
+                continue;
+            }
+            member.overlay().setScale(member.startScale() * factor);
+        }
+
+        int newX = resizeStartOverlayX;
+        int newY = resizeStartOverlayY;
+        if (resizingOverlay instanceof MkLevelDraggableOverlay) {
+            if (newX + newWidth > width) {
+                newX = width - newWidth;
+            }
+        } else {
+            boolean isOnRightSide = resizeStartOverlayX >= width / 2;
+            if (isOnRightSide) {
+                int rightEdgeBefore = resizeStartOverlayX + resizeStartWidth;
+                newX = rightEdgeBefore - newWidth;
+                newX = Math.max(0, Math.min(newX, width - newWidth));
+            } else if (newX + newWidth > width) {
+                newX = width - newWidth;
+            }
+        }
+        newY = Math.max(0, Math.min(newY, height - newHeight));
+        resizingOverlay.setPosition(newX, newY);
+
+        OverlayDockLayout.invalidatePositions();
+        OverlayDockLayout.syncEditor(overlays, width, height);
+        OverlayGroupGeometry.Bounds union = resizeGroupStartBounds;
+        if (union != null) {
+            OverlayGroupGeometry.Bounds current = null;
+            Set<String> ids = groupIds(resizingOverlay);
+            List<GroupMember> members = groupMembers(resizingOverlay, ids);
+            current = unionOf(members);
+            if (current != null) {
+                int dx = 0;
+                int dy = 0;
+                if (current.right() > width) {
+                    dx = width - current.right();
+                } else if (current.x() < 0) {
+                    dx = -current.x();
+                }
+                if (current.bottom() > height) {
+                    dy = height - current.bottom();
+                } else if (current.y() < 0) {
+                    dy = -current.y();
+                }
+                if (dx != 0 || dy != 0) {
+                    for (DraggableOverlay overlay : overlays) {
+                        String id = overlay.dockId();
+                        if (id != null && ids.contains(id)) {
+                            overlay.setPosition(overlay.getX() + dx, overlay.getY() + dy);
+                        }
+                    }
+                    OverlayDockLayout.invalidatePositions();
+                }
+            }
+        }
+        return true;
+    }
+
+    private void renderGuideLines(GuiGraphicsExtractor context) {
+        if (dragGuideSnap == null || draggingOverlay == null) {
+            return;
+        }
+        OverlayGroupGeometry.Guide vertical = dragGuideSnap.vertical();
+        if (vertical != null) {
+            context.fill(vertical.position(), Math.max(0, vertical.start()),
+                    vertical.position() + 1, Math.min(height, vertical.end()), GUIDE_COLOR);
+        }
+        OverlayGroupGeometry.Guide horizontal = dragGuideSnap.horizontal();
+        if (horizontal != null) {
+            context.fill(Math.max(0, horizontal.start()), horizontal.position(),
+                    Math.min(width, horizontal.end()), horizontal.position() + 1, GUIDE_COLOR);
+        }
+    }
+
+    private void renderSelectionAndGroupOutline(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        if (selectedOverlay != null && selectedOverlay.isDrawnInEditor()) {
+            context.outline(selectedOverlay.getX(), selectedOverlay.getY(),
+                    OverlayDockLayout.shownWidth(selectedOverlay),
+                    OverlayDockLayout.shownHeight(selectedOverlay), 0xFFFFFFFF);
+        }
+        if (draggingOverlay != null || resizingOverlay != null || settingsUiOpen() || !isShiftDown()) {
+            return;
+        }
+        DraggableOverlay hovered = OverlayHitOrder.topmost(overlays,
+                overlay -> overlay.isDrawnInEditor() && overlay.isHovered(mouseX, mouseY));
+        if (hovered == null) {
+            return;
+        }
+        Set<String> ids = groupIds(hovered);
+        if (ids.size() <= 1) {
+            return;
+        }
+        OverlayGroupGeometry.Bounds union = unionOf(groupMembers(hovered, ids));
+        if (union == null) {
+            return;
+        }
+        context.fill(union.x(), union.y(), union.right(), union.bottom(), GROUP_FILL_COLOR);
+        context.outline(union.x(), union.y(), union.w(), union.h(), GUIDE_COLOR);
+    }
+
+    private boolean isArrowKey(int keyCode) {
+        return keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_RIGHT
+                || keyCode == InputConstants.KEY_UP || keyCode == InputConstants.KEY_DOWN;
+    }
+
+    private void startArrowBurst(boolean group) {
+        long now = System.currentTimeMillis();
+        if (arrowBurstOpen && now - arrowBurstLastTime > ARROW_BURST_GAP_MS) {
+            finishArrowBurst();
+        }
+        if (arrowBurstOpen) {
+            arrowBurstLastTime = now;
+            return;
+        }
+        arrowBurstOpen = true;
+        arrowBurstLastTime = now;
+        arrowBurstBefore = captureSnapshot();
+        arrowBurstOverlay = selectedOverlay;
+        arrowBurstGroup = false;
+        arrowBurstDx = 0;
+        arrowBurstDy = 0;
+        if (arrowBurstOverlay == null) {
+            return;
+        }
+        Set<String> ids = groupIds(arrowBurstOverlay);
+        arrowBurstGroup = group && ids.size() > 1;
+        arrowBurstMembers = arrowBurstGroup
+                ? groupMembers(arrowBurstOverlay, ids)
+                : List.of(new GroupMember(arrowBurstOverlay, arrowBurstOverlay.getX(),
+                        arrowBurstOverlay.getY(), boundsOf(arrowBurstOverlay)));
+        arrowBurstStartBounds = unionOf(arrowBurstMembers);
+        arrowBurstRootStartX = arrowBurstOverlay.getX();
+        arrowBurstRootStartY = arrowBurstOverlay.getY();
+    }
+
+    private void finishArrowBurst() {
+        if (!arrowBurstOpen) {
+            return;
+        }
+        arrowBurstOpen = false;
+        OverlayUndoStack.Snapshot before = arrowBurstBefore;
+        arrowBurstBefore = null;
+        arrowBurstMembers = List.of();
+        arrowBurstStartBounds = null;
+        arrowBurstOverlay = null;
+        pushUndo(before);
+    }
+
+    private void applyArrowNudge() {
+        if (arrowBurstStartBounds == null || arrowBurstOverlay == null) {
+            return;
+        }
+        OverlayGroupGeometry.Delta delta = OverlayGroupGeometry.clampDelta(
+                arrowBurstStartBounds, new OverlayGroupGeometry.Delta(arrowBurstDx, arrowBurstDy), width, height);
+        for (GroupMember member : arrowBurstMembers) {
+            member.overlay().setPosition(member.startX() + delta.dx(), member.startY() + delta.dy());
+        }
+        if (!arrowBurstGroup) {
+            String id = arrowBurstOverlay.dockId();
+            int targetX = arrowBurstStartBounds.x() + delta.dx();
+            int targetY = arrowBurstStartBounds.y() + delta.dy();
+            if (id != null && !id.isBlank() && OverlayDockStore.involves(id)
+                    && OverlayDockLayout.shouldDetach(targetX - arrowBurstRootStartX, targetY - arrowBurstRootStartY)) {
+                if (OverlayDockStore.removeLinksInvolving(id)) {
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                }
+            }
+        }
+        OverlayDockLayout.invalidatePositions();
+    }
+
+    private boolean handleArrowNudge(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        if (!isArrowKey(keyCode) || selectedOverlay == null || !selectedOverlay.isDrawnInEditor()) {
+            return false;
+        }
+        if (settingsUiOpen() || getFocused() instanceof net.minecraft.client.gui.components.EditBox
+                || (transparencySlider != null && getFocused() == transparencySlider)) {
+            return false;
+        }
+        int step = hasControlModifier(event.modifiers()) ? 10 : 1;
+        int dx = 0;
+        int dy = 0;
+        if (keyCode == InputConstants.KEY_LEFT) {
+            dx = -step;
+        } else if (keyCode == InputConstants.KEY_RIGHT) {
+            dx = step;
+        } else if (keyCode == InputConstants.KEY_UP) {
+            dy = -step;
+        } else if (keyCode == InputConstants.KEY_DOWN) {
+            dy = step;
+        } else {
+            return false;
+        }
+        startArrowBurst(hasShiftModifier(event.modifiers()));
+        if (arrowBurstOverlay == null) {
+            return false;
+        }
+        arrowBurstDx += dx;
+        arrowBurstDy += dy;
+        applyArrowNudge();
+        return true;
     }
     
     @Override
@@ -765,6 +1208,7 @@ public class OverlayEditorScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
+        finishArrowBurst();
         // Handle clipboard settings click
         if (handleClipboardSettingsClick(mouseX, mouseY, button)) {
             return true;
@@ -798,37 +1242,79 @@ public class OverlayEditorScreen extends Screen {
             DraggableOverlay top = OverlayHitOrder.topmost(overlays, overlay -> overlay.isDrawnInEditor()
                     && (overlay.isResetArea(clickX, clickY) || overlay.isResizeArea(clickX, clickY) || overlay.isHovered(clickX, clickY)));
             if (top != null) {
+                selectedOverlay = top;
                 if (top.isResetArea(clickX, clickY)) {
+                    OverlayUndoStack.Snapshot before = captureSnapshot();
                     top.resetSizeToDefault();
                     OverlayDockLayout.invalidatePositions();
                     top.savePosition();
                     CCLiveUtilitiesConfig.HANDLER.save();
+                    pushUndo(before);
                     return true;
                 }
                 if (top.isResizeArea(clickX, clickY) && canDragOverlay(top)) {
                     resizingOverlay = top;
+                    gestureBefore = captureSnapshot();
                     resizeStartX = clickX;
                     resizeStartY = clickY;
                     resizeStartWidth = top.getWidth();
                     resizeStartHeight = top.getHeight();
                     resizeStartOverlayX = top.getX();
+                    resizeStartOverlayY = top.getY();
+                    groupResizing = hasShiftModifier(event.modifiers());
+                    resizeGroupMembers = List.of();
+                    resizeGroupStartBounds = null;
+                    if (groupResizing) {
+                        Set<String> ids = groupIds(top);
+                        if (ids.size() > 1) {
+                            List<ResizeMember> members = new ArrayList<>();
+                            for (DraggableOverlay overlay : overlays) {
+                                String id = overlay.dockId();
+                                if (id != null && ids.contains(id)) {
+                                    members.add(new ResizeMember(overlay, overlay.getScale()));
+                                }
+                            }
+                            resizeGroupMembers = members;
+                            resizeGroupStartBounds = unionOf(groupMembers(top, ids));
+                        } else {
+                            groupResizing = false;
+                        }
+                    }
                     return true;
                 }
                 if (top.isHovered(clickX, clickY) && canDragOverlay(top) && top.allowsMove()) {
                     draggingOverlay = top;
+                    gestureBefore = captureSnapshot();
                     dragOffsetX = clickX - top.getX();
                     dragOffsetY = clickY - top.getY();
                     dragStartX = top.getX();
                     dragStartY = top.getY();
+                    dragRawX = dragStartX;
+                    dragRawY = dragStartY;
+                    dragGuideSnap = null;
                     dragDetached = top.dockId() == null || top.dockId().isBlank() || !OverlayDockStore.involves(top.dockId());
                     snapOffer = null;
-                    if (top.dockId() != null && !top.dockId().isBlank()) {
+                    groupDragging = false;
+                    dragGroupMembers = List.of();
+                    dragGroupStartBounds = null;
+                    Set<String> ids = groupIds(top);
+                    if (hasShiftModifier(event.modifiers()) && ids.size() > 1) {
+                        List<GroupMember> members = groupMembers(top, ids);
+                        OverlayGroupGeometry.Bounds bounds = unionOf(members);
+                        if (bounds != null) {
+                            groupDragging = true;
+                            dragGroupMembers = members;
+                            dragGroupStartBounds = bounds;
+                        }
+                    }
+                    if (!groupDragging && top.dockId() != null && !top.dockId().isBlank()) {
                         OverlayDockLayout.setEditorDragSkip(top.dockId());
                     }
                     return true;
                 }
                 return true;
             }
+            selectedOverlay = null;
         }
 
         return false;
@@ -853,14 +1339,38 @@ public class OverlayEditorScreen extends Screen {
                     return false;
                 }
                 
+                if (groupDragging) {
+                    applyGroupDrag((int) mouseX, (int) mouseY, groupIds(draggingOverlay));
+                    return true;
+                }
+
+                int shownWidth = OverlayDockLayout.shownWidth(draggingOverlay);
+                int shownHeight = OverlayDockLayout.shownHeight(draggingOverlay);
                 int newX = (int) mouseX - dragOffsetX;
                 int newY = (int) mouseY - dragOffsetY;
-                
+
                 // Keep overlay within screen bounds
-                newX = Math.max(0, Math.min(newX, width - draggingOverlay.getWidth()));
-                newY = Math.max(0, Math.min(newY, height - draggingOverlay.getHeight()));
-                
-                draggingOverlay.setPosition(newX, newY);
+                newX = Math.max(0, Math.min(newX, width - shownWidth));
+                newY = Math.max(0, Math.min(newY, height - shownHeight));
+                dragRawX = newX;
+                dragRawY = newY;
+                dragGuideSnap = null;
+
+                int drawX = newX;
+                int drawY = newY;
+                if (!isAltDown() && !hasDockCandidate(newX, newY)) {
+                    OverlayGroupGeometry.Bounds moving = new OverlayGroupGeometry.Bounds(newX, newY, shownWidth, shownHeight);
+                    Set<String> ids = draggingOverlay.dockId() == null ? Set.of() : Set.of(draggingOverlay.dockId());
+                    OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+                            moving, otherBounds(ids), width, height);
+                    if (snap.moved()) {
+                        dragGuideSnap = snap;
+                        drawX = Math.max(0, Math.min(newX + snap.dx(), width - shownWidth));
+                        drawY = Math.max(0, Math.min(newY + snap.dy(), height - shownHeight));
+                    }
+                }
+
+                draggingOverlay.setPosition(drawX, drawY);
                 detachIfPulledAway(draggingOverlay, newX, newY);
                 OverlayDockLayout.invalidatePositions();
                 return true;
@@ -878,6 +1388,10 @@ public class OverlayEditorScreen extends Screen {
                 
                 int newWidth = Math.max(MIN_OVERLAY_RESIZE_WIDTH, resizeStartWidth + deltaWidth);
                 int newHeight = Math.max(MIN_OVERLAY_RESIZE_HEIGHT, resizeStartHeight + deltaHeight);
+
+                if (groupResizing && applyGroupResize(newWidth, newHeight)) {
+                    return true;
+                }
                 
                 // Setze die neue Größe
                 resizingOverlay.setSize(newWidth, newHeight);
@@ -951,17 +1465,46 @@ public class OverlayEditorScreen extends Screen {
         int button = event.button();
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (draggingOverlay != null) {
-                commitDock(draggingOverlay);
-                OverlayDockLayout.clearEditorDragSkip();
-                draggingOverlay.savePosition();
+                if (groupDragging) {
+                    for (GroupMember member : dragGroupMembers) {
+                        member.overlay().savePosition();
+                    }
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                } else {
+                    commitDock(draggingOverlay);
+                    OverlayDockLayout.clearEditorDragSkip();
+                    draggingOverlay.savePosition();
+                }
+                pushUndo(gestureBefore);
+                gestureBefore = null;
                 draggingOverlay = null;
                 snapOffer = null;
+                dragGuideSnap = null;
+                groupDragging = false;
+                dragGroupMembers = List.of();
+                dragGroupStartBounds = null;
                 return true;
             }
             
             if (resizingOverlay != null) {
-                resizingOverlay.savePosition();
+                if (groupResizing) {
+                    Set<String> ids = groupIds(resizingOverlay);
+                    for (DraggableOverlay overlay : overlays) {
+                        String id = overlay.dockId();
+                        if (id != null && ids.contains(id)) {
+                            overlay.savePosition();
+                        }
+                    }
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                } else {
+                    resizingOverlay.savePosition();
+                }
+                pushUndo(gestureBefore);
+                gestureBefore = null;
                 resizingOverlay = null;
+                groupResizing = false;
+                resizeGroupMembers = List.of();
+                resizeGroupStartBounds = null;
                 return true;
             }
         }
@@ -992,6 +1535,10 @@ public class OverlayEditorScreen extends Screen {
             return true;
         }
 
+        if (!isArrowKey(keyCode)) {
+            finishArrowBurst();
+        }
+
         if (OverlayEditorUtility.matchesEditorBarKey(event)) {
             editorButtonsVisible = !editorButtonsVisible;
             init();
@@ -1011,6 +1558,10 @@ public class OverlayEditorScreen extends Screen {
                 onClose();
                 return true;
             }
+        }
+
+        if (handleUndoRedo(event)) {
+            return true;
         }
         
         // Arrow key movement when holding an overlay with left mouse button
@@ -1041,8 +1592,8 @@ public class OverlayEditorScreen extends Screen {
                 }
                 
                 // Keep overlay within screen bounds
-                newX = Math.max(0, Math.min(newX, width - draggingOverlay.getWidth()));
-                newY = Math.max(0, Math.min(newY, height - draggingOverlay.getHeight()));
+                newX = Math.max(0, Math.min(newX, width - OverlayDockLayout.shownWidth(draggingOverlay)));
+                newY = Math.max(0, Math.min(newY, height - OverlayDockLayout.shownHeight(draggingOverlay)));
                 
                 // Update position if it changed
                 if (newX != currentX || newY != currentY) {
@@ -1052,6 +1603,10 @@ public class OverlayEditorScreen extends Screen {
                     return true;
                 }
             }
+        }
+
+        if (draggingOverlay == null && handleArrowNudge(event)) {
+            return true;
         }
         
         return super.keyPressed(event);
@@ -1072,7 +1627,7 @@ public class OverlayEditorScreen extends Screen {
     private void updateSnapOffer() {
         OverlayDockSnap.Candidate previous = snapOffer;
         snapOffer = null;
-        if (draggingOverlay == null || !dragDetached || !OverlayDockStore.isMagnetEnabled()) {
+        if (draggingOverlay == null || groupDragging || !dragDetached || !OverlayDockStore.isMagnetEnabled()) {
             return;
         }
         String id = draggingOverlay.dockId();
@@ -1081,7 +1636,9 @@ public class OverlayEditorScreen extends Screen {
         }
         snapOffer = OverlayDockSnap.findBest(
                 id,
-                new OverlayDockRect(draggingOverlay.getX(), draggingOverlay.getY(), draggingOverlay.getWidth(), draggingOverlay.getHeight()),
+                new OverlayDockRect(dragRawX, dragRawY,
+                        OverlayDockLayout.shownWidth(draggingOverlay),
+                        OverlayDockLayout.shownHeight(draggingOverlay)),
                 snapParticipants(id),
                 previous,
                 true,
@@ -1127,7 +1684,9 @@ public class OverlayEditorScreen extends Screen {
         OverlayDockLayout.syncEditor(overlays, width, height);
         OverlayDockSnap.Candidate fresh = OverlayDockSnap.revalidate(
                 id,
-                new OverlayDockRect(overlay.getX(), overlay.getY(), overlay.getWidth(), overlay.getHeight()),
+                new OverlayDockRect(dragRawX, dragRawY,
+                        OverlayDockLayout.shownWidth(overlay),
+                        OverlayDockLayout.shownHeight(overlay)),
                 snapParticipants(id),
                 snapOffer,
                 true,
@@ -1211,6 +1770,7 @@ public class OverlayEditorScreen extends Screen {
     }
 
     private void resetAllOverlays() {
+        OverlayUndoStack.Snapshot before = captureSnapshot();
         OverlayDockStore.clearAll();
         OverlayDockLayout.invalidate();
         for (DraggableOverlay overlay : overlays) {
@@ -1221,11 +1781,13 @@ public class OverlayEditorScreen extends Screen {
             }
         }
         OverlayDockLayout.syncEditor(overlays, width, height);
+        CCLiveUtilitiesConfig.HANDLER.save();
+        pushUndo(before);
     }
 
     private void clampOverlayToScreen(DraggableOverlay overlay) {
-        int maxX = Math.max(0, width - overlay.getWidth());
-        int maxY = Math.max(0, height - overlay.getHeight());
+        int maxX = Math.max(0, width - OverlayDockLayout.shownWidth(overlay));
+        int maxY = Math.max(0, height - OverlayDockLayout.shownHeight(overlay));
         int x = overlay.undockedX();
         int y = overlay.undockedY();
         int clampedX = Math.max(0, Math.min(x, maxX));
@@ -1237,6 +1799,8 @@ public class OverlayEditorScreen extends Screen {
     
     @Override
     public void onClose() {
+        finishArrowBurst();
+        undoStack.clear();
         // Save all overlay positions
         for (DraggableOverlay overlay : overlays) {
             overlay.savePosition();
@@ -1496,7 +2060,7 @@ public class OverlayEditorScreen extends Screen {
         if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
             // Klick außerhalb - schließe Overlay
             overlaySettingsOpen = false;
-            return false;
+            return true;
         }
         
         // Prüfe ob Klick auf eine Checkbox, den Namen oder Settings-Button ist
