@@ -64,6 +64,20 @@ public interface DraggableOverlay {
     }
 
     /**
+     * Aktueller Skalierungsfaktor oder {@link Float#NaN}, wenn das Overlay nicht skaliert.
+     */
+    default float getScale() {
+        return Float.NaN;
+    }
+
+    /**
+     * Setzt den Skalierungsfaktor. Overlays ohne Skalierung ignorieren den Aufruf.
+     */
+    default void setScale(float scale) {
+        // Standard-Implementierung: nichts tun
+    }
+
+    /**
      * false hält das Overlay an seiner festen Stelle. Die Größe bleibt über den Ziehpunkt änderbar.
      */
     default boolean allowsMove() {
