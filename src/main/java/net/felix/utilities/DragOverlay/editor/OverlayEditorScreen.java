@@ -41,6 +41,7 @@ import net.felix.utilities.DragOverlay.keybind.DetailKeybindCapture;
 import net.felix.utilities.DragOverlay.dock.model.OverlayDockLink;
 import net.felix.utilities.DragOverlay.dock.model.OverlayDockRect;
 import net.felix.utilities.DragOverlay.dock.resolve.OverlayDockEngine;
+import net.felix.utilities.DragOverlay.dock.model.OverlayDockSide;
 import net.felix.utilities.DragOverlay.dock.resolve.OverlayDockSnap;
 import net.felix.utilities.DragOverlay.dock.OverlayDockStore;
 import net.felix.utilities.Overall.aspekte.overlay.ChatAspectOverlayDraggableOverlay;
@@ -1112,18 +1113,18 @@ public class OverlayEditorScreen extends Screen {
         return others;
     }
 
-    private boolean hasDockCandidate(int x, int y) {
-        if (!dragDetached || !OverlayDockStore.isMagnetEnabled() || draggingOverlay == null) {
-            return false;
+    private OverlayDockSnap.Candidate dockCandidate(int x, int y) {
+        if (isAltDown() || !dragDetached || !OverlayDockStore.isMagnetEnabled() || draggingOverlay == null) {
+            return null;
         }
         String id = draggingOverlay.dockId();
         if (id == null || id.isBlank()) {
-            return false;
+            return null;
         }
         return OverlayDockSnap.findBest(id,
                 new OverlayDockRect(x, y, OverlayDockLayout.shownWidth(draggingOverlay),
                         OverlayDockLayout.shownHeight(draggingOverlay)),
-                snapParticipants(id), snapOffer, true, OverlayDockStore.links(), width, height) != null;
+                snapParticipants(id), snapOffer, true, OverlayDockStore.links(), width, height);
     }
 
     private void applyGroupDrag(int mouseX, int mouseY, Set<String> ids) {
@@ -1162,6 +1163,57 @@ public class OverlayEditorScreen extends Screen {
             }
         }
         OverlayDockLayout.invalidatePositions();
+    }
+
+    /** Matches the size of a directly linked widget when close; the dimension of the shared edge comes first. */
+    private boolean snapSizeToLinked(DraggableOverlay overlay) {
+        String id = overlay.dockId();
+        if (isAltDown() || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
+            return false;
+        }
+        List<Integer> widths = new ArrayList<>();
+        List<Integer> heights = new ArrayList<>();
+        boolean widthFirst = false;
+        for (OverlayDockLink link : OverlayDockStore.links()) {
+            if (link == null || !(id.equals(link.attachedId) || id.equals(link.anchorId))) {
+                continue;
+            }
+            DraggableOverlay other = overlayByDockId(id.equals(link.attachedId) ? link.anchorId : link.attachedId);
+            if (other == null || !other.isDrawnInEditor()) {
+                continue;
+            }
+            widths.add(other.getWidth());
+            heights.add(other.getHeight());
+            widthFirst |= link.side == OverlayDockSide.TOP || link.side == OverlayDockSide.BOTTOM;
+        }
+        return snapSize(overlay, widthFirst, widthFirst ? widths : heights)
+                || snapSize(overlay, !widthFirst, widthFirst ? heights : widths);
+    }
+
+    private static boolean snapSize(DraggableOverlay overlay, boolean isWidth, List<Integer> targets) {
+        int size = isWidth ? overlay.getWidth() : overlay.getHeight();
+        int target = OverlayGroupGeometry.snapSize(size, targets);
+        if (target <= 0) {
+            return false;
+        }
+        if (size == target) {
+            return true;
+        }
+        float scale = overlay.getScale();
+        if (!Float.isFinite(scale) || size <= 0) {
+            overlay.setSize(isWidth ? target : overlay.getWidth(), isWidth ? overlay.getHeight() : target);
+            return (isWidth ? overlay.getWidth() : overlay.getHeight()) == target;
+        }
+        // Widgets round their scaled size differently, so probe around the ideal scale.
+        for (int step = 0; step <= 12; step++) {
+            float offset = ((step + 1) / 2) * 0.25f * (step % 2 == 0 ? -1 : 1);
+            overlay.setScale(scale * (target + offset) / size);
+            if ((isWidth ? overlay.getWidth() : overlay.getHeight()) == target) {
+                return true;
+            }
+        }
+        overlay.setScale(scale);
+        return false;
     }
 
     private boolean applyGroupResize(int newWidth, int newHeight) {
@@ -1577,7 +1629,12 @@ public class OverlayEditorScreen extends Screen {
 
                 int drawX = newX;
                 int drawY = newY;
-                if (dragDetached && !isAltDown() && !hasDockCandidate(newX, newY)) {
+                OverlayDockSnap.Candidate dock = dockCandidate(newX, newY);
+                if (dock != null) {
+                    // Show the widget where it will dock; the raw mouse position still decides when it lets go.
+                    drawX = dock.snappedX();
+                    drawY = dock.snappedY();
+                } else if (dragDetached && !isAltDown()) {
                     OverlayGroupGeometry.Bounds moving = new OverlayGroupGeometry.Bounds(newX, newY, shownWidth, shownHeight);
                     Set<String> ids = draggingOverlay.dockId() == null ? Set.of() : Set.of(draggingOverlay.dockId());
                     OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
@@ -1619,7 +1676,11 @@ public class OverlayEditorScreen extends Screen {
                 
                 // Setze die neue Größe
                 resizingOverlay.setSize(newWidth, newHeight);
-                
+                if (snapSizeToLinked(resizingOverlay)) {
+                    newWidth = resizingOverlay.getWidth();
+                    newHeight = resizingOverlay.getHeight();
+                }
+
                 // Berechne die neue Position basierend auf der Bildschirmseite
                 Minecraft client = Minecraft.getInstance();
                 if (client != null && client.getWindow() != null) {
@@ -1914,7 +1975,8 @@ public class OverlayEditorScreen extends Screen {
     private void updateSnapOffer() {
         OverlayDockSnap.Candidate previous = snapOffer;
         snapOffer = null;
-        if (draggingOverlay == null || groupDragging || !dragDetached || !OverlayDockStore.isMagnetEnabled()) {
+        if (draggingOverlay == null || groupDragging || !dragDetached || isAltDown()
+                || !OverlayDockStore.isMagnetEnabled()) {
             return;
         }
         String id = draggingOverlay.dockId();
@@ -1965,7 +2027,7 @@ public class OverlayEditorScreen extends Screen {
 
     private void commitDock(DraggableOverlay overlay) {
         String id = overlay.dockId();
-        if (!dragDetached || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
+        if (!dragDetached || isAltDown() || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
             return;
         }
         OverlayDockLayout.syncEditor(overlays, width, height);

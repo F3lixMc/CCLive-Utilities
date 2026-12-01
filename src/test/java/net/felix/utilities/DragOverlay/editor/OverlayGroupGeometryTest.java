@@ -166,6 +166,14 @@ class OverlayGroupGeometryTest {
 		assertEquals(20, filtered.horizontal().position());
 	}
 
+	@Test
+	void snapSizePicksTheClosestNearTarget() {
+		assertEquals(100, OverlayGroupGeometry.snapSize(97, List.of(93, 100)));
+		assertEquals(100, OverlayGroupGeometry.snapSize(105, List.of(100)));
+		assertEquals(-1, OverlayGroupGeometry.snapSize(106, List.of(100)));
+		assertEquals(-1, OverlayGroupGeometry.snapSize(3, List.of(0)));
+	}
+
 	private static OverlayGroupGeometry.Member member(String id, int x, int y, int w, int h, boolean drawn) {
 		return new OverlayGroupGeometry.Member(id, x, y, w, h, drawn);
 	}

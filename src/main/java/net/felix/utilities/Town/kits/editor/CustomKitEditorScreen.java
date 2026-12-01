@@ -368,8 +368,12 @@ public class CustomKitEditorScreen extends Screen {
         scrollArea.drawScrollbar(context, contentX() + contentWidth() - UiScrollArea.scrollbarWidth(), vy, vh);
 
         if (!showDeleteConfirmation) {
-            super.extractRenderState(context, mouseX, mouseY, delta);
+            // The filter and help overlays are drawn at the end of super, so the viewer must come first.
             KitEditorMode.renderKitEditorItemViewer(context, client, mouseX, mouseY);
+            super.extractRenderState(context, mouseX, mouseY, delta);
+            if (FilterOverlayControls.isOverlayOpen()) {
+                return;
+            }
             if (pickTarget == PickTarget.ICON) {
                 renderIconPicker(context, mouseX, mouseY);
             }
@@ -605,7 +609,8 @@ public class CustomKitEditorScreen extends Screen {
             return super.mouseClicked(event, doubled);
         }
 
-        if (button == 0 && UiPanel.isCloseHovered(panelX, panelY, panelWidth, mouseX, mouseY)) {
+        if (button == 0 && !FilterOverlayControls.isOverlayOpen()
+                && UiPanel.isCloseHovered(panelX, panelY, panelWidth, mouseX, mouseY)) {
             onCancel();
             return true;
         }

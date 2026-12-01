@@ -17,6 +17,18 @@ import net.felix.utilities.DragOverlay.dock.model.OverlayDockLink;
 public final class OverlayGroupGeometry {
 	public static final int GUIDE_DISTANCE = 5;
 
+	/** Closest target within {@link #GUIDE_DISTANCE} of the size, or -1. */
+	public static int snapSize(int size, Collection<Integer> targets) {
+		int best = -1;
+		for (int target : targets) {
+			int distance = Math.abs(target - size);
+			if (target > 0 && distance <= GUIDE_DISTANCE && (best < 0 || distance < Math.abs(best - size))) {
+				best = target;
+			}
+		}
+		return best;
+	}
+
 	public record Member(String id, int x, int y, int w, int h, boolean drawn) {
 		public Member {
 			w = Math.max(1, w);

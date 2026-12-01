@@ -55,7 +55,7 @@
     "cclive.f6.instruction.group": "Shift + Drag: Move linked group",
     "cclive.f6.instruction.group_resize": "Shift + Corner: Scale group together",
     "cclive.f6.instruction.undo": "Ctrl+Z / Ctrl+Y: Undo / Redo",
-    "cclive.f6.instruction.guides": "Alt: Disable guides (snap at 5 px)",
+    "cclive.f6.instruction.guides": "Alt: No snapping or docking",
     "cclive.f6.instruction.close": "ESC: Close editor",
     "cclive.f6.instruction.buttons": "F7: Show or hide the buttons",
     "cclive.f6.transparency": "Transparency",
