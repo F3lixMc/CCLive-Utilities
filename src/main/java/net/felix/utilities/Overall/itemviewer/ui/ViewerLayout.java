@@ -92,112 +92,180 @@ public final class ViewerLayout {
 
     public static ViewerPosition calculateViewerPositionForScreen(Screen screen) {
         Minecraft client = Minecraft.getInstance();
-        
+
         int screenWidth = screen.width;
         int screenHeight = screen.height;
-        
+
         int maxViewerWidth = screenWidth - VIEWER_PADDING * 2;
         int maxAllowedWidth = (int) (screenWidth * 0.4);
         int cappedMaxWidth = Math.min(maxViewerWidth, maxAllowedWidth);
         int maxViewerHeight = screenHeight - VIEWER_PADDING * 2;
         int[] viewerSize = computeViewerSize(cappedMaxWidth, maxViewerHeight);
-        int viewerWidth = viewerSize[0];
-        int viewerHeight = viewerSize[1];
-        
-        int viewerX = (screenWidth - viewerWidth) / 2;
-        int viewerY = computeCenteredViewerY(screen, 0, screenHeight, viewerHeight);
-        
+
         int dropdownWidth = getSortDropdownWidth(client);
-        
-        // Dropdown wird unter die Suchleiste platziert
-        int dropdownX = viewerX + VIEWER_PADDING;
-        int dropdownY = viewerY + VIEWER_PADDING + SEARCH_HEIGHT + 5;
-        
-        // Hilfe-Button Position (2px nach oben verschoben)
+        int applyButtonWidth = getApplyButtonWidth(client);
+        boolean kitFilterActive = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive;
+
+        return computeViewerPosition(
+                viewerSize[0], viewerSize[1],
+                dropdownWidth, applyButtonWidth,
+                kitFilterActive,
+                0, screenWidth, 0, screenHeight, screenHeight,
+                true);
+    }
+
+    /** Reine Layout-Berechnung für Position und Header-Elemente ohne Minecraft-Client-Abhängigkeit. */
+    public static ViewerPosition computeViewerPosition(
+            int gridViewerWidth, int gridViewerHeight,
+            int dropdownWidth, int applyButtonWidth,
+            boolean kitFilterActive,
+            int baseViewerX, int screenWidth, int referenceY, int referenceHeight, int screenHeight,
+            boolean centerHorizontally) {
+        int minHeaderWidth = Math.max(
+                computeMinRow1Width(kitFilterActive),
+                computeMinRow2Width(dropdownWidth, applyButtonWidth));
+        int viewerWidth = Math.max(gridViewerWidth, minHeaderWidth);
+        int viewerHeight = gridViewerHeight;
+
+        int viewerX = centerHorizontally
+                ? Math.max(VIEWER_PADDING, (screenWidth - viewerWidth) / 2)
+                : baseViewerX;
+        int viewerY = computeCenteredViewerY(screenHeight, referenceY, referenceHeight, viewerHeight);
+
         int helpButtonX = viewerX + VIEWER_PADDING;
         int helpButtonY = viewerY + VIEWER_PADDING;
-        int filterButtonX = helpButtonX + HELP_BUTTON_SIZE + 5;
+        int filterButtonX = helpButtonX + HELP_BUTTON_SIZE + VIEWER_GAP;
         int filterButtonY = helpButtonY;
-        
-        // Apfel-Icon links vom Verkleinern-Symbol, Suchzeile endet davor
-        int symbolButtonX = viewerX + viewerWidth - VIEWER_PADDING - SYMBOL_BUTTON_SIZE - topRightIconReserve();
-        int symbolButtonY = viewerY + VIEWER_PADDING;
-        int searchX = filterButtonX + FILTER_BUTTON_SIZE + 5;
-        int searchWidth = Math.max(40, symbolButtonX - searchX - 5);
-        
-        // Favoriten-Button Position (rechts vom Dropdown, gleiche Höhe)
-        int favoritesButtonX = dropdownX + dropdownWidth + 5; // 5px Abstand zum Dropdown
-        int favoritesButtonY = dropdownY; // Gleiche Y-Position wie Dropdown
-        
-        // Kit-Button Position (rechts vom Favoriten-Button, gleiche Höhe)
-        int kitButtonX = favoritesButtonX + SORT_DROPDOWN_HEIGHT + 5; // 5px Abstand zum Favoriten-Button
-        int kitButtonY = dropdownY; // Gleiche Y-Position wie Dropdown
-        
-        int applyButtonWidth = getApplyButtonWidth(client);
-        int applyButtonX = kitButtonX + KIT_BUTTON_SIZE + 5;
+
+        int rightInnerEdge = viewerX + viewerWidth - VIEWER_PADDING;
+        int symbolButtonX = kitFilterActive
+                ? rightInnerEdge - KIT_COMPACT_BUTTON_SIZE - VIEWER_GAP - SYMBOL_BUTTON_SIZE
+                : rightInnerEdge - SYMBOL_BUTTON_SIZE;
+        int symbolButtonY = helpButtonY;
+
+        int searchX = filterButtonX + FILTER_BUTTON_SIZE + VIEWER_GAP;
+        int searchWidth = Math.max(MIN_SEARCH_WIDTH, symbolButtonX - VIEWER_GAP - searchX);
+
+        int dropdownX = viewerX + VIEWER_PADDING;
+        int dropdownY = helpButtonY + SEARCH_HEIGHT + VIEWER_GAP;
+
+        int favoritesButtonX = dropdownX + dropdownWidth + VIEWER_GAP;
+        int favoritesButtonY = dropdownY;
+
+        int kitButtonX = favoritesButtonX + SORT_DROPDOWN_HEIGHT + VIEWER_GAP;
+        int kitButtonY = dropdownY;
+
+        int applyButtonX = kitButtonX + KIT_BUTTON_SIZE + VIEWER_GAP;
         int applyButtonY = dropdownY;
-        
-        int minButtonRowWidth = VIEWER_PADDING + dropdownWidth + 5 + SORT_DROPDOWN_HEIGHT + 5 + KIT_BUTTON_SIZE + 5 + applyButtonWidth + VIEWER_PADDING;
-        if (viewerWidth < minButtonRowWidth) {
-            viewerWidth = minButtonRowWidth;
-        }
-        
-        return new ViewerPosition(viewerX, viewerY, viewerWidth, viewerHeight, dropdownX, dropdownY, dropdownWidth, searchWidth, helpButtonX, helpButtonY, filterButtonX, filterButtonY, symbolButtonX, symbolButtonY, favoritesButtonX, favoritesButtonY, kitButtonX, kitButtonY, applyButtonX, applyButtonY, applyButtonWidth);
+
+        return new ViewerPosition(
+                viewerX, viewerY, viewerWidth, viewerHeight,
+                dropdownX, dropdownY, dropdownWidth, searchWidth,
+                helpButtonX, helpButtonY, filterButtonX, filterButtonY,
+                symbolButtonX, symbolButtonY,
+                favoritesButtonX, favoritesButtonY, kitButtonX, kitButtonY,
+                applyButtonX, applyButtonY, applyButtonWidth);
+    }
+
+    public static int computeMinRow1Width(boolean kitFilterActive) {
+        return VIEWER_PADDING
+                + HELP_BUTTON_SIZE + VIEWER_GAP
+                + FILTER_BUTTON_SIZE + VIEWER_GAP
+                + MIN_SEARCH_WIDTH + VIEWER_GAP
+                + SYMBOL_BUTTON_SIZE
+                + (kitFilterActive ? VIEWER_GAP + KIT_COMPACT_BUTTON_SIZE : 0)
+                + VIEWER_PADDING;
+    }
+
+    public static int computeMinRow2Width(int dropdownWidth, int applyButtonWidth) {
+        return VIEWER_PADDING
+                + dropdownWidth + VIEWER_GAP
+                + SORT_DROPDOWN_HEIGHT + VIEWER_GAP
+                + KIT_BUTTON_SIZE + VIEWER_GAP
+                + applyButtonWidth
+                + VIEWER_PADDING;
     }
 
     public static int getSearchFieldX(ViewerPosition pos) {
-        return pos.helpButtonX + HELP_BUTTON_SIZE + 5 + FILTER_BUTTON_SIZE + 5;
+        return pos.filterButtonX + FILTER_BUTTON_SIZE + VIEWER_GAP;
     }
 
-    // UI-Konstanten
-    public static final int VIEWER_PADDING = 5;
+    // UI-Konstanten (abgestimmt auf UiTheme.GAP / UiTheme.BUTTON_HEIGHT, ohne äußere Bounds zu vergrößern)
+    public static final int VIEWER_PADDING = 4;
+
+    static final int VIEWER_GAP = 4;
 
     public static final int SEARCH_HEIGHT = 20;
 
-    static final int HELP_BUTTON_SIZE = 20; // Gleiche Höhe wie Suchleiste
+    static final int HELP_BUTTON_SIZE = 20;
 
     static final int FILTER_BUTTON_SIZE = 20;
 
     public static final int SORT_DROPDOWN_HEIGHT = 20;
 
-    static final int SORT_OPTION_HEIGHT = 16;
+    static final int SORT_OPTION_HEIGHT = 18;
 
-    static final int SORT_DROPDOWN_PADDING = 6; // Padding links/rechts im Dropdown
+    static final int SORT_DROPDOWN_PADDING = 5;
+
+    static final int SORT_DROPDOWN_CHEVRON_AREA = 14;
 
     static final int PAGINATION_HEIGHT = 20;
 
     /** Höhe der UI oberhalb/unterhalb des Item-Grids (Padding, Suche, Dropdown, Pagination). */
     private static final int VIEWER_GRID_CHROME_HEIGHT =
-            VIEWER_PADDING + SEARCH_HEIGHT + 5 + SORT_DROPDOWN_HEIGHT + 5 + PAGINATION_HEIGHT + VIEWER_PADDING;
+            VIEWER_PADDING + SEARCH_HEIGHT + VIEWER_GAP + SORT_DROPDOWN_HEIGHT + VIEWER_GAP
+                    + VIEWER_GAP + PAGINATION_HEIGHT + VIEWER_PADDING;
 
     static final int MINIMIZE_BUTTON_SIZE = 20; // Größe des Minimierungs-Buttons
 
-    private static final int SIDE_BUTTON_GAP = 3;
+    private static final int SIDE_BUTTON_GAP = 4;
+
+    private static final int MIN_SEARCH_WIDTH = 40;
 
     // Symbol-Button Variablen (für @, <, >)
     static final int SYMBOL_BUTTON_SIZE = 20; // Gleiche Höhe wie Dropdown für symmetrisches Aussehen
 
-    /** Freiraum rechts vom Apfel-Icon, etwa eine Icon-Breite, damit das Verkleinern-Symbol sichtbar bleibt. */
-    private static int topRightIconReserve() {
-        if (!net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive) {
-            return 0;
-        }
-        return SYMBOL_BUTTON_SIZE;
-    }
-
-    static final int KIT_COMPACT_BUTTON_SIZE = 16;
+    static final int KIT_COMPACT_BUTTON_SIZE = 20;
 
     static int kitCompactButtonX(ViewerPosition pos) {
         return pos.viewerX + pos.viewerWidth - VIEWER_PADDING - KIT_COMPACT_BUTTON_SIZE;
     }
 
     static int kitCompactButtonY(ViewerPosition pos) {
-        return pos.viewerY + VIEWER_PADDING + (SYMBOL_BUTTON_SIZE - KIT_COMPACT_BUTTON_SIZE) / 2;
+        return pos.viewerY + VIEWER_PADDING;
+    }
+
+    static int gridY(ViewerPosition pos) {
+        return pos.dropdownY + SORT_DROPDOWN_HEIGHT + VIEWER_GAP;
+    }
+
+    static int paginationY(ViewerPosition pos) {
+        return pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
+    }
+
+    static int gridAvailableWidth(ViewerPosition pos) {
+        return Math.max(0, pos.viewerWidth - VIEWER_PADDING * 2);
+    }
+
+    static int gridAvailableHeight(ViewerPosition pos) {
+        return Math.max(0, paginationY(pos) - VIEWER_GAP - gridY(pos));
+    }
+
+    static int getSymbolMenuWidth() {
+        return 1 + SYMBOL_BUTTON_SIZE * 3 + 2 + 1;
+    }
+
+    static int getSymbolMenuX(ViewerPosition pos) {
+        return pos.symbolButtonX - getSymbolMenuWidth();
+    }
+
+    static int getSymbolMenuButtonX(int menuX, int index) {
+        return menuX + 1 + index * (SYMBOL_BUTTON_SIZE + 1);
     }
 
     static int getViewerSettingsMenuWidth() {
-        // Linker Rand (1px) + Buttons + Trennlinien dazwischen (wie Symbol-Menü)
-        return MINIMIZE_BUTTON_SIZE * VIEWER_SETTINGS_MENU_BUTTON_COUNT
+        // Linker Rand (1px) + Buttons + Trennlinie dazwischen + rechter Rand (1px)
+        return 1 + MINIMIZE_BUTTON_SIZE * VIEWER_SETTINGS_MENU_BUTTON_COUNT
                 + (VIEWER_SETTINGS_MENU_BUTTON_COUNT - 1) + 1;
     }
 
@@ -206,19 +274,56 @@ public final class ViewerLayout {
     }
 
     static int getViewerSettingsOwnedButtonX(int menuX) {
-        return menuX + MINIMIZE_BUTTON_SIZE + 1;
+        return menuX + 1 + MINIMIZE_BUTTON_SIZE + 1;
     }
 
     static int getSideButtonX(ViewerPosition pos) {
-        return pos.viewerX - MINIMIZE_BUTTON_SIZE - 3;
+        return pos.viewerX - MINIMIZE_BUTTON_SIZE - SIDE_BUTTON_GAP;
     }
 
     static int getMinimizeButtonY(ViewerPosition pos) {
-        return pos.viewerY + pos.viewerHeight - MINIMIZE_BUTTON_SIZE - VIEWER_PADDING + 5;
+        return paginationY(pos);
     }
 
     static int getViewerSettingsButtonY(ViewerPosition pos) {
         return getMinimizeButtonY(pos) - MINIMIZE_BUTTON_SIZE - SIDE_BUTTON_GAP;
+    }
+
+    public record PaginationLayout(int prevX, int nextX, int buttonWidth, int pageLabelX) {
+    }
+
+    public static PaginationLayout computePaginationLayout(
+            int x, int width, int prevTextWidth, int nextTextWidth, int pageTextWidth) {
+        int buttonWidth = Math.max(prevTextWidth, nextTextWidth) + 12;
+        int maxButtonsWidth = Math.max(32, width - pageTextWidth - VIEWER_GAP * 2);
+        if (buttonWidth * 2 > maxButtonsWidth) {
+            buttonWidth = Math.max(16, maxButtonsWidth / 2);
+        }
+        int prevX = x;
+        int nextX = x + width - buttonWidth;
+        int betweenLeft = prevX + buttonWidth;
+        int betweenWidth = Math.max(0, nextX - betweenLeft);
+        int pageLabelX = betweenLeft + (betweenWidth - pageTextWidth) / 2;
+        return new PaginationLayout(prevX, nextX, buttonWidth, pageLabelX);
+    }
+
+    public static int[] computeSortDropdownListBounds(
+            int dropdownX, int dropdownY, int dropdownWidth, int optionCount, int screenHeight) {
+        int listHeight = Math.max(0, optionCount) * SORT_OPTION_HEIGHT + 2;
+        int belowY = dropdownY + SORT_DROPDOWN_HEIGHT + 1;
+        int listY;
+        if (belowY + listHeight <= screenHeight - 4) {
+            listY = belowY;
+        } else {
+            listY = Math.max(4, dropdownY - listHeight - 1);
+        }
+        return new int[] { dropdownX, listY, dropdownWidth, listHeight };
+    }
+
+    public static int[] computeMinimizedButtonBounds(int screenWidth, int screenHeight) {
+        int x = screenWidth - MINIMIZE_BUTTON_SIZE - 10;
+        int y = screenHeight - MINIMIZE_BUTTON_SIZE - 10;
+        return new int[] { x, y, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE };
     }
 
     public static ViewerPosition resolveViewerPositionForMouseInput(Minecraft client) {
@@ -361,9 +466,9 @@ public final class ViewerLayout {
     }
 
     /** Vertikal zentriert (gleicher Abstand oben/unten), am Inventar ausgerichtet wenn möglich. */
-    private static int computeCenteredViewerY(Screen screen, int referenceY, int referenceHeight, int viewerHeight) {
+    private static int computeCenteredViewerY(int screenHeight, int referenceY, int referenceHeight, int viewerHeight) {
         int viewerY = referenceY + (referenceHeight - viewerHeight) / 2;
-        int maxY = screen.height - viewerHeight - VIEWER_VERTICAL_MARGIN;
+        int maxY = screenHeight - viewerHeight - VIEWER_VERTICAL_MARGIN;
         return Math.max(VIEWER_VERTICAL_MARGIN, Math.min(viewerY, maxY));
     }
 
@@ -376,7 +481,7 @@ public final class ViewerLayout {
             int textWidth = client.font.width(mode.getDisplayName());
             maxDropdownWidth = Math.max(maxDropdownWidth, textWidth);
         }
-        cachedSortDropdownWidth = maxDropdownWidth + SORT_DROPDOWN_PADDING * 2 + 15;
+        cachedSortDropdownWidth = maxDropdownWidth + SORT_DROPDOWN_PADDING + SORT_DROPDOWN_CHEVRON_AREA + 4;
         return cachedSortDropdownWidth;
     }
 
@@ -402,7 +507,7 @@ public final class ViewerLayout {
         int availableWidthRight = screen.width - (inventoryX + inventoryWidth) - 10;
         int availableWidthLeft = inventoryX - 20;
 
-        boolean placeRight = availableWidthRight >= ItemViewerGrid.getDefaultGridWidth() + VIEWER_PADDING * 2;
+        boolean placeRight = availableWidthRight >= ItemViewerGrid.getDefaultGridWidth() + 10;
         int viewerX;
         int maxViewerWidth;
 
@@ -417,44 +522,17 @@ public final class ViewerLayout {
         int maxAllowedWidth = Math.min(maxViewerWidth, (int) (screen.width * 0.4));
         int maxViewerHeight = screen.height - 20;
         int[] viewerSize = computeViewerSize(maxAllowedWidth, maxViewerHeight);
-        int viewerWidth = viewerSize[0];
-        int viewerHeight = viewerSize[1];
 
         int dropdownWidth = getSortDropdownWidth(client);
-        int viewerY = computeCenteredViewerY(screen, inventoryY, inventoryHeight, viewerHeight);
-        
-        int helpButtonX = viewerX + VIEWER_PADDING;
-        int helpButtonY = viewerY + VIEWER_PADDING;
-        int filterButtonX = helpButtonX + HELP_BUTTON_SIZE + 5;
-        int filterButtonY = helpButtonY;
-        
-        int symbolButtonX = viewerX + viewerWidth - VIEWER_PADDING - SYMBOL_BUTTON_SIZE - topRightIconReserve();
-        int symbolButtonY = viewerY + VIEWER_PADDING;
-        
-        int searchX = filterButtonX + FILTER_BUTTON_SIZE + 5;
-        int searchWidth = Math.max(40, symbolButtonX - searchX - 5);
-        
-        int dropdownX = viewerX + VIEWER_PADDING;
-        int dropdownY = viewerY + VIEWER_PADDING + SEARCH_HEIGHT + 5;
-        
-        // Favoriten-Button Position (rechts vom Dropdown, gleiche Höhe)
-        int favoritesButtonX = dropdownX + dropdownWidth + 5; // 5px Abstand zum Dropdown
-        int favoritesButtonY = dropdownY; // Gleiche Y-Position wie Dropdown
-        
-        // Kit-Button Position (rechts vom Favoriten-Button, gleiche Höhe)
-        int kitButtonX = favoritesButtonX + SORT_DROPDOWN_HEIGHT + 5; // 5px Abstand zum Favoriten-Button
-        int kitButtonY = dropdownY; // Gleiche Y-Position wie Dropdown
-        
         int applyButtonWidth = getApplyButtonWidth(client);
-        int applyButtonX = kitButtonX + KIT_BUTTON_SIZE + 5;
-        int applyButtonY = dropdownY;
-        
-        int minButtonRowWidth = VIEWER_PADDING + dropdownWidth + 5 + SORT_DROPDOWN_HEIGHT + 5 + KIT_BUTTON_SIZE + 5 + applyButtonWidth + VIEWER_PADDING;
-        if (viewerWidth < minButtonRowWidth) {
-            viewerWidth = minButtonRowWidth;
-        }
-        
-        return new ViewerPosition(viewerX, viewerY, viewerWidth, viewerHeight, dropdownX, dropdownY, dropdownWidth, searchWidth, helpButtonX, helpButtonY, filterButtonX, filterButtonY, symbolButtonX, symbolButtonY, favoritesButtonX, favoritesButtonY, kitButtonX, kitButtonY, applyButtonX, applyButtonY, applyButtonWidth);
+        boolean kitFilterActive = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive;
+
+        return computeViewerPosition(
+                viewerSize[0], viewerSize[1],
+                dropdownWidth, applyButtonWidth,
+                kitFilterActive,
+                viewerX, screen.width, inventoryY, inventoryHeight, screen.height,
+                false);
     }
 
     static AbstractContainerScreen<?> resolveAbstractContainerScreenForInput(Minecraft client) {

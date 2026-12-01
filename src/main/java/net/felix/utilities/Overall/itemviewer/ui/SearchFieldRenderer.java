@@ -2,6 +2,8 @@ package net.felix.utilities.Overall.itemviewer.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -16,6 +18,7 @@ import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.sea
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.selectionEnd;
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.selectionStart;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SEARCH_HEIGHT;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerHoverAllowed;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseY;
 
@@ -24,33 +27,59 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseY;
  */
 public final class SearchFieldRenderer {
 
+    static final int TEXT_PADDING_X = 4;
+    static final int CLEAR_SIZE = 10;
+    static final int CLEAR_PADDING = 4;
+
+    public record SearchFieldLayout(
+            int textX, int textY, int textMaxWidth,
+            boolean hasClear, int clearX, int clearY, int clearSize) {
+    }
+
     private SearchFieldRenderer() {
+    }
+
+    public static SearchFieldLayout computeLayout(int x, int y, int width, int lineHeight, boolean hasText) {
+        int clearX = x + width - CLEAR_PADDING - CLEAR_SIZE;
+        int clearY = y + (SEARCH_HEIGHT - CLEAR_SIZE) / 2;
+        int textX = x + TEXT_PADDING_X;
+        int textY = y + Math.max(0, (SEARCH_HEIGHT - lineHeight) / 2);
+        int textLimit = hasText ? clearX - CLEAR_PADDING : x + width - TEXT_PADDING_X;
+        int textMaxWidth = Math.max(1, textLimit - textX);
+        return new SearchFieldLayout(textX, textY, textMaxWidth, hasText, clearX, clearY, CLEAR_SIZE);
+    }
+
+    public static int computeTextScrollOffset(int cursorPixelX, int maxTextWidth) {
+        if (maxTextWidth <= 1 || cursorPixelX <= maxTextWidth - 1) {
+            return 0;
+        }
+        return cursorPixelX - (maxTextWidth - 1);
     }
 
     /**
      * Rendert Text mit Auswahl-Highlighting
      */
     public static void renderTextWithSelection(GuiGraphicsExtractor context, Minecraft client, String text, int x, int y, int textColor, int maxWidth) {
-        int start = Math.min(selectionStart, selectionEnd);
-        int end = Math.max(selectionStart, selectionEnd);
-        
+        int start = Math.max(0, Math.min(Math.min(selectionStart, selectionEnd), text.length()));
+        int end = Math.max(0, Math.min(Math.max(selectionStart, selectionEnd), text.length()));
+
         // Zeichne Text vor der Auswahl
         if (start > 0) {
             String beforeSelection = text.substring(0, start);
             context.text(client.font, Component.literal(beforeSelection), x, y, textColor, false);
         }
-        
+
         // Berechne Position für die Auswahl
         int selectionX = x + client.font.width(text.substring(0, start));
         String selectedText = text.substring(start, end);
         int selectionWidth = client.font.width(selectedText);
-        
+
         // Zeichne Auswahl-Hintergrund
-        context.fill(selectionX, y - 1, selectionX + selectionWidth, y + 9, 0xFF0078D4); // Blauer Auswahl-Hintergrund
-        
-        // Zeichne ausgewählten Text (weiß auf blau)
+        context.fill(selectionX, y - 1, selectionX + selectionWidth, y + client.font.lineHeight, UiTheme.ACCENT);
+
+        // Zeichne ausgewählten Text (weiß auf Akzent)
         context.text(client.font, Component.literal(selectedText), selectionX, y, 0xFFFFFFFF, false);
-        
+
         // Zeichne Text nach der Auswahl
         if (end < text.length()) {
             String afterSelection = text.substring(end);
@@ -64,6 +93,9 @@ public final class SearchFieldRenderer {
      */
     static void renderSearchField(GuiGraphicsExtractor context, int x, int y, int width) {
         Minecraft client = Minecraft.getInstance();
+        if (client == null) {
+            return;
+        }
 
         if (searchFieldFocused) {
             client.textInputManager().startTextInput(SEARCH_TEXT_INPUT_OWNER);
@@ -76,63 +108,70 @@ public final class SearchFieldRenderer {
         } else {
             searchCursorVisible = false;
         }
-        
-        // Hintergrund (heller wenn fokussiert)
-        int bgColor = searchFieldFocused ? 0xFF1A1A1A : 0xFF000000;
-        context.fill(x, y, x + width, y + SEARCH_HEIGHT, bgColor);
-        
-        // Rahmen (heller wenn fokussiert)
-        int borderColor = searchFieldFocused ? 0xFFFFFFFF : 0xFF808080;
-        context.fill(x, y, x + width, y + 1, borderColor); // Oben
-        context.fill(x, y + SEARCH_HEIGHT - 1, x + width, y + SEARCH_HEIGHT, borderColor); // Unten
-        context.fill(x, y, x + 1, y + SEARCH_HEIGHT, borderColor); // Links
-        context.fill(x + width - 1, y, x + width, y + SEARCH_HEIGHT, borderColor); // Rechts
-        
-        // Text
-        String searchText = currentSearch.isEmpty() ? "Suche..." : currentSearch;
-        int textColor = currentSearch.isEmpty() ? 0xFF808080 : 0xFFFFFFFF;
-        
-        // Text kürzen wenn zu lang
-        int maxTextWidth = width - 6; // 3px Padding links + 3px rechts
-        String displayText = searchText;
+
+        context.fill(x, y, x + width, y + SEARCH_HEIGHT, UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, width, SEARCH_HEIGHT, searchFieldFocused ? UiTheme.ACCENT : UiTheme.BORDER);
+
+        boolean allowHover = isViewerHoverAllowed();
+        boolean hasText = !currentSearch.isEmpty();
+        SearchFieldLayout layout = computeLayout(x, y, width, client.font.lineHeight, hasText);
+
+        boolean clearHovered = false;
+        if (layout.hasClear()) {
+            clearHovered = allowHover
+                    && lastMouseX >= layout.clearX() && lastMouseX < layout.clearX() + layout.clearSize()
+                    && lastMouseY >= layout.clearY() && lastMouseY < layout.clearY() + layout.clearSize();
+            int clearColor = clearHovered ? UiTheme.DANGER : UiTheme.TEXT_MUTED;
+            drawClearIcon(context, layout.clearX(), layout.clearY(), layout.clearSize(), clearColor);
+        }
+
+        int clampedCursor = Math.max(0, Math.min(cursorPosition, currentSearch.length()));
+        int cursorPixelX = hasText ? client.font.width(currentSearch.substring(0, clampedCursor)) : 0;
+        int scrollOffset = (hasText && searchFieldFocused)
+                ? computeTextScrollOffset(cursorPixelX, layout.textMaxWidth())
+                : 0;
+
         boolean isTextTruncated = false;
-        if (client.font.width(displayText) > maxTextWidth) {
-            // Kürze Text von hinten
-            String originalText = displayText;
-            while (client.font.width(displayText + "...") > maxTextWidth && displayText.length() > 0) {
-                displayText = displayText.substring(0, displayText.length() - 1);
-            }
-            displayText += "...";
-            // Prüfe ob Text tatsächlich gekürzt wurde (nicht nur "..." hinzugefügt)
-            isTextTruncated = !displayText.equals(originalText + "...");
-        }
-        
-        // Rendere Text mit Selektion
-        if (hasSelection() && searchFieldFocused && !currentSearch.isEmpty()) {
-            renderTextWithSelection(context, client, currentSearch, x + 3, y + 6, textColor, width - 6);
+        context.enableScissor(layout.textX(), y + 1, layout.textX() + layout.textMaxWidth(), y + SEARCH_HEIGHT - 1);
+        if (!hasText) {
+            context.text(client.font, Component.literal("Suche..."), layout.textX(), layout.textY(), UiTheme.TEXT_MUTED, false);
+        } else if (hasSelection() && searchFieldFocused) {
+            renderTextWithSelection(context, client, currentSearch, layout.textX() - scrollOffset, layout.textY(), UiTheme.TEXT, layout.textMaxWidth());
+        } else if (searchFieldFocused) {
+            context.text(client.font, Component.literal(currentSearch), layout.textX() - scrollOffset, layout.textY(), UiTheme.TEXT, false);
         } else {
-            context.text(client.font, Component.literal(displayText), x + 3, y + 6, textColor, false);
-        }
-        
-        // Cursor anzeigen wenn fokussiert (nur wenn keine Selektion)
-        if (searchFieldFocused && !hasSelection() && searchCursorVisible) {
-            int cursorX = x + 3;
-            if (cursorPosition > 0 && cursorPosition <= currentSearch.length()) {
-                cursorX += client.font.width(currentSearch.substring(0, cursorPosition));
+            String displayText = currentSearch;
+            if (client.font.width(displayText) > layout.textMaxWidth()) {
+                isTextTruncated = true;
+                String ellipsis = "...";
+                int ellipsisWidth = client.font.width(ellipsis);
+                int available = Math.max(0, layout.textMaxWidth() - ellipsisWidth);
+                displayText = client.font.plainSubstrByWidth(currentSearch, available) + ellipsis;
             }
-            context.fill(cursorX, y + 4, cursorX + 1, y + SEARCH_HEIGHT - 4, 0xFFFFFFFF);
+            context.text(client.font, Component.literal(displayText), layout.textX(), layout.textY(), UiTheme.TEXT, false);
         }
-        
-        // Tooltip anzeigen wenn Text abgeschnitten wurde und Maus über Suchleiste ist
-        if (isTextTruncated && !currentSearch.isEmpty()) {
-            boolean isHovered = lastMouseX >= x && lastMouseX < x + width &&
-                               lastMouseY >= y && lastMouseY < y + SEARCH_HEIGHT;
+
+        if (searchFieldFocused && !hasSelection() && searchCursorVisible) {
+            int cursorX = layout.textX() + cursorPixelX - scrollOffset;
+            context.fill(cursorX, y + 4, cursorX + 1, y + SEARCH_HEIGHT - 4, UiTheme.TEXT);
+        }
+        context.disableScissor();
+
+        if (allowHover && isTextTruncated && hasText && !clearHovered) {
+            boolean isHovered = lastMouseX >= x && lastMouseX < x + width
+                    && lastMouseY >= y && lastMouseY < y + SEARCH_HEIGHT;
             if (isHovered) {
                 List<Component> tooltip = new ArrayList<>();
                 tooltip.add(Component.literal(currentSearch));
-                // Minecraft's drawTooltip passt automatisch die Position an
                 context.setComponentTooltipForNextFrame(client.font, tooltip, lastMouseX, lastMouseY);
             }
+        }
+    }
+
+    private static void drawClearIcon(GuiGraphicsExtractor context, int x, int y, int size, int color) {
+        for (int i = 2; i < size - 2; i++) {
+            context.fill(x + i, y + i, x + i + 1, y + i + 1, color);
+            context.fill(x + i, y + size - 1 - i, x + i + 1, y + size - i, color);
         }
     }
 }
