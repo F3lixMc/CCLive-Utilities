@@ -1,0 +1,241 @@
+package net.felix.utilities.Farmworld.farmzone.hud;
+
+import java.util.Objects;
+import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents;
+import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
+import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
+import net.felix.utilities.Other.hud.HudGeometry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Farm zone HUD: connects the mined blocks and the action bar with the resource bar, the flying blocks and the
+ * effect of the modules. Everything runs on the client thread.
+ */
+public final class FarmzoneHud {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger("CCLiveUtilities/FarmzoneHud");
+	private static final int MAX_DELAYED_BLOCKS = 24;
+	private static final long MAX_FRAME_MS = 250L;
+
+	private static final MinedBlockDetector<Block> DETECTOR = new MinedBlockDetector<>(Blocks.AIR);
+	private static final YieldLedger<BlockFlightAnimation.Flight> LEDGER = new YieldLedger<>();
+	private static final BlockFlightAnimation FLIGHTS = new BlockFlightAnimation();
+	private static final MultiBreakEffect MULTI_BREAK = new MultiBreakEffect();
+	private static final ResourceBar BAR = new ResourceBar();
+	private static final ComboCounter COMBO = new ComboCounter();
+	private static final ModuleSoundFilter SOUND_FILTER = new ModuleSoundFilter();
+
+	private static String zone;
+	private static FarmResource resource;
+	private static ItemStack icon = ItemStack.EMPTY;
+	/** Null until the first action bar message of the zone names the resource. */
+	private static String resourceName;
+	private static long lastFrame;
+	private static boolean failureLogged;
+	private static boolean replayingSound;
+
+	private FarmzoneHud() {
+	}
+
+	public static void initialize() {
+		// Instantly mined blocks never show up as the target of a tick.
+		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> attacked(pos, state));
+	}
+
+	public static void onClientTick(Minecraft client) {
+		guarded(() -> {
+			updateZone(client);
+			long now = System.currentTimeMillis();
+			SOUND_FILTER.update(now);
+			FLIGHTS.update(now, flight -> {
+				LEDGER.arrived(flight);
+				BAR.hit(now);
+			});
+			updateMultiBreak(now);
+			// Also assigns the yields while the HUD is hidden.
+			LEDGER.roll(now, 0);
+			if (zone != null && client.options.keyAttack.isDown()
+					&& client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+				attacked(hit.getBlockPos(), client.level.getBlockState(hit.getBlockPos()));
+			}
+		});
+	}
+
+	/**
+	 * Sound of the server. The modules play the sound of an experience orb, which the sound of the mod replaces.
+	 *
+	 * @param replay plays the sound again if it did not belong to a module
+	 * @return true if the sound must not be played now
+	 */
+	public static boolean interceptSound(SoundEvent sound, Runnable replay) {
+		long now = System.currentTimeMillis();
+		if (replayingSound || !sound.location().equals(SoundEvents.EXPERIENCE_ORB_PICKUP.location())
+				|| !config().farmzoneMultiBreakEffectEnabled || !config().farmzoneMultiBreakSoundEnabled
+				|| !isMining(now)) {
+			return false;
+		}
+		SOUND_FILTER.hold(() -> {
+			replayingSound = true;
+			try {
+				replay.run();
+			} finally {
+				replayingSound = false;
+			}
+		}, now);
+		return true;
+	}
+
+	/** Block change of the server, called before it is applied to the level. */
+	public static void onServerBlockChange(ClientLevel level, BlockPos pos, BlockState after) {
+		long now = System.currentTimeMillis();
+		if (!isMining(now)) {
+			return;
+		}
+		guarded(() -> {
+			for (MinedBlockDetector.Mined<Block> mined : DETECTOR.changed(
+					cell(pos), level.getBlockState(pos).getBlock(), after.getBlock(), now)) {
+				animate(mined, now);
+			}
+		});
+	}
+
+	/** @param front front number of the message ({@code +20}), 0 if it has none */
+	public static void onResource(String name, long front, long total) {
+		guarded(() -> {
+			if (zone == null) {
+				return;
+			}
+			if (resourceName != null && !resourceName.equals(name)) {
+				LEDGER.reset(-1);
+			}
+			resourceName = name;
+			long now = System.currentTimeMillis();
+			DETECTOR.gained(now);
+			LEDGER.gained(front, total, now);
+		});
+	}
+
+	/** Title of a boss bar, the server HUD is drawn with it. */
+	public static void onBossBar(String title) {
+		if (zone != null) {
+			guarded(() -> BAR.alignTo(title, Minecraft.getInstance().font));
+		}
+	}
+
+	public static void onHudRender(GuiGraphicsExtractor context, Minecraft client) {
+		if (zone == null || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
+			return;
+		}
+		guarded(() -> {
+			long now = System.currentTimeMillis();
+			long value = LEDGER.roll(now, Math.max(0, Math.min(MAX_FRAME_MS, now - lastFrame)));
+			lastFrame = now;
+			updateMultiBreak(now);
+			HudGeometry.Projector projector = new HudGeometry.Projector(client);
+			// One failing part must not hide the others.
+			guarded(() -> MULTI_BREAK.render(context, projector, config().farmzoneShockwavesEnabled, now));
+			if (config().farmzoneResourceBarEnabled) {
+				guarded(() -> BAR.render(context, value, icon, style(),
+						config().farmzoneComboEnabled ? COMBO : null, now));
+			}
+			FLIGHTS.render(context, client, projector, BAR.target(), style().color,
+					config().farmzoneBlockYieldEnabled ? LEDGER : null, now);
+		});
+	}
+
+	private static void animate(MinedBlockDetector.Mined<Block> mined, long now) {
+		COMBO.add(now);
+		if (mined.chainIndex() > 0) {
+			SOUND_FILTER.chain(now);
+		}
+		Vec3 center = center(mined.cell());
+		long start = now + Math.min(mined.chainIndex(), MAX_DELAYED_BLOCKS) * MultiBreakEffect.STEP_MS;
+		if (config().farmzoneBlockFlightEnabled) {
+			ItemStack stack = new ItemStack(mined.block());
+			BlockFlightAnimation.Flight flight = FLIGHTS.add(center, stack.isEmpty() ? icon : stack, start);
+			if (flight != null) {
+				LEDGER.started(flight, now);
+			}
+		}
+		if (config().farmzoneMultiBreakEffectEnabled && mined.chainIndex() > 0) {
+			MULTI_BREAK.add(center(mined.origin()), center, style(), mined.chainIndex(), start);
+		}
+	}
+
+	private static void updateMultiBreak(long now) {
+		MULTI_BREAK.update(now, config().farmzoneMultiBreakSoundEnabled, config().farmzoneShockwavesEnabled);
+	}
+
+	/** The zone stays set when the player leaves the server, because the tick stops there. */
+	private static boolean isMining(long now) {
+		return zone != null && DETECTOR.isActive(now) && CCLiveUtilitiesConfig.isModRuntimeEnabled();
+	}
+
+	private static void updateZone(Minecraft client) {
+		String current = FarmzoneScoreboard.isInFarmzone(client) ? CollectionTracker.getDetectedFarmzoneName() : null;
+		if (Objects.equals(current, zone)) {
+			return;
+		}
+		zone = current;
+		resource = current == null ? null : FarmResource.ofZone(current);
+		icon = resource != null ? resource.icon() : new ItemStack(Items.CHEST);
+		resourceName = null;
+		DETECTOR.reset();
+		FLIGHTS.clear();
+		MULTI_BREAK.clear();
+		BAR.reset();
+		COMBO.reset();
+		SOUND_FILTER.reset();
+		LEDGER.reset(resource != null ? resource.knownTotal() : -1);
+	}
+
+	private static void attacked(BlockPos pos, BlockState state) {
+		if (zone != null) {
+			DETECTOR.attacked(cell(pos), state.getBlock(), System.currentTimeMillis());
+		}
+	}
+
+	private static MultiBreakEffect.Style style() {
+		return resource != null ? resource.style() : MultiBreakEffect.Style.ORE;
+	}
+
+	private static MinedBlockDetector.Cell cell(BlockPos pos) {
+		return new MinedBlockDetector.Cell(pos.getX(), pos.getY(), pos.getZ());
+	}
+
+	private static Vec3 center(MinedBlockDetector.Cell cell) {
+		return new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+	}
+
+	private static CCLiveUtilitiesConfig config() {
+		return CCLiveUtilitiesConfig.HANDLER.instance();
+	}
+
+	/** An error in the animation must not disturb block updates, the action bar or the HUD. */
+	private static void guarded(Runnable action) {
+		try {
+			action.run();
+		} catch (Exception e) {
+			if (!failureLogged) {
+				failureLogged = true;
+				LOGGER.error("Farm zone HUD failed", e);
+			}
+		}
+	}
+}

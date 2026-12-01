@@ -8,6 +8,7 @@ import net.felix.utilities.Aincraft.cointracker.CoinTrackerUtility;
 import net.felix.utilities.Aincraft.kills.KillsUtility;
 import net.felix.utilities.Factory.wave.WaveUtility;
 import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
+import net.felix.utilities.Farmworld.farmzone.hud.FarmzoneHud;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.felix.utilities.Overall.itemviewer.inventory.HudStatsReader;
 import net.felix.utilities.Overall.npcalerts.parser.KomboKisteReader;
@@ -49,6 +50,7 @@ public class BossBarMixin {
                     KomboKisteReader.observeKomboKisteBossBarTitle(name, index);
                 }
 
+                FarmzoneHud.onBossBar(name);
                 CoinTrackerUtility.processBossBar(name);
                 HudStatsReader.processBossBar(name);
                 net.felix.utilities.Overall.clipboard.collector.ClipboardCoinCollector.processBossBar(name);
