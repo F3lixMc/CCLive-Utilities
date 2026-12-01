@@ -2,7 +2,7 @@ package net.felix.utilities.Overall.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.function.Consumer;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
