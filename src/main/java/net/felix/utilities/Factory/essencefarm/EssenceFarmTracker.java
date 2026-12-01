@@ -76,7 +76,15 @@ public final class EssenceFarmTracker {
 	private static final int CRYSTAL_MENU_SCAN_INTERVAL = 10;
 	private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities");
 
-	record Line(String text, int color) {
+	enum LineKind {
+		INFO, WAVE, CURRENT_WAVE, ESSENCE
+	}
+
+	/** A display line; {@code progress} (0..1) is only used by essence lines. */
+	record Line(String text, int color, LineKind kind, float progress) {
+		Line(String text, int color) {
+			this(text, color, LineKind.INFO, 0f);
+		}
 	}
 
 	// Live run state
@@ -116,6 +124,7 @@ public final class EssenceFarmTracker {
 	private static List<Line> lines = List.of();
 	/** The whole plan without the widget's wave limit, for the wave menu. */
 	private static List<Line> fullLines = List.of();
+	private static String fullDuration = "";
 	private static int cachedWidth = MIN_WIDTH;
 	private static int cachedHeight = PADDING * 2 + LINE_HEIGHT;
 
@@ -164,6 +173,12 @@ public final class EssenceFarmTracker {
 		return scale <= 0f ? 1.0f : scale;
 	}
 
+	/** Expected time of the whole plan, e.g. "≈ 2h 5m"; empty if unknown. */
+	static String fullDuration() {
+		return fullDuration;
+	}
+
+	/** The plan without the widget's title line. */
 	static List<Line> fullLines() {
 		return fullLines;
 	}
@@ -535,7 +550,8 @@ public final class EssenceFarmTracker {
 		}
 		if (ranges.isEmpty()) {
 			out.add(new Line("Ziellevel im F6-Menü eintragen", DIM_COLOR));
-			fullLines = List.copyOf(out);
+			fullLines = List.copyOf(out.subList(1, out.size()));
+			fullDuration = "";
 			addDebugLines(out);
 			finishLines(client, out);
 			return;
@@ -583,10 +599,11 @@ public final class EssenceFarmTracker {
 			footer.add(new Line("Alle Essenzen vorhanden", DONE_COLOR));
 		}
 
-		List<Line> full = new ArrayList<>(out);
+		List<Line> full = new ArrayList<>(out.subList(1, out.size()));
 		addSteps(full, plan.steps(), currentWave, reqByKey);
 		full.addAll(footer);
 		fullLines = List.copyOf(full);
+		fullDuration = totalDuration(plan.steps());
 
 		List<EssenceFarmPlanner.Step> shown = EssenceFarmPlanner.limit(plan.steps(),
 				CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmMaxWaves, currentWave);
@@ -600,6 +617,20 @@ public final class EssenceFarmTracker {
 		finishLines(client, out);
 	}
 
+	private static String totalDuration(List<EssenceFarmPlanner.Step> steps) {
+		long total = 0L;
+		boolean measured = true;
+		for (EssenceFarmPlanner.Step step : steps) {
+			EssenceFarmData.RunTime time = EssenceFarmData.expectedRun(step.wave());
+			if (time.ms() <= 0) {
+				return "";
+			}
+			total += time.ms() * step.runs();
+			measured &= time.measured();
+		}
+		return total > 0 ? (measured ? "≈ " : "ca. ") + EssenceFarmNeeds.formatDuration(total) : "";
+	}
+
 	private static void addSteps(List<Line> out, List<EssenceFarmPlanner.Step> steps, int currentWave,
 			Map<String, EssenceFarmNeeds.Requirement> reqByKey) {
 		EssenceTierTable tiers = EssenceFarmData.tiers();
@@ -610,7 +641,8 @@ public final class EssenceFarmTracker {
 			String head = (current ? "> " : "") + "Welle " + step.wave() + ": "
 					+ NumberFormatting.formatNumberWithSeparator(step.runs()) + "x"
 					+ (duration.isEmpty() ? "" : (time.measured() ? " (≈" : " (ca. ") + duration + ")");
-			out.add(new Line(head, current ? ACTIVE_COLOR : TEXT_COLOR));
+			out.add(new Line(head, current ? ACTIVE_COLOR : TEXT_COLOR,
+					current ? LineKind.CURRENT_WAVE : LineKind.WAVE, 0f));
 			for (EssenceFarmPlanner.Covered covered : step.covered()) {
 				EssenceFarmNeeds.Requirement req = reqByKey.get(covered.type() + "#" + covered.tier());
 				if (req == null) {
@@ -619,7 +651,8 @@ public final class EssenceFarmTracker {
 				out.add(new Line("  " + tiers.displayName(covered.type(), covered.tier()) + ": "
 						+ NumberFormatting.formatNumberWithSeparator(Math.min(req.stock(), req.total())) + "/"
 						+ NumberFormatting.formatNumberWithSeparator(req.total()),
-						req.missing() == 0 ? DONE_COLOR : DIM_COLOR));
+						req.missing() == 0 ? DONE_COLOR : DIM_COLOR, LineKind.ESSENCE,
+						req.total() > 0 ? Math.min(1f, (float) req.stock() / req.total()) : 1f));
 			}
 		}
 	}
