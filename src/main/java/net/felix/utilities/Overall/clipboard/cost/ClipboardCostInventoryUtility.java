@@ -2,12 +2,72 @@ package net.felix.utilities.Overall.clipboard.cost;
 
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Inventare mit Schmied-Kosten-Tooltips (AKTUELL / BENÖTIGT NAME) für Clipboard-Material/Ressourcen-Sync.
  */
 public final class ClipboardCostInventoryUtility {
+
+    private static final Pattern FORMATTING =
+            Pattern.compile("§#[0-9A-Fa-f]{6}|§[0-9a-fk-or]|[\\u3400-\\u4DBF]");
+    private static final Pattern TITLE_FORMATTING = Pattern.compile("§[0-9a-fk-or]|[\\u3400-\\u4DBF]");
+
+    /**
+     * Skips scans of a menu whose items are unchanged. Parsing all tooltips in every tick causes visible stutter.
+     * A rescan after a second picks up changes outside the menu, e.g. new clipboard entries.
+     */
+    public static final class ScanGuard {
+        private static final int RESCAN_TICKS = 20;
+        private String lastTitle;
+        private List<Object> lastContent = List.of();
+        private int ticks;
+
+        public boolean shouldScan(String title, List<Slot> slots, int minIndex, int maxIndex) {
+            List<Object> content = new ArrayList<>();
+            for (int i = minIndex; i <= maxIndex; i++) {
+                ItemStack stack = slots.get(i).getItem();
+                // Copies of a stack share their components, so this also works with replaced stacks
+                content.add(stack.get(DataComponents.CUSTOM_NAME));
+                content.add(stack.get(DataComponents.LORE));
+            }
+            return shouldScan(title, content);
+        }
+
+        boolean shouldScan(String title, List<Object> content) {
+            if (++ticks < RESCAN_TICKS && title.equals(lastTitle) && sameInstances(content, lastContent)) {
+                return false;
+            }
+            ticks = 0;
+            lastTitle = title;
+            lastContent = content;
+            return true;
+        }
+
+        private static boolean sameInstances(List<Object> first, List<Object> second) {
+            if (first.size() != second.size()) {
+                return false;
+            }
+            for (int i = 0; i < first.size(); i++) {
+                if (first.get(i) != second.get(i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** Removes color codes and pixel spacers. */
+    public static String stripFormatting(String text) {
+        return text == null ? "" : FORMATTING.matcher(text).replaceAll("").trim();
+    }
 
     private ClipboardCostInventoryUtility() {
     }
@@ -43,7 +103,6 @@ public final class ClipboardCostInventoryUtility {
     }
 
     private static String cleanTitle(String title) {
-        return title.replaceAll("§[0-9a-fk-or]", "")
-                .replaceAll("[\\u3400-\\u4DBF]", "");
+        return TITLE_FORMATTING.matcher(title).replaceAll("");
     }
 }

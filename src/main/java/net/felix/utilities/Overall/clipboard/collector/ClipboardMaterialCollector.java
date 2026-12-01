@@ -33,6 +33,8 @@ public class ClipboardMaterialCollector {
     private static final Pattern SCHMIED_PATTERN =
         Pattern.compile("(\\d{1,3}(?:[.,]\\d{3})*|\\d+)\\s*/\\s*(\\d{1,3}(?:[.,]\\d{3})*|\\d+)\\s+(.+)", Pattern.CASE_INSENSITIVE);
     
+    private static final ClipboardCostInventoryUtility.ScanGuard SCAN_GUARD = new ClipboardCostInventoryUtility.ScanGuard();
+
     public static void initialize() {
         ClientTickEvents.END_CLIENT_TICK.register(ClipboardMaterialCollector::onClientTick);
     }
@@ -70,6 +72,9 @@ public class ClipboardMaterialCollector {
             int maxIndex = isFishingCraft && !isFishBag && !isMobMaterials
                     ? Math.min(44, slots.size() - 1)
                     : Math.min(53, slots.size() - 1);
+            if (!isFishBag && !isMobMaterials && !SCAN_GUARD.shouldScan(title, slots, minIndex, maxIndex)) {
+                return;
+            }
             for (int i = minIndex; i <= maxIndex; i++) {
                 if ((isFishBag || isMobMaterials) && !isMaterialBagSlot(i, isFishBag, isMobMaterials)) {
                     continue;
@@ -89,7 +94,11 @@ public class ClipboardMaterialCollector {
                     readMaterialBagStack(tooltip, collectedMaterials);
                 } else if (isCostInventory || isFishingCraft) {
                     for (Component line : tooltip) {
-                        String cleanLine = cleanTooltipLine(line.getString());
+                        String rawLine = line.getString();
+                        if (rawLine.indexOf('/') < 0) {
+                            continue; // no "current / required"
+                        }
+                        String cleanLine = cleanTooltipLine(rawLine);
                         if (cleanLine.isEmpty()) {
                             continue;
                         }
@@ -236,13 +245,7 @@ public class ClipboardMaterialCollector {
     }
 
     private static String stripFormatting(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replaceAll("§#[0-9A-Fa-f]{6}", "")
-                   .replaceAll("§[0-9a-fk-or]", "")
-                   .replaceAll("[\\u3400-\\u4DBF]", "")
-                   .trim();
+        return ClipboardCostInventoryUtility.stripFormatting(text);
     }
     
     private static long parseAmount(String amountText) {

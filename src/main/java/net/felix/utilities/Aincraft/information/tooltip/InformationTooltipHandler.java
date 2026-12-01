@@ -39,7 +39,7 @@ public final class InformationTooltipHandler {
 	private InformationTooltipHandler() {
 	}
 
-	private record MaterialPattern(MaterialInfo info, Pattern pattern) {
+	private record MaterialPattern(String name, MaterialInfo info, Pattern pattern) {
 	}
 
 	private static volatile int cachedMaterialGeneration = Integer.MIN_VALUE;
@@ -65,6 +65,7 @@ public final class InformationTooltipHandler {
 						continue;
 					}
 					patterns.add(new MaterialPattern(
+							materialName,
 							entry.getValue(),
 							Pattern.compile("\\b" + Pattern.quote(materialName) + "\\b", Pattern.UNICODE_CHARACTER_CLASS)));
 				}
@@ -309,7 +310,8 @@ public final class InformationTooltipHandler {
 												  String materialNamePart, TooltipInventoryContext inventory) {
 		for (MaterialPattern entry : materialPatterns()) {
 			MaterialInfo info = entry.info();
-			if (!entry.pattern().matcher(materialNamePart).find()) {
+			// The regex is slow and runs for every material, line and frame
+			if (!materialNamePart.contains(entry.name()) || !entry.pattern().matcher(materialNamePart).find()) {
 				continue;
 			}
 			// Bauplan-Zeilen uebernimmt der Blueprint-Viewer
