@@ -179,7 +179,8 @@ public final class EventSoundListScreen extends Screen {
             }
             if (scrollArea.isMouseInViewport(mouseX, mouseY, contentX(), listTop(), contentWidth() - UiScrollArea.scrollbarWidth() - 2, listHeight())) {
                 for (Row row : rows) {
-                    if (EventSoundUi.inside(mouseX, mouseY, row.gearX, row.gearY, ICON, ICON)) {
+                    int rowOpenWidth = row.gearX + ICON + 2 - contentX();
+                    if (EventSoundUi.inside(mouseX, mouseY, contentX(), row.y, rowOpenWidth, ROW_HEIGHT)) {
                         openRule(row.rule.copy());
                         return true;
                     }
