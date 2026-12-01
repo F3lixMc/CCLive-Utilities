@@ -1,5 +1,6 @@
 package net.felix.utilities.Overall.crafting;
 
+import net.felix.utilities.Other.server.ServerConnectionGate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -79,5 +80,13 @@ class CraftTrackerTest {
 		assertEquals(3, CraftTracker.craftCount("§7[22:16] [Legend] Du hast den Bauplan erfolgreich 3x gebaut!"));
 		assertEquals(0, CraftTracker.craftCount("[Legend] Schmiedezustand erhalten: [Sternengeschmiedet]"));
 		assertEquals(0, CraftTracker.craftCount("Spieler >> [Legend] Du hast den Bauplan erfolgreich 10x gebaut!"));
+	}
+
+	@Test
+	void onlyTheLiveServerCounts() {
+		for (ServerConnectionGate.MatchState state : ServerConnectionGate.MatchState.values()) {
+			assertEquals(state == ServerConnectionGate.MatchState.ALLOWED, CraftTracker.countsOn(state),
+					state.name());
+		}
 	}
 }

@@ -14,11 +14,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.Community.leaderboards.collectors.SmithSkillCollector;
+import net.felix.utilities.Other.server.ServerConnectionGate;
 import net.felix.utilities.Overall.eventsound.chat.EventSoundMatcher;
 import net.felix.utilities.Overall.itemviewer.search.ForgingConditionCalculator;
 import net.minecraft.client.Minecraft;
@@ -254,8 +256,24 @@ public final class CraftTracker {
 
 	/** Counts received shreds for the current account. */
 	public static void addPaperShreds(long count) {
-		stats().addPaperShreds(count);
+		record(stats -> stats.addPaperShreds(count));
+	}
+
+	/** Changes and saves the numbers of the current account; does nothing outside the live server. */
+	private static void record(Consumer<CraftStats> change) {
+		if (!countsOn(ServerConnectionGate.getMatchState())) {
+			return;
+		}
+		change.accept(stats());
 		save();
+	}
+
+	/**
+	 * Only the live server counts. Dev and stage servers, bypass players elsewhere and the development
+	 * environment may use the features, but must not change the numbers.
+	 */
+	static boolean countsOn(ServerConnectionGate.MatchState state) {
+		return state == ServerConnectionGate.MatchState.ALLOWED;
 	}
 
 	public static void handleIncomingMessage(Component message, boolean overlay) {
@@ -283,14 +301,15 @@ public final class CraftTracker {
 				if (count) {
 					String name = craftedName(line);
 					String item = name != null ? itemName(name) : recentBatchItemName(now);
-					stats().addCrafts(item, crafts);
 					lastCraftStarPossible = isStarPossible(
 							SmithSkillCollector.currentLevel(Minecraft.getInstance()),
 							ForgingConditionCalculator.canBeStarforged(item));
-					if (lastCraftStarPossible) {
-						stats().addStarCrafts(crafts);
-					}
-					save();
+					record(stats -> {
+						stats.addCrafts(item, crafts);
+						if (lastCraftStarPossible) {
+							stats.addStarCrafts(crafts);
+						}
+					});
 					notifyListeners(listener -> listener.onCraft(item, crafts));
 				}
 			} else if (isStarforgedMessage(line)) {
@@ -299,13 +318,12 @@ public final class CraftTracker {
 		}
 		if (starforged && count) {
 			boolean recent = lastCraftAtMs >= 0L && now - lastCraftAtMs <= CRAFT_MESSAGE_MEMORY_MS;
-			stats().addStar(recent && lastCraftStarPossible);
-			save();
+			record(stats -> stats.addStar(recent && lastCraftStarPossible));
 			notifyListeners(Listener::onStarforged);
 		}
 	}
 
-	private static void notifyListeners(java.util.function.Consumer<Listener> call) {
+	private static void notifyListeners(Consumer<Listener> call) {
 		for (Listener listener : LISTENERS) {
 			try {
 				call.accept(listener);
