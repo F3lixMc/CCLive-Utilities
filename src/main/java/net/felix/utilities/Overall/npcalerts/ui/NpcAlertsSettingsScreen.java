@@ -389,6 +389,10 @@ public class NpcAlertsSettingsScreen extends Screen {
                 return true;
             }
         }
+        // Half-scrolled rows must not react outside the list; the next frame restores the state.
+        if (!scrollArea.isMouseInViewport(event.x(), event.y(), contentX(), listTop(), contentWidth(), listViewportHeight())) {
+            rowToggles.forEach(widget -> widget.active = false);
+        }
         return super.mouseClicked(event, doubled);
     }
 

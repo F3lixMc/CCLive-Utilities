@@ -444,6 +444,10 @@ public class ChatIgnoreScreen extends Screen {
                 button.active = false;
             }
         }
+        // Half-scrolled rows must not react outside the list; the next frame restores the state.
+        if (!listScroll.isMouseInViewport(event.x(), event.y(), contentX(), listTop(), contentWidth(), listHeight())) {
+            removeButtons.forEach(widget -> widget.active = false);
+        }
         return super.mouseClicked(event, doubled);
     }
 
