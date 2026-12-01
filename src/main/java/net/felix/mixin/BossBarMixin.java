@@ -51,6 +51,7 @@ public class BossBarMixin {
                 }
 
                 FarmzoneHud.onBossBar(name);
+                net.felix.utilities.Aincraft.combat.CombatFeature.onBossBar(name, index);
                 CoinTrackerUtility.processBossBar(name);
                 HudStatsReader.processBossBar(name);
                 net.felix.utilities.Overall.clipboard.collector.ClipboardCoinCollector.processBossBar(name);

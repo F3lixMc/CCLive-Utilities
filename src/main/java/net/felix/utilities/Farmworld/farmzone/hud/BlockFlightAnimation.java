@@ -94,9 +94,7 @@ final class BlockFlightAnimation {
 		float travel = Math.max(0, (progress - POP) / (1 - POP));
 		float t = travel * travel;
 		Vector2f start = new Vector2f(flight.origin).sub(0, rise * POP_HEIGHT);
-		Vector2f path = new Vector2f(target).sub(start);
-		Vector2f control = new Vector2f(start).lerp(target, 0.4f).add(-path.y * flight.bend, path.x * flight.bend);
-		return new Vector2f(start).lerp(control, t).lerp(new Vector2f(control).lerp(target, t), t);
+		return HudGeometry.curve(start, target, flight.bend, t);
 	}
 
 	private static void drawTrail(GuiGraphicsExtractor context, Flight flight, Vector2f target, int color, float progress) {

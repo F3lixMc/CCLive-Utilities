@@ -3,15 +3,13 @@ package net.felix.utilities.Farmworld.farmzone.hud;
 import java.util.ArrayList;
 import java.util.List;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Other.hud.EffectSounds;
 import net.felix.utilities.Other.hud.HudGeometry;
 import net.felix.utilities.Other.hud.HudMesh;
-import net.minecraft.client.Minecraft;
+import net.felix.utilities.Other.hud.WorldBrush;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
 /** Timing and sounds of the effect when a module (Erzbrecher, Holzhacker) breaks several blocks. */
@@ -82,6 +80,9 @@ final class MultiBreakEffect {
 		}
 	}
 
+	private static final EffectSounds SOUNDS =
+			new EffectSounds(() -> CCLiveUtilitiesConfig.HANDLER.instance().farmzoneMultiBreakVolume / 100.0);
+
 	private record Strike(Vec3 from, Vec3 to, Style style, int index, long start) {
 	}
 
@@ -150,7 +151,7 @@ final class MultiBreakEffect {
 		}
 		HudMesh mesh = new HudMesh();
 		for (Accent accent : accents) {
-			MultiBreakLook.Brush brush = brush(mesh, projector, accent.style, shockwaves);
+			WorldBrush brush = brush(mesh, projector, accent.style, shockwaves);
 			if (accent.opening) {
 				accent.style.look.opening(brush, accent.center, now - accent.start);
 			} else {
@@ -164,9 +165,9 @@ final class MultiBreakEffect {
 		mesh.submit(context);
 	}
 
-	private static MultiBreakLook.Brush brush(HudMesh mesh, HudGeometry.Projector projector, Style style,
+	private static WorldBrush brush(HudMesh mesh, HudGeometry.Projector projector, Style style,
 			boolean shockwaves) {
-		return new MultiBreakLook.Brush(mesh, projector, style.color, style.highlight, style.shade, shockwaves);
+		return new WorldBrush(mesh, projector, style.color, style.highlight, style.shade, shockwaves);
 	}
 
 	private static float power(Strike strike) {
@@ -179,11 +180,7 @@ final class MultiBreakEffect {
 		return (float) Math.min(2, 0.6 * Math.pow(2, semitones / 12.0));
 	}
 
-	/** Own volume setting, otherwise only the master volume counts. */
 	private static void play(SoundEvent sound, float pitch, float volume) {
-		float setting = CCLiveUtilitiesConfig.HANDLER.instance().farmzoneMultiBreakVolume / 100f;
-		Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-				sound.location(), SoundSource.MASTER, volume * setting, pitch, SoundInstance.createUnseededRandom(),
-				false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true));
+		SOUNDS.play(sound, pitch, volume);
 	}
 }

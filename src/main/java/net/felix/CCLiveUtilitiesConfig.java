@@ -1034,6 +1034,64 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean collectionOverlayShowTimeToNext = true; // Zeit bis zur nächsten Collection anzeigen
 
+    // Combat effects
+    @SerialEntry
+    public boolean combatPyrolysisEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeMobs = true;
+
+    @SerialEntry
+    public boolean combatCoinsEnabled = true;
+
+    @SerialEntry
+    public boolean combatMaterialsEnabled = true;
+
+    @SerialEntry
+    public boolean combatHideParticles = false;
+
+    @SerialEntry
+    public boolean combatMobBarsEnabled = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersEnabled = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersMerged = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersShort = true;
+
+    @SerialEntry
+    public boolean combatHitMarkerEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeCounterEnabled = true;
+
+    @SerialEntry
+    public boolean combatMultiKillEnabled = true;
+
+    @SerialEntry
+    public boolean combatMeteorEnabled = true;
+
+    @SerialEntry
+    public boolean combatLightningEnabled = true;
+
+    @SerialEntry
+    public boolean combatCascadeEnabled = true;
+
+    @SerialEntry
+    public boolean combatSoundsEnabled = true;
+
+    @SerialEntry
+    public int combatVolume = 100; // Percent
+
+    @SerialEntry
+    public int combatEffectStrength = 100; // Percent
+
     // Farm zone HUD
     @SerialEntry
     public boolean farmzoneResourceBarEnabled = true;
@@ -2685,6 +2743,123 @@ public class CCLiveUtilitiesConfig {
                                         .description(OptionDescription.of(Component.literal("Schwarzen Hintergrund hinter dem Coin Tracker anzeigen oder ausblenden")))
                                         .binding(true, () -> HANDLER.instance().coinTrackerShowBackground, newVal -> HANDLER.instance().coinTrackerShowBackground = newVal)
                                         .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Kampf"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("HP-Leisten"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Namen der Gegner durch eine HP-Leiste mit Name, Stack und HP")))
+                                        .binding(true, () -> HANDLER.instance().combatMobBarsEnabled, newVal -> HANDLER.instance().combatMobBarsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Schadenszahlen durch animierte Zahlen direkt am Gegner")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersEnabled, newVal -> HANDLER.instance().combatDamageNumbersEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen bündeln"))
+                                        .description(OptionDescription.of(Component.literal("Fasst schnelle Treffer auf denselben Gegner zu einer Summe zusammen")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersMerged, newVal -> HANDLER.instance().combatDamageNumbersMerged = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen kürzen"))
+                                        .description(OptionDescription.of(Component.literal("Kürzt große Zahlen ab 10.000")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersShort, newVal -> HANDLER.instance().combatDamageNumbersShort = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Treffer-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Das Fadenkreuz blitzt bei Treffern, Krits und Kills unterschiedlich auf")))
+                                        .binding(true, () -> HANDLER.instance().combatHitMarkerEnabled, newVal -> HANDLER.instance().combatHitMarkerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferungs-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Gegner, die durch den Machtkristall der Opferung sterben, schweben als Seelen nach oben")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeEnabled, newVal -> HANDLER.instance().combatSacrificeEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferung: Gegner schweben mit"))
+                                        .description(OptionDescription.of(Component.literal("Zusätzlich zum Seelen-Effekt schwebt der Gegner selbst nach oben. Ausgeschaltet stirbt er normal am Boden")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeMobs, newVal -> HANDLER.instance().combatSacrificeMobs = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferungs-Zähler"))
+                                        .description(OptionDescription.of(Component.literal("Ring um das Fadenkreuz mit den Kills bis zur nächsten Opferung. Mehrfachtreffer zählen mit. Verschwindet, wenn mehrere Opferungen ausbleiben")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeCounterEnabled, newVal -> HANDLER.instance().combatSacrificeCounterEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Multikill-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt über dem Fadenkreuz, wie viele Gegner fast gleichzeitig gestorben sind (ab 3)")))
+                                        .binding(true, () -> HANDLER.instance().combatMultiKillEnabled, newVal -> HANDLER.instance().combatMultiKillEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Coins fliegen ins HUD"))
+                                        .description(OptionDescription.of(Component.literal("Besiegte Gegner lassen Coins fallen, die oben in die Coin-Anzeige fliegen")))
+                                        .binding(true, () -> HANDLER.instance().combatCoinsEnabled, newVal -> HANDLER.instance().combatCoinsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Materialien fliegen"))
+                                        .description(OptionDescription.of(Component.literal("Materialien fallen aus den Gegnern und fliegen zur Anzeige über der Hotbar")))
+                                        .binding(true, () -> HANDLER.instance().combatMaterialsEnabled, newVal -> HANDLER.instance().combatMaterialsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Übrige Partikel ausblenden"))
+                                        .description(OptionDescription.of(Component.literal("Blendet auf den Ebenen alle Partikel aus, die nicht zu den Kampf-Animationen gehören")))
+                                        .binding(false, () -> HANDLER.instance().combatHideParticles, newVal -> HANDLER.instance().combatHideParticles = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Meteor-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt den Feuerball vom Aspekt des Meteors")))
+                                        .binding(true, () -> HANDLER.instance().combatMeteorEnabled, newVal -> HANDLER.instance().combatMeteorEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Pyrolyse-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Flammen vom Aspekt der Pyrolyse durch eine Feuerexplosion")))
+                                        .binding(true, () -> HANDLER.instance().combatPyrolysisEnabled, newVal -> HANDLER.instance().combatPyrolysisEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Blitz-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Blitze vom Aspekt des Blitzes")))
+                                        .binding(true, () -> HANDLER.instance().combatLightningEnabled, newVal -> HANDLER.instance().combatLightningEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kaskaden-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt den Rauch vom Aspekt der Kaskade durch Energiebögen")))
+                                        .binding(true, () -> HANDLER.instance().combatCascadeEnabled, newVal -> HANDLER.instance().combatCascadeEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Töne"))
+                                        .description(OptionDescription.of(Component.literal("Töne zu den Animationen")))
+                                        .binding(true, () -> HANDLER.instance().combatSoundsEnabled, newVal -> HANDLER.instance().combatSoundsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Lautstärke der Töne"))
+                                        .description(OptionDescription.of(Component.literal("Lautstärke in Prozent. Hängt sonst nur von der Gesamtlautstärke ab")))
+                                        .binding(100, () -> HANDLER.instance().combatVolume, newVal -> HANDLER.instance().combatVolume = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Effektstärke"))
+                                        .description(OptionDescription.of(Component.literal("Menge der Details und Anzahl gleichzeitiger Effekte in Prozent. Weniger schont die FPS")))
+                                        .binding(100, () -> HANDLER.instance().combatEffectStrength, newVal -> HANDLER.instance().combatEffectStrength = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(10, 100).step(5))
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()

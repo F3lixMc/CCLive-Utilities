@@ -30,7 +30,9 @@
 		"InGameHudHelpOverlayMixin",
 		"InGameHudScoreboardMixin",
 		"MouseClickMixin",
-		"ClientLevelMixin"
+		"ClientLevelMixin",
+		"CombatPacketMixin",
+		"CombatParticleMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

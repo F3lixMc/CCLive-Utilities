@@ -1,7 +1,9 @@
 package net.felix.utilities.Other.hud;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
@@ -97,6 +99,34 @@ public final class HudGeometry {
 	public static float easeOut(float t) {
 		float rest = 1 - Math.max(0, Math.min(1, t));
 		return 1 - rest * rest * rest;
+	}
+
+	/** Centered on the point. */
+	public static void text(GuiGraphicsExtractor context, String text, float x, float y, float scale, int color) {
+		Font font = Minecraft.getInstance().font;
+		Matrix3x2fStack pose = context.pose();
+		pose.pushMatrix();
+		pose.translate(x, y);
+		pose.scale(scale, scale);
+		pose.translate(-font.width(text) / 2f, -4);
+		context.text(font, text, 0, 0, color, true);
+		pose.popMatrix();
+	}
+
+	/** Point of a curve, the bend is the sideways share of the way. */
+	public static Vector2f curve(Vector2f start, Vector2f target, float bend, float t) {
+		Vector2f path = new Vector2f(target).sub(start);
+		Vector2f control = new Vector2f(start).lerp(target, 0.4f).add(-path.y * bend, path.x * bend);
+		return new Vector2f(start).lerp(control, t).lerp(new Vector2f(control).lerp(target, t), t);
+	}
+
+	/** Color between two colors, share from 0 to 1. */
+	public static int mix(int from, int to, float share) {
+		int result = 0;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			result |= Math.round(Mth.lerp(share, from >> shift & 0xFF, to >> shift & 0xFF)) << shift;
+		}
+		return result;
 	}
 
 	/** Replaces the alpha of a color, alpha from 0 to 1. */

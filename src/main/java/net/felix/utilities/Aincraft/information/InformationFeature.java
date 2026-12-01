@@ -18,6 +18,7 @@ import net.felix.utilities.Farmworld.collections.overlay.CollectionOverlay;
 import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneResourceRateUtility;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
+import net.felix.utilities.Aincraft.combat.CombatFeature;
 import net.felix.utilities.Farmworld.farmzone.hud.FarmzoneHud;
 import net.felix.utilities.Farmworld.miningxp.overlay.MiningLumberjackOverlay;
 import net.felix.utilities.Farmworld.miningxp.tracker.MiningLumberjackTracker;
@@ -98,6 +99,7 @@ public final class InformationFeature {
 		tickResourceRate(client);
 		CollectionTracker.onClientTick(client);
 		FarmzoneHud.onClientTick(client);
+		CombatFeature.onClientTick(client);
 		MkLevelInputHandler.onClientTick(client);
 	}
 
@@ -190,6 +192,7 @@ public final class InformationFeature {
 		}
 
 		FarmzoneHud.onHudRender(context, client);
+		CombatFeature.onHudRender(context, client);
 
 		// Render lumberjack overlay (only when XP changed recently and not in player's own dimension or floor dimension)
 		if (CCLiveUtilitiesConfig.isModRuntimeEnabled() &&
