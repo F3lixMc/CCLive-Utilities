@@ -21,6 +21,7 @@ public abstract class HandledScreenMixin {
     @Shadow protected int topPos;
     @Shadow protected int imageWidth;
     @Shadow protected int imageHeight;
+    @Shadow protected Slot hoveredSlot;
     
     /**
      * Injects at the very end of the render method to ensure our overlays are drawn last
@@ -38,6 +39,14 @@ public abstract class HandledScreenMixin {
         net.felix.Community.leaderboards.panel.LeaderboardInventoryOverlay.render(
             context, mouseX, mouseY, leftPos, topPos, imageHeight);
         context.nextStratum();
+    }
+
+    /** The survival inventory is skipped in onRender, its hovered slot is still needed for tooltips. */
+    @Inject(method = "extractContents", at = @At("TAIL"))
+    private void cclive$trackInventorySlot(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if ((Object) this instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen screen) {
+            net.felix.utilities.Overall.itemviewer.ui.ViewerState.updateHoveredSlot(screen, this.hoveredSlot);
+        }
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
@@ -565,6 +574,11 @@ public abstract class HandledScreenMixin {
                 // System.out.println("[ClipboardPin-DEBUG] 📍 Slot-Tracking: Slot gefunden (Index: " + hoveredSlot.id + ", Maus: " + mouseX + "," + mouseY + ", Screen: " + x + "," + y + ")");
             }
             
+            // Between two slots the vanilla hover area is 1 pixel larger and the tooltip stays visible
+            if (hoveredSlot == null) {
+                hoveredSlot = this.hoveredSlot;
+            }
+
             // Update hovered slot in ItemViewerUtility
             net.felix.utilities.Overall.itemviewer.ui.ViewerState.updateHoveredSlot(screen, hoveredSlot);
         } catch (Exception e) {
