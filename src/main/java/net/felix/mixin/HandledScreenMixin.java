@@ -8,6 +8,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -464,6 +465,11 @@ public abstract class HandledScreenMixin {
      * Captures tooltip position for collision detection with aspect overlay
      */
     private void captureTooltipPosition(int mouseX, int mouseY) {
+        // Builds the whole tooltip again. Only the aspect overlay needs it, and that one needs Shift
+        if (!com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT)
+                && !com.mojang.blaze3d.platform.InputConstants.isKeyDown(com.mojang.blaze3d.platform.InputConstants.KEY_RSHIFT)) {
+            return;
+        }
         try {
             AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
             
@@ -643,10 +649,21 @@ public abstract class HandledScreenMixin {
         }
     }
     
+    @Unique private Boolean cclive$blueprintInventory;
+
     /**
      * Checks if the current screen is a blueprint inventory that should show the aspect overlay
      */
     private boolean isBlueprintInventory() {
+        // Called several times per frame, the title of a screen does not change
+        if (cclive$blueprintInventory == null) {
+            cclive$blueprintInventory = cclive$hasBlueprintTitle();
+        }
+        return cclive$blueprintInventory;
+    }
+
+    @Unique
+    private boolean cclive$hasBlueprintTitle() {
         try {
             AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
             String title = screen.getTitle().getString();

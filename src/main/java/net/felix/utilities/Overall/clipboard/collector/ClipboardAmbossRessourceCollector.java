@@ -41,6 +41,7 @@ public class ClipboardAmbossRessourceCollector {
     
     // Cache für den letzten Screen-Titel, um zu erkennen wenn sich das Inventar ändert
     private static String lastScreenTitle = "";
+    private static final ClipboardCostInventoryUtility.ScanGuard SCAN_GUARD = new ClipboardCostInventoryUtility.ScanGuard();
     private static int lastSlotCount = 0;
 
     // The essence bag is rescanned at most every ESSENCE_BAG_SCAN_INTERVAL ticks; building ~34 tooltips
@@ -123,6 +124,9 @@ public class ClipboardAmbossRessourceCollector {
             int maxIndex = isEssenceBag
                     ? Math.min(43, slots.size() - 1)
                     : (isFishingCraft ? Math.min(44, slots.size() - 1) : Math.min(53, slots.size() - 1));
+            if (!isEssenceBag && !SCAN_GUARD.shouldScan(screenTitle, slots, minIndex, maxIndex)) {
+                return;
+            }
             for (int i = minIndex; i <= maxIndex; i++) {
                 Slot slot = slots.get(i);
                 ItemStack stack = slot.getItem();
@@ -140,7 +144,11 @@ public class ClipboardAmbossRessourceCollector {
                     readEssenceBagStack(tooltip);
                 } else if (isCostInventory || isFishingCraft) {
                     for (Component line : tooltip) {
-                        String cleanLineText = cleanTooltipLine(line.getString());
+                        String rawLine = line.getString();
+                        if (rawLine.indexOf('/') < 0) {
+                            continue; // no "current / required"
+                        }
+                        String cleanLineText = cleanTooltipLine(rawLine);
                         Matcher matcher = SCHMIED_PATTERN.matcher(cleanLineText);
                         if (matcher.find()) {
                             String name = cleanTooltipLine(matcher.group(3));
@@ -286,13 +294,7 @@ public class ClipboardAmbossRessourceCollector {
     }
     
     private static String cleanTooltipLine(String lineText) {
-        if (lineText == null) {
-            return "";
-        }
-        return lineText.replaceAll("§#[0-9A-Fa-f]{6}", "")
-                       .replaceAll("§[0-9a-fk-or]", "")
-                       .replaceAll("[\\u3400-\\u4DBF]", "")
-                       .trim();
+        return ClipboardCostInventoryUtility.stripFormatting(lineText);
     }
     
     private static long parseAmount(String amountText) {
