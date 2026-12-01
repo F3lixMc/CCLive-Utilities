@@ -66,9 +66,22 @@ public class UiButton extends AbstractWidget {
         int textColor = this.active ? UiTheme.TEXT : UiTheme.TEXT_MUTED;
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
-            int textX = getX() + (getWidth() - client.font.width(getMessage())) / 2;
+            int maxWidth = Math.max(0, getWidth() - 6);
+            int messageWidth = client.font.width(getMessage());
             int textY = getY() + (getHeight() - client.font.lineHeight) / 2;
-            context.text(client.font, getMessage(), textX, textY, textColor, false);
+            if (messageWidth <= maxWidth) {
+                int textX = getX() + (getWidth() - messageWidth) / 2;
+                context.text(client.font, getMessage(), textX, textY, textColor, false);
+            } else if (maxWidth > 0) {
+                String raw = getMessage().getString();
+                String ellipsis = "...";
+                int ellipsisWidth = client.font.width(ellipsis);
+                String trimmed = maxWidth <= ellipsisWidth
+                        ? client.font.plainSubstrByWidth(raw, maxWidth)
+                        : client.font.plainSubstrByWidth(raw, maxWidth - ellipsisWidth) + ellipsis;
+                int textX = getX() + (getWidth() - client.font.width(trimmed)) / 2;
+                context.text(client.font, trimmed, textX, textY, textColor, false);
+            }
         }
     }
 

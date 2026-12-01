@@ -1,9 +1,12 @@
 package net.felix.utilities.Overall.ui;
 
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UiKitTest {
@@ -85,5 +88,127 @@ class UiKitTest {
         assertTrue(UiSearchField.matches("hintergrund overlay", "Gesamt Overlay Hintergrund"));
         assertFalse(UiSearchField.matches("overlay hintergrund fehlt", "Gesamt Overlay Hintergrund"));
         assertFalse(UiSearchField.matches("recycler", "Amboss Kapazität"));
+    }
+
+    @Test
+    void searchIndexRanksPrefixThenContainsThenPathKeywords() {
+        UiSearchIndex index = new UiSearchIndex();
+        UiSearchIndex.Entry pathMatch = index.add(
+                "Transparenz",
+                "Aincraft > Coin Tracker",
+                "Hintergrund Deckkraft",
+                UiSearchIndex.SourceType.CONFIG_OPTION,
+                () -> {});
+        UiSearchIndex.Entry keywordMatch = index.add(
+                "Overlay Farbe",
+                "Overall > Anzeige",
+                "Farbe für den Coin Zähler",
+                UiSearchIndex.SourceType.F6_WIDGET,
+                () -> {});
+        UiSearchIndex.Entry multiWordTitle = index.add(
+                "Tracker für Coin",
+                "Aincraft > Allgemein",
+                "",
+                UiSearchIndex.SourceType.KEYBIND,
+                () -> {});
+        UiSearchIndex.Entry containsTitle = index.add(
+                "Mein Coin Tracker",
+                "Aincraft > Sonstiges",
+                "",
+                UiSearchIndex.SourceType.MENU,
+                () -> {});
+        UiSearchIndex.Entry prefixTitle = index.add(
+                "Coin Tracker aktivieren",
+                "Aincraft > Coin Tracker",
+                "",
+                UiSearchIndex.SourceType.CONFIG_OPTION,
+                () -> {});
+
+        List<UiSearchIndex.Entry> results = index.searchEntries("coin tracker");
+        assertEquals(List.of(prefixTitle, containsTitle, multiWordTitle, pathMatch), results);
+
+        List<UiSearchIndex.Entry> coinResults = index.searchEntries("coin");
+        assertEquals(List.of(prefixTitle, multiWordTitle, containsTitle, pathMatch, keywordMatch), coinResults);
+
+        assertEquals(5, index.searchEntries("").size());
+    }
+
+    @Test
+    void sliderMathClampsSnapsStepsAndParsesNumbers() {
+        assertEquals(0.0, UiSlider.clamp(-5.0, 0.0, 100.0), 1e-9);
+        assertEquals(100.0, UiSlider.clamp(150.0, 0.0, 100.0), 1e-9);
+        assertEquals(42.0, UiSlider.clamp(42.0, 0.0, 100.0), 1e-9);
+
+        assertEquals(15.0, UiSlider.snapToStep(14.0, 0.0, 100.0, 5.0), 1e-9);
+        assertEquals(0.3, UiSlider.snapToStep(0.31, 0.0, 1.0, 0.05), 1e-9);
+        assertEquals(1.0, UiSlider.snapToStep(1.5, 0.0, 1.0, 0.05), 1e-9);
+
+        assertEquals(0.0, UiSlider.valueToRatio(10.0, 10.0, 50.0), 1e-9);
+        assertEquals(0.5, UiSlider.valueToRatio(30.0, 10.0, 50.0), 1e-9);
+        assertEquals(1.0, UiSlider.valueToRatio(50.0, 10.0, 50.0), 1e-9);
+
+        assertEquals(30.0, UiSlider.ratioToValue(0.5, 10.0, 50.0, 5.0), 1e-9);
+        assertEquals(10.0, UiSlider.ratioToValue(-0.5, 10.0, 50.0, 5.0), 1e-9);
+        assertEquals(50.0, UiSlider.ratioToValue(1.5, 10.0, 50.0, 5.0), 1e-9);
+
+        assertEquals(12.5, UiSlider.parseTypedNumber("12,5"), 1e-9);
+        assertEquals(-3.25, UiSlider.parseTypedNumber(" -3.25 "), 1e-9);
+        assertNull(UiSlider.parseTypedNumber("abc"));
+        assertNull(UiSlider.parseTypedNumber(""));
+
+        assertEquals("87", UiSlider.formatPlainNumber(87.0, 0.0, 1.0));
+        assertEquals("0.25", UiSlider.formatPlainNumber(0.25, 0.0, 0.05));
+    }
+
+    @Test
+    void colorHsvAndHexRoundTrip() {
+        int[] samples = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF4C8DFF, 0xFF000000, 0xFFFFFFFF, 0x80E5534B};
+        for (int argb : samples) {
+            int alpha = (argb >>> 24) & 0xFF;
+            UiColorField.Hsv hsv = UiColorField.rgbToHsv(argb);
+            int roundTrip = UiColorField.hsvToRgb(hsv.h(), hsv.s(), hsv.v(), alpha);
+            assertEquals(argb, roundTrip, "HSV round trip mismatch for 0x" + Integer.toHexString(argb));
+        }
+
+        assertEquals("#4C8DFF", UiColorField.formatHex(0xFF4C8DFF, false));
+        assertEquals("#4C8DFF80", UiColorField.formatHex(0x804C8DFF, true));
+
+        assertEquals(0xFF4C8DFF, UiColorField.parseHex("#4C8DFF", false, 0x80));
+        assertEquals(0xFF4C8DFF, UiColorField.parseHex("4c8dff", false, 0x80));
+        assertEquals(0x804C8DFF, UiColorField.parseHex("#4C8DFF80", true, 0xFF));
+        assertEquals(0xAA4C8DFF, UiColorField.parseHex("#4C8DFF", true, 0xAA));
+        assertNull(UiColorField.parseHex("#4C8DFF80", false, 0xFF));
+        assertNull(UiColorField.parseHex("#ZZZZZZ", true, 0xFF));
+    }
+
+    @Test
+    void sidebarFlatteningExpandsOnlySelectedCategories() {
+        List<UiConfigScreen.SidebarCategory> categories = List.of(
+                new UiConfigScreen.SidebarCategory("cat0", "Overall", List.of(
+                        new UiConfigScreen.SidebarGroup("grp0", "ItemViewer"),
+                        new UiConfigScreen.SidebarGroup("grp1", "Event-Sounds")
+                )),
+                new UiConfigScreen.SidebarCategory("cat1", "Aincraft", List.of(
+                        new UiConfigScreen.SidebarGroup("grp2", "Coin Tracker")
+                )),
+                new UiConfigScreen.SidebarCategory("cat2", "Debug", List.of())
+        );
+
+        List<UiConfigScreen.SidebarItem> collapsed = UiConfigScreen.flattenSidebar(categories, Set.of());
+        assertEquals(3, collapsed.size());
+        assertTrue(collapsed.get(0).expandable());
+        assertFalse(collapsed.get(0).expanded());
+        assertFalse(collapsed.get(2).expandable());
+
+        List<UiConfigScreen.SidebarItem> expanded = UiConfigScreen.flattenSidebar(categories, Set.of("cat0"));
+        assertEquals(5, expanded.size());
+        assertFalse(expanded.get(0).isGroup());
+        assertTrue(expanded.get(0).expanded());
+        assertTrue(expanded.get(1).isGroup());
+        assertEquals("grp0", expanded.get(1).groupId());
+        assertTrue(expanded.get(2).isGroup());
+        assertEquals("grp1", expanded.get(2).groupId());
+        assertEquals("cat1", expanded.get(3).categoryId());
+        assertEquals("cat2", expanded.get(4).categoryId());
     }
 }
