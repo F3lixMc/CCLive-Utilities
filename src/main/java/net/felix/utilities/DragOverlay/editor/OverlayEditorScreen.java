@@ -51,7 +51,9 @@ import net.felix.utilities.Overall.npcalerts.overlay.draggable.NpcAlertsSeparate
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.StarAspectDraggableOverlay;
 import net.felix.utilities.Overall.ui.UiButton;
 import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiSearchField;
 import net.felix.utilities.Overall.ui.UiTheme;
+import net.felix.utilities.Overall.ui.UiToggle;
 import net.felix.utilities.Town.kits.filter.KitFilterButtonDraggableOverlay;
 import net.felix.utilities.Town.schmied.HideUncraftableButtonDraggableOverlay;
 import net.felix.utilities.Town.schmied.HideWrongClassButtonDraggableOverlay;
@@ -1389,18 +1391,15 @@ public class OverlayEditorScreen extends Screen {
         int button = event.button();
         finishArrowBurst();
         if (activeDetailPanel != null) {
-            if (activeDetailPanel.mouseClicked(event, doubled, font, width, height)) {
-                return true;
-            }
-            if (activeDetailPanel != null) {
-                return true;
-            }
+            // A click beside the panel only closes it and never reaches the list or an overlay behind it.
+            activeDetailPanel.mouseClicked(event, doubled, font, width, height);
+            return true;
         }
 
         if (overlayListPanel.isOpen()) {
             return overlayListPanel.handleMouseClicked(event, doubled, width, height,
                 this::openDetailPanelForEntry,
-                () -> super.mouseClicked(event, doubled));
+                () -> clickListWidget(event, doubled));
         }
 
         if (draggingOverlay != null || resizingOverlay != null) {
@@ -1710,7 +1709,7 @@ public class OverlayEditorScreen extends Screen {
                 return true;
             }
         }
-        if (overlayListPanel.isOpen()) {
+        if (overlayListPanel.isOpen() && activeDetailPanel == null) {
             if (keyCode == InputConstants.KEY_ESCAPE) {
                 overlayListPanel.setOpen(false);
                 overlayListPanel.syncLayout(width, height, detailPanelOpen());
@@ -2164,6 +2163,19 @@ public class OverlayEditorScreen extends Screen {
         }
         CCLiveUtilitiesConfig.HANDLER.save();
         overlayListPanel.syncEnabledStates(buildOverlayListEntries());
+    }
+
+    /** Only the list widgets react while the panel is open, not the editor buttons it may cover. */
+    private boolean clickListWidget(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+        for (var child : List.copyOf(children())) {
+            if ((child instanceof UiSearchField || child instanceof UiToggle) && child.mouseClicked(event, doubled)) {
+                setFocused(child);
+                setDragging(event.button() == InputConstants.MOUSE_BUTTON_LEFT);
+                return true;
+            }
+        }
+        setFocused(null);
+        return false;
     }
 
     private void openDetailPanelForEntry(OverlayListPanel.Entry entry) {
