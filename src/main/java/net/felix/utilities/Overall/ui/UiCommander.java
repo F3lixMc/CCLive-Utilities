@@ -55,6 +55,8 @@ public class UiCommander extends Screen {
     private static final Set<Integer> HANDLED_WHILE_DOWN = new HashSet<>();
     private static KeyMapping commanderKeyMapping;
     private static boolean initialized;
+    /** The key that opened the palette is still down, so its character must not reach the search field. */
+    private static boolean openingKeyHeld;
 
     /** Stable identity for an entry across screen openings in the current session. */
     public record RecentKey(UiSearchIndex.SourceType sourceType, String title, String path) {
@@ -120,9 +122,9 @@ public class UiCommander extends Screen {
         }
         initialized = true;
         commanderKeyMapping = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.cclive-utilities.commander",
+                "key.cclive-utilities.commander-open",
                 InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_K,
+                InputConstants.KEY_F8,
                 KeyCategories.of("cclive-utilities", "overall")
         ));
         ClientTickEvents.END_CLIENT_TICK.register(UiCommander::onClientTick);
@@ -156,12 +158,6 @@ public class UiCommander extends Screen {
         if (commanderKeyMapping.isUnbound()) {
             return false;
         }
-        boolean ctrlDown = (modifiers & InputConstants.MOD_CONTROL) != 0
-                || InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
-                || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
-        if (!ctrlDown || KeyBindingUtility.isAltGrDown(modifiers)) {
-            return false;
-        }
         if (!commanderKeyMapping.matches(new KeyEvent(keyCode, scanCode, 0))) {
             return false;
         }
@@ -178,6 +174,7 @@ public class UiCommander extends Screen {
         }
         HANDLED_WHILE_DOWN.add(keyCode);
         ModHotkeyGate.discard(commanderKeyMapping);
+        openingKeyHeld = true;
         open(screen);
         return true;
     }
@@ -185,6 +182,9 @@ public class UiCommander extends Screen {
     private static void onClientTick(Minecraft client) {
         DetailKeybindActions.tick();
         HANDLED_WHILE_DOWN.removeIf(key -> !InputConstants.isKeyDown(key));
+        if (openingKeyHeld && !isCommanderKeyDown()) {
+            openingKeyHeld = false;
+        }
 
         if (client == null || client.getWindow() == null || commanderKeyMapping == null) {
             HANDLED_WHILE_DOWN.clear();
@@ -205,14 +205,19 @@ public class UiCommander extends Screen {
         if (!triggered) {
             return;
         }
-        boolean ctrlDown = InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
-                || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
-        boolean altGr = InputConstants.isKeyDown(InputConstants.KEY_RALT)
-                && InputConstants.isKeyDown(InputConstants.KEY_LCONTROL);
-        if (!ctrlDown || altGr || client.player == null || client.level == null || isTextFieldFocused(client)) {
+        if (client.player == null || client.level == null || isTextFieldFocused(client)) {
             return;
         }
+        openingKeyHeld = true;
         open(null);
+    }
+
+    private static boolean isCommanderKeyDown() {
+        if (commanderKeyMapping == null || commanderKeyMapping.isUnbound()) {
+            return false;
+        }
+        InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(commanderKeyMapping);
+        return key.getType() == InputConstants.Type.KEYBOARD && InputConstants.isKeyDown(key.getValue());
     }
 
     static boolean isEligibleScreen(Screen screen) {
@@ -739,7 +744,7 @@ public class UiCommander extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        return super.charTyped(event);
+        return openingKeyHeld || super.charTyped(event);
     }
 
     @Override

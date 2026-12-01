@@ -215,6 +215,19 @@ class FilterMenuTest {
         assertTrue(narrowTotalH >= wideTotalH, "Narrow layout should wrap taller or equal to wide layout");
     }
 
+    @Test
+    void bottomStaysReachableAcrossFramesAtEverySize() {
+        for (int width = 300; width <= 960; width += 7) {
+            PanelLayout panel = FilterMenuLayout.computePanelLayout(width, 240, MONO_WIDTH);
+            MainScrollbar.finalizeScrollLayout(panel, MONO_WIDTH, LINE_HEIGHT);
+            MainScrollbar.clampScrollOffset(Integer.MAX_VALUE);
+            MainScrollbar.finalizeScrollLayout(panel, MONO_WIDTH, LINE_HEIGHT);
+            int viewHeight = panel.contentBottom - panel.contentTop;
+            assertEquals(Math.max(0, contentHeight - viewHeight), FilterMenuState.scrollOffset, "width " + width);
+        }
+        MainScrollbar.clampScrollOffset(0);
+    }
+
     private static void assertAllCardsAndOptionsFit(int contentX, int contentWidth) {
         int contentRight = contentX + contentWidth;
         for (int i = 0; i < groups.size(); i++) {

@@ -28,7 +28,7 @@
     "key.cclive-utilities.itemviewer.toggle": "Toggle Item Viewer",
     "key.cclive-utilities.toggle-blueprint-missing-mode": "Toggle Blueprint Missing Mode",
     "key.cclive-utilities.chat.copy-item": "Copy Item for Chat Share",
-    "key.cclive-utilities.commander": "Commander (Ctrl + Key)",
+    "key.cclive-utilities.commander-open": "Open Commander",
 
     "key.category.cclive-utilities.overall": "CCLive Utilities - General",
     "key.category.cclive-utilities.kills": "CCLive Utilities - Kill Tracker",

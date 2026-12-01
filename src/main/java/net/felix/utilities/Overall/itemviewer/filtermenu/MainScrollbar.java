@@ -1,5 +1,6 @@
 package net.felix.utilities.Overall.itemviewer.filtermenu;
 
+import java.util.function.ToIntFunction;
 import net.felix.utilities.Overall.ui.UiScrollArea;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,22 +27,25 @@ public final class MainScrollbar {
     }
 
     static void finalizeScrollLayout(PanelLayout layout, Font tr) {
-        layoutGroups(tr::width, tr.lineHeight, layout.contentX, layout.contentTop, layout.contentWidth);
+        finalizeScrollLayout(layout, tr::width, tr.lineHeight);
+    }
+
+    static void finalizeScrollLayout(PanelLayout layout, ToIntFunction<String> textWidth, int lineHeight) {
+        layoutGroups(textWidth, lineHeight, layout.contentX, layout.contentTop, layout.contentWidth);
         viewportHeight = Math.max(1, layout.contentBottom - layout.contentTop);
         mainScroll.setViewHeight(viewportHeight);
-        mainScroll.setContentHeight(contentHeight);
-        layout.scrollable = mainScroll.isScrollable();
+        // Only measured here: setting the shorter height without scrollbar would clamp the offset every frame.
+        layout.scrollable = contentHeight > viewportHeight;
         if (layout.scrollable) {
             int scrollContentWidth = Math.max(40, layout.contentWidth - UiScrollArea.scrollbarWidth() - SCROLLBAR_GAP);
-            layoutGroups(tr::width, tr.lineHeight, layout.contentX, layout.contentTop, scrollContentWidth);
-            mainScroll.setContentHeight(contentHeight);
-            layout.scrollable = mainScroll.isScrollable();
+            layoutGroups(textWidth, lineHeight, layout.contentX, layout.contentTop, scrollContentWidth);
             layout.scrollBarX = layout.contentX + layout.contentWidth - UiScrollArea.scrollbarWidth();
             layout.contentScrollRight = layout.scrollBarX - SCROLLBAR_GAP;
         } else {
             layout.scrollBarX = 0;
             layout.contentScrollRight = layout.contentX + layout.contentWidth;
         }
+        mainScroll.setContentHeight(contentHeight);
         scrollOffset = mainScroll.getScrollOffset();
     }
 

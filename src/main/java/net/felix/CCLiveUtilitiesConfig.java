@@ -2254,7 +2254,7 @@ public class CCLiveUtilitiesConfig {
                                 .name(Component.literal("Commander"))
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Commander aktivieren"))
-                                        .description(OptionDescription.of(Component.literal("Command-Palette (Strg + Taste) aktivieren oder deaktivieren")))
+                                        .description(OptionDescription.of(Component.literal("Command-Palette aktivieren oder deaktivieren. Die Taste ist unter Tastenbelegung frei wählbar.")))
                                         .binding(true, () -> HANDLER.instance().commanderEnabled, newVal -> HANDLER.instance().commanderEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())

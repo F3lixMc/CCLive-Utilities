@@ -105,7 +105,7 @@ public class ScreenMixin {
             return;
         }
 
-        // Commander (Command-Palette; Strg + Taste, Dedup mit Client-Tick)
+        // Commander (Command-Palette; Dedup mit Client-Tick)
         if (net.felix.utilities.Overall.ui.UiCommander.handleScreenKeyPress(keyCode, scanCode, modifiers)) {
             cir.setReturnValue(true);
             return;
