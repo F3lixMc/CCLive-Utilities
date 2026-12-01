@@ -2,14 +2,22 @@ package net.felix.utilities.Town.kits.editor;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Collections;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Overall.itemviewer.data.ItemCatalog;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
+import net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu;
 import net.felix.utilities.Overall.itemviewer.kit.KitEditorMode;
 import net.felix.utilities.Overall.itemviewer.search.SearchFieldState;
 import net.felix.utilities.Overall.itemviewer.tooltip.ItemTooltipBuilder;
 import net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerInputHandler;
+import net.felix.utilities.Overall.itemviewer.ui.ViewerPosition;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.felix.utilities.Town.kits.data.BuildSlotMapping;
 import net.felix.utilities.Town.kits.data.CustomKit;
 import net.felix.utilities.Town.kits.data.CustomKitManager;
@@ -18,11 +26,9 @@ import net.felix.utilities.Town.kits.ui.KitSelectionScreen;
 import net.felix.utilities.Town.kits.ui.KitViewScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -32,44 +38,36 @@ import net.minecraft.world.item.Items;
 
 /**
  * Editor zum Erstellen/Bearbeiten eines eigenen Kits.
- * Gleiche Panel-Größe wie {@link KitSelectionScreen}.
  */
 public class CustomKitEditorScreen extends Screen {
 
     private static final int SLOT_SIZE = 18;
     private static final int GRID_SPACING = SLOT_SIZE + 2;
     private static final int GRID_COLUMNS = 7;
-    private static final int GRID_ROWS = 5;
-    private static final int PADDING = 15;
-    private static final int EXTRA_SIZE = 2;
-    private static final Identifier KITS_BACKGROUND_TEXTURE =
-            Identifier.fromNamespaceAndPath("cclive-utilities", "textures/gui/kits_background.png");
+    private static final int GRID_ROWS = 4; // 4 rows of equipment slots below the name/icon bar
+    private static final int PANEL_PREFERRED_WIDTH = 220;
+    private static final int PANEL_PREFERRED_HEIGHT = 360;
     private static final Component EMPTY_ITEM_SLOT_TOOLTIP =
             Component.literal("Klicke mit der linken Maustaste auf ein Item, um es auszuwählen");
     private static final int ICON_PICKER_COLUMNS = 3;
     private static final int ICON_PICKER_ROWS = 5;
-    private static final int ICON_PICKER_GAP = 10;
-    private static final int EXTRA_PANEL_GAP = 8;
     private static final int EXTRA_LABEL_GAP = 4;
-    private static final int EXTRA_NAME_WIDTH = 120;
     private static final Item[] PRESET_ICON_ITEMS = {
-
             Items.CACTUS,
             Items.GOLD_NUGGET,
             Items.DIAMOND_SWORD,
             Items.CHORUS_FRUIT,
-            Items.ANVIL,                       
+            Items.ANVIL,
             Items.DIAMOND_PICKAXE,
             Items.SOUL_TORCH,
-            Items.FURNACE,           
+            Items.FURNACE,
             Items.DIAMOND_AXE,
-            Items.NETHER_STAR,  
-            Items.DIAMOND_CHESTPLATE,                      
+            Items.NETHER_STAR,
+            Items.DIAMOND_CHESTPLATE,
             Items.DIAMOND_HOE,
             Items.WITHER_SKELETON_SKULL,
             Items.SHIELD,
             Items.FISHING_ROD
-
     };
 
     public enum PickTarget {
@@ -82,13 +80,14 @@ public class CustomKitEditorScreen extends Screen {
     private final AbstractContainerScreen<?> itemViewerScreen;
     private final CustomKit kit;
     private final boolean editingExisting;
+    private final UiScrollArea scrollArea = new UiScrollArea();
 
-    private EditBox nameField;
-    private Button doneButton;
-    private Button cancelButton;
-    private Button deleteButton;
-    private Button confirmDeleteButton;
-    private Button confirmCancelDialogButton;
+    private UiSearchField nameField;
+    private UiButton doneButton;
+    private UiButton cancelButton;
+    private UiButton deleteButton;
+    private UiButton confirmDeleteButton;
+    private UiButton confirmCancelDialogButton;
     private boolean showDeleteConfirmation = false;
 
     private PickTarget pickTarget = PickTarget.ADD_ITEM;
@@ -136,87 +135,100 @@ public class CustomKitEditorScreen extends Screen {
     }
 
     private void computePanelLayout() {
+        panelWidth = UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
+        panelHeight = UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
+        panelX = UiPanel.centeredOrigin(this.width, panelWidth);
+        ViewerPosition viewer = KitEditorMode.resolveKitEditorViewerPosition();
+        if (viewer != null && viewer.viewerX - UiTheme.PADDING - panelWidth >= 8) {
+            panelX = Math.min(panelX, viewer.viewerX - UiTheme.PADDING - panelWidth);
+        }
+        panelY = UiPanel.centeredOrigin(this.height, panelHeight);
+
+        iconSlotX = contentX();
+        iconSlotY = topRowY();
+
+        scrollArea.setViewHeight(viewHeight());
+        scrollArea.setContentHeight(bodyContentHeight());
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+
         int actualGridWidth = (GRID_COLUMNS - 1) * GRID_SPACING + SLOT_SIZE;
-        int actualGridHeight = (GRID_ROWS - 1) * GRID_SPACING + SLOT_SIZE;
-        panelWidth = actualGridWidth + PADDING * 2 + EXTRA_SIZE * 2;
-        panelHeight = actualGridHeight + PADDING * 2 + EXTRA_SIZE * 2;
-        panelX = (this.width - panelWidth) / 2;
-        panelY = (this.height - panelHeight) / 2;
-        gridStartX = panelX + PADDING + EXTRA_SIZE;
-        gridStartY = panelY + PADDING + EXTRA_SIZE;
-        iconSlotX = gridStartX;
-        iconSlotY = gridStartY;
+        gridStartX = viewX() + Math.max(0, (viewWidth() - actualGridWidth) / 2);
+        gridStartY = viewY() + 2 - scrollArea.getScrollOffset();
+        extraPanelX = viewX();
+        extraPanelY = gridStartY + GRID_ROWS * GRID_SPACING + 6;
 
         int pickerGridWidth = (ICON_PICKER_COLUMNS - 1) * GRID_SPACING + SLOT_SIZE;
         int pickerGridHeight = (ICON_PICKER_ROWS - 1) * GRID_SPACING + SLOT_SIZE;
-        iconPickerWidth = pickerGridWidth + PADDING * 2 + EXTRA_SIZE * 2;
-        iconPickerHeight = pickerGridHeight + PADDING * 2 + EXTRA_SIZE * 2;
-        extraPanelX = panelX - EXTRA_PANEL_GAP - extraPanelWidth();
-        extraPanelY = panelY;
-        iconPickerX = extraPanelX - ICON_PICKER_GAP - iconPickerWidth;
-        iconPickerY = extraPanelY;
-        iconPickerGridStartX = iconPickerX + PADDING + EXTRA_SIZE;
-        iconPickerGridStartY = iconPickerY + PADDING + EXTRA_SIZE;
+        iconPickerWidth = UiPanel.fitSize(pickerGridWidth + UiTheme.PADDING * 2, this.width);
+        iconPickerHeight = UiPanel.fitSize(UiPanel.TITLE_BAR_HEIGHT + pickerGridHeight + UiTheme.PADDING * 2, this.height);
+        iconPickerX = panelX >= iconPickerWidth + 12
+                ? panelX - UiTheme.GAP - iconPickerWidth
+                : Math.max(8, panelX + UiTheme.PADDING);
+        iconPickerY = Math.max(8, Math.min(panelY, this.height - iconPickerHeight - 8));
+        iconPickerGridStartX = iconPickerX + (iconPickerWidth - pickerGridWidth) / 2;
+        iconPickerGridStartY = iconPickerY + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int bodyContentHeight() {
+        int gridH = GRID_ROWS * GRID_SPACING;
+        int fishingH = 12 + BuildSlotMapping.FISHING_COMPONENT_TYPES.length * GRID_SPACING;
+        int crystalH = 6 + 12 + SLOT_SIZE + 4;
+        return 2 + gridH + 6 + fishingH + crystalH;
     }
 
     @Override
     protected void init() {
         super.init();
+        String prevName = nameField != null ? nameField.getValue() : kit.name;
+        clearWidgets();
+
+        KitEditorMode.startKitEditorMode(itemViewerScreen, this::onItemPickedFromViewer);
+        KitEditorMode.setKitEditorPickTarget(pickTarget);
         computePanelLayout();
 
-        int nameFieldX = gridStartX + GRID_SPACING;
-        int nameFieldWidth = (GRID_COLUMNS - 1) * GRID_SPACING - 2;
-        nameField = new EditBox(this.font, nameFieldX, gridStartY + 1, nameFieldWidth, SLOT_SIZE - 2, Component.literal("Kit-Name"));
+        int nameFieldX = iconSlotX + SLOT_SIZE + UiTheme.GAP;
+        int nameFieldWidth = Math.max(40, contentWidth() - SLOT_SIZE - UiTheme.GAP);
+        nameField = new UiSearchField(this.font, nameFieldX, topRowY() - 1, nameFieldWidth, UiTheme.BUTTON_HEIGHT, Component.literal("Kit-Name"));
+        nameField.setPlaceholder("Kit-Name");
         nameField.setMaxLength(64);
-        nameField.setValue(kit.name);
+        nameField.setValue(prevName == null ? "" : prevName);
         nameField.setFocused(false);
         this.addRenderableWidget(nameField);
 
-        int buttonY = this.height - 30;
-        int buttonWidth = 70;
-        int buttonGap = 10;
+        int footerY = footerY();
+        int fullW = contentWidth();
         if (editingExisting) {
-            int totalWidth = buttonWidth * 3 + buttonGap * 2;
-            int startX = (this.width - totalWidth) / 2;
-
-            deleteButton = Button.builder(Component.literal("Löschen"), button -> openDeleteConfirmation())
-                    .bounds(startX, buttonY, buttonWidth, 20)
-                    .build();
+            int btnW = Math.max(20, (fullW - UiTheme.GAP * 2) / 3);
+            int lastW = Math.max(20, fullW - (btnW + UiTheme.GAP) * 2);
+            deleteButton = new UiButton(contentX(), footerY, btnW, UiTheme.BUTTON_HEIGHT,
+                    Component.literal("Löschen"), UiButton.Variant.DANGER, this::openDeleteConfirmation);
+            doneButton = new UiButton(contentX() + btnW + UiTheme.GAP, footerY, btnW, UiTheme.BUTTON_HEIGHT,
+                    Component.literal("Fertig"), UiButton.Variant.PRIMARY, this::onDone);
+            cancelButton = new UiButton(contentX() + (btnW + UiTheme.GAP) * 2, footerY, lastW, UiTheme.BUTTON_HEIGHT,
+                    Component.literal("Abbrechen"), UiButton.Variant.NORMAL, this::onCancel);
             this.addRenderableWidget(deleteButton);
-
-            doneButton = Button.builder(Component.literal("Fertig"), button -> onDone())
-                    .bounds(startX + buttonWidth + buttonGap, buttonY, buttonWidth, 20)
-                    .build();
             this.addRenderableWidget(doneButton);
-
-            cancelButton = Button.builder(Component.literal("Abbrechen"), button -> onCancel())
-                    .bounds(startX + (buttonWidth + buttonGap) * 2, buttonY, buttonWidth, 20)
-                    .build();
             this.addRenderableWidget(cancelButton);
         } else {
-            doneButton = Button.builder(Component.literal("Fertig"), button -> onDone())
-                    .bounds(this.width / 2 - 100, buttonY, 80, 20)
-                    .build();
+            int btnW = Math.max(20, (fullW - UiTheme.GAP) / 2);
+            int cancelW = Math.max(20, fullW - btnW - UiTheme.GAP);
+            doneButton = new UiButton(contentX(), footerY, btnW, UiTheme.BUTTON_HEIGHT,
+                    Component.literal("Fertig"), UiButton.Variant.PRIMARY, this::onDone);
+            cancelButton = new UiButton(contentX() + btnW + UiTheme.GAP, footerY, cancelW, UiTheme.BUTTON_HEIGHT,
+                    Component.literal("Abbrechen"), UiButton.Variant.NORMAL, this::onCancel);
             this.addRenderableWidget(doneButton);
-
-            cancelButton = Button.builder(Component.literal("Abbrechen"), button -> onCancel())
-                    .bounds(this.width / 2 + 20, buttonY, 80, 20)
-                    .build();
             this.addRenderableWidget(cancelButton);
         }
 
-        KitEditorMode.startKitEditorMode(itemViewerScreen, this::onItemPickedFromViewer);
-        KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
-
         if (showDeleteConfirmation) {
+            setEditorWidgetsVisible(false);
             initDeleteConfirmationButtons();
         }
     }
 
     private void getItemSlotPosition(int itemIndex, int[] out) {
-        int slotIndex = itemIndex + GRID_COLUMNS;
-        out[0] = gridStartX + (slotIndex % GRID_COLUMNS) * GRID_SPACING;
-        out[1] = gridStartY + (slotIndex / GRID_COLUMNS) * GRID_SPACING;
+        out[0] = gridStartX + (itemIndex % GRID_COLUMNS) * GRID_SPACING;
+        out[1] = gridStartY + (itemIndex / GRID_COLUMNS) * GRID_SPACING;
     }
 
     private void onItemPickedFromViewer(ItemData item, PickTarget target) {
@@ -317,37 +329,21 @@ public class CustomKitEditorScreen extends Screen {
                 && mouseY >= nameField.getY() && mouseY < nameField.getY() + nameField.getHeight();
     }
 
-    private void renderDimBackground(GuiGraphicsExtractor context) {
-        context.fill(0, 0, this.width, this.height, 0xA0101010);
-    }
-
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        computePanelLayout();
         Minecraft client = Minecraft.getInstance();
         ViewerState.updateMousePosition(mouseX, mouseY);
 
-        renderDimBackground(context);
-
-        try {
-            context.blit(
-                    RenderPipelines.GUI_TEXTURED,
-                    KITS_BACKGROUND_TEXTURE,
-                    panelX, panelY,
-                    0.0f, 0.0f,
-                    panelWidth, panelHeight,
-                    panelWidth, panelHeight
-            );
-        } catch (Exception e) {
-            context.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xE0202020);
-        }
-
-        context.centeredText(this.font, this.title, this.width / 2, 20, 0xFFFFFF);
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, this.title.getString(), panelX, panelY, panelWidth, panelHeight, mouseX, mouseY);
 
         hoveredSlotItem = null;
         hoveredEmptyItemSlot = false;
         hoveredPresetIconName = null;
 
-        boolean iconHovered = mouseX >= iconSlotX && mouseX < iconSlotX + SLOT_SIZE
+        boolean iconHovered = !showDeleteConfirmation
+                && mouseX >= iconSlotX && mouseX < iconSlotX + SLOT_SIZE
                 && mouseY >= iconSlotY && mouseY < iconSlotY + SLOT_SIZE;
         renderSlot(context, iconSlotX, iconSlotY, pickTarget == PickTarget.ICON, iconHovered);
         ItemStack iconStack = kit.createIconStack();
@@ -358,52 +354,48 @@ public class CustomKitEditorScreen extends Screen {
             hoveredSlotItem = resolveItemData(kit.iconItemName);
         }
 
-        renderItemList(context, mouseX, mouseY);
-        renderExtraSlots(context, mouseX, mouseY);
+        int vx = viewX();
+        int vy = viewY();
+        int vw = viewWidth();
+        int vh = viewHeight();
+        boolean pointerInView = !showDeleteConfirmation && scrollArea.isMouseInViewport(mouseX, mouseY, vx, vy, vw, vh);
 
-        if (!showDeleteConfirmation && pickTarget == PickTarget.ICON) {
-            renderIconPicker(context, mouseX, mouseY);
-        }
+        context.enableScissor(vx, vy, vx + vw, vy + vh);
+        renderItemList(context, mouseX, mouseY, pointerInView);
+        renderExtraSlots(context, mouseX, mouseY, pointerInView);
+        context.disableScissor();
 
-        if (showDeleteConfirmation) {
-            renderDeleteConfirmationDialog(context);
-        }
-
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        scrollArea.drawScrollbar(context, contentX() + contentWidth() - UiScrollArea.scrollbarWidth(), vy, vh);
 
         if (!showDeleteConfirmation) {
+            super.extractRenderState(context, mouseX, mouseY, delta);
             KitEditorMode.renderKitEditorItemViewer(context, client, mouseX, mouseY);
+            if (pickTarget == PickTarget.ICON) {
+                renderIconPicker(context, mouseX, mouseY);
+            }
+            if (hoveredSlotItem != null) {
+                ItemTooltipBuilder.updateAspectOverlayForItem(hoveredSlotItem);
+                ItemTooltipBuilder.renderItemTooltip(context, hoveredSlotItem, mouseX, mouseY);
+            } else if (hoveredPresetIconName != null) {
+                context.setComponentTooltipForNextFrame(
+                        this.font,
+                        Collections.singletonList(Component.literal(hoveredPresetIconName)),
+                        mouseX,
+                        mouseY
+                );
+            } else if (hoveredEmptyItemSlot) {
+                context.setComponentTooltipForNextFrame(this.font, Collections.singletonList(EMPTY_ITEM_SLOT_TOOLTIP), mouseX, mouseY);
+            }
+            return;
         }
 
-        if (!showDeleteConfirmation && hoveredSlotItem != null) {
-            ItemTooltipBuilder.updateAspectOverlayForItem(hoveredSlotItem);
-            ItemTooltipBuilder.renderItemTooltip(context, hoveredSlotItem, mouseX, mouseY);
-        } else if (!showDeleteConfirmation && hoveredPresetIconName != null) {
-            context.setComponentTooltipForNextFrame(
-                    this.font,
-                    Collections.singletonList(Component.literal(hoveredPresetIconName)),
-                    mouseX,
-                    mouseY
-            );
-        } else if (!showDeleteConfirmation && hoveredEmptyItemSlot) {
-            context.setComponentTooltipForNextFrame(this.font, Collections.singletonList(EMPTY_ITEM_SLOT_TOOLTIP), mouseX, mouseY);
-        }
+        renderDeleteConfirmationDialog(context, mouseX, mouseY);
+        super.extractRenderState(context, mouseX, mouseY, delta);
     }
 
     private void renderIconPicker(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         hoveredPresetIconName = null;
-        try {
-            context.blit(
-                    RenderPipelines.GUI_TEXTURED,
-                    KITS_BACKGROUND_TEXTURE,
-                    iconPickerX, iconPickerY,
-                    0.0f, 0.0f,
-                    iconPickerWidth, iconPickerHeight,
-                    iconPickerWidth, iconPickerHeight
-            );
-        } catch (Exception e) {
-            context.fill(iconPickerX, iconPickerY, iconPickerX + iconPickerWidth, iconPickerY + iconPickerHeight, 0xE0202020);
-        }
+        UiPanel.drawPanel(context, this.font, "Icon", iconPickerX, iconPickerY, iconPickerWidth, iconPickerHeight, mouseX, mouseY);
 
         for (int i = 0; i < PRESET_ICON_ITEMS.length; i++) {
             int col = i % ICON_PICKER_COLUMNS;
@@ -457,6 +449,10 @@ public class CustomKitEditorScreen extends Screen {
         if (pickTarget != PickTarget.ICON) {
             return false;
         }
+        if (UiPanel.isCloseHovered(iconPickerX, iconPickerY, iconPickerWidth, mouseX, mouseY)) {
+            clearIconFocus();
+            return true;
+        }
         for (int i = 0; i < PRESET_ICON_ITEMS.length; i++) {
             int col = i % ICON_PICKER_COLUMNS;
             int row = i / ICON_PICKER_COLUMNS;
@@ -468,7 +464,8 @@ public class CustomKitEditorScreen extends Screen {
                 return true;
             }
         }
-        return false;
+        return mouseX >= iconPickerX && mouseX < iconPickerX + iconPickerWidth
+                && mouseY >= iconPickerY && mouseY < iconPickerY + iconPickerHeight;
     }
 
     private ItemData resolveItemData(String itemName) {
@@ -478,14 +475,14 @@ public class CustomKitEditorScreen extends Screen {
         return ItemCatalog.findItemByNameFuzzy(itemName);
     }
 
-    private void renderItemList(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+    private void renderItemList(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean pointerInView) {
         kit.ensureEquipmentEntries();
-        int maxItems = GRID_COLUMNS * (GRID_ROWS - 1);
+        int maxItems = GRID_COLUMNS * GRID_ROWS;
         int[] pos = new int[2];
         int count = kit.equipmentEntries.size();
         for (int i = 0; i < count; i++) {
             getItemSlotPosition(i, pos);
-            boolean hovered = mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
+            boolean hovered = pointerInView && mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
                     && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE;
             boolean selected = selectedEquipmentIndex != null && selectedEquipmentIndex == i;
             renderSlot(context, pos[0], pos[1], selected, hovered);
@@ -502,17 +499,13 @@ public class CustomKitEditorScreen extends Screen {
 
         if (count < maxItems) {
             getItemSlotPosition(count, pos);
-            boolean hovered = mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
+            boolean hovered = pointerInView && mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
                     && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE;
             renderSlot(context, pos[0], pos[1], false, hovered);
             if (hovered) {
                 hoveredEmptyItemSlot = true;
             }
         }
-    }
-
-    private static int extraPanelWidth() {
-        return SLOT_SIZE + EXTRA_LABEL_GAP + EXTRA_NAME_WIDTH;
     }
 
     private int fishingRowY(int index) {
@@ -523,14 +516,15 @@ public class CustomKitEditorScreen extends Screen {
         return fishingRowY(BuildSlotMapping.FISHING_COMPONENT_TYPES.length) + 6;
     }
 
-    private void renderExtraSlots(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        context.text(this.font, "Angelkomponenten", extraPanelX, extraPanelY, 0xFFFFFF55, false);
+    private void renderExtraSlots(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean pointerInView) {
+        context.text(this.font, "Angelkomponenten", extraPanelX, extraPanelY, UiTheme.ACCENT, false);
         String[] types = BuildSlotMapping.FISHING_COMPONENT_TYPES;
+        int maxLabelW = Math.max(20, viewWidth() - SLOT_SIZE - EXTRA_LABEL_GAP);
         for (int i = 0; i < types.length; i++) {
             int x = extraPanelX;
             int slotY = fishingRowY(i);
             boolean selected = selectedFishingTypeIndex != null && selectedFishingTypeIndex == i;
-            boolean hovered = mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= slotY && mouseY < slotY + SLOT_SIZE;
+            boolean hovered = pointerInView && mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= slotY && mouseY < slotY + SLOT_SIZE;
             renderSlot(context, x, slotY, selected, hovered);
             CustomKit.FishingComponent component = fishingComponent(types[i]);
             String label = types[i];
@@ -546,16 +540,16 @@ public class CustomKitEditorScreen extends Screen {
                     hoveredSlotItem = resolveItemData(component.itemName);
                 }
             }
-            context.text(this.font, label, x + SLOT_SIZE + EXTRA_LABEL_GAP, slotY + 5, 0xFFAAAAAA, false);
+            context.text(this.font, trim(label, maxLabelW), x + SLOT_SIZE + EXTRA_LABEL_GAP, slotY + 5, UiTheme.TEXT_MUTED, false);
         }
         int y = crystalSectionY();
-        context.text(this.font, "Machtkristalle", extraPanelX, y, 0xFFFFFF55, false);
+        context.text(this.font, "Machtkristalle", extraPanelX, y, UiTheme.ACCENT, false);
         y += 12;
         int crystalCount = kit.powerCrystalNames != null ? kit.powerCrystalNames.size() : 0;
         for (int i = 0; i < 3; i++) {
             int x = extraPanelX + i * GRID_SPACING;
             boolean selected = selectedCrystalIndex != null && selectedCrystalIndex == i;
-            boolean hovered = mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= y && mouseY < y + SLOT_SIZE;
+            boolean hovered = pointerInView && mouseX >= x && mouseX < x + SLOT_SIZE && mouseY >= y && mouseY < y + SLOT_SIZE;
             renderSlot(context, x, y, selected, hovered);
             if (i < crystalCount) {
                 String name = kit.powerCrystalNames.get(i);
@@ -585,25 +579,38 @@ public class CustomKitEditorScreen extends Screen {
     }
 
     private void renderSlot(GuiGraphicsExtractor context, int x, int y, boolean selected, boolean hovered) {
-        int bg = selected ? 0xFF00AA00 : (hovered ? 0xFFFFFFFF : 0xFF808080);
+        int bg = selected ? 0xFF285E34 : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int border = selected ? UiTheme.SUCCESS : UiTheme.BORDER;
         context.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, bg);
-        int border = selected ? 0xFF006600 : 0xFF000000;
-        context.fill(x, y, x + SLOT_SIZE, y + 1, border);
-        context.fill(x, y + SLOT_SIZE - 1, x + SLOT_SIZE, y + SLOT_SIZE, border);
-        context.fill(x, y, x + 1, y + SLOT_SIZE, border);
-        context.fill(x + SLOT_SIZE - 1, y, x + SLOT_SIZE, y + SLOT_SIZE, border);
+        UiPanel.drawBorder(context, x, y, SLOT_SIZE, SLOT_SIZE, border);
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        computePanelLayout();
         double mouseX = event.x();
         double mouseY = event.y();
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
         if (showDeleteConfirmation) {
+            if (button == 0) {
+                int boxW = UiPanel.fitSize(220, this.width);
+                int boxH = UiPanel.fitSize(88, this.height);
+                int boxX = UiPanel.centeredOrigin(this.width, boxW);
+                int boxY = UiPanel.centeredOrigin(this.height, boxH);
+                if (UiPanel.isCloseHovered(boxX, boxY, boxW, mouseX, mouseY)) {
+                    closeDeleteConfirmation();
+                    return true;
+                }
+            }
             return super.mouseClicked(event, doubled);
         }
 
-        if (net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu.isOpen()) {
+        if (button == 0 && UiPanel.isCloseHovered(panelX, panelY, panelWidth, mouseX, mouseY)) {
+            onCancel();
+            return true;
+        }
+
+        if (FilterMenu.isOpen()) {
             if (FilterOverlayControls.handleFilterOverlayClick(mouseX, mouseY, button)) {
                 return true;
             }
@@ -619,6 +626,13 @@ public class CustomKitEditorScreen extends Screen {
             return true;
         }
 
+        if (button == 0) {
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, viewY(), viewHeight())) {
+                return true;
+            }
+        }
+
         if (KitEditorMode.isMouseOverKitEditorItemViewer(mouseX, mouseY)) {
             if (ViewerInputHandler.handleMouseClick(mouseX, mouseY, button)) {
                 if (button == 0) {
@@ -631,6 +645,7 @@ public class CustomKitEditorScreen extends Screen {
             }
         }
 
+        boolean inView = scrollArea.isMouseInViewport(mouseX, mouseY, viewX(), viewY(), viewWidth(), viewHeight());
         if (button == 0) {
             if (mouseX >= iconSlotX && mouseX < iconSlotX + SLOT_SIZE
                     && mouseY >= iconSlotY && mouseY < iconSlotY + SLOT_SIZE) {
@@ -639,38 +654,40 @@ public class CustomKitEditorScreen extends Screen {
                 return true;
             }
 
-            if (handleExtraSlotClick(mouseX, mouseY, false)) {
-                pickTarget = PickTarget.ADD_ITEM;
-                KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
-                return true;
-            }
-
-            int[] pos = new int[2];
-            kit.ensureEquipmentEntries();
-            for (int i = 0; i < kit.equipmentEntries.size(); i++) {
-                getItemSlotPosition(i, pos);
-                if (mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
-                        && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE) {
-                    selectedEquipmentIndex = i;
+            if (inView) {
+                if (handleExtraSlotClick(mouseX, mouseY, false)) {
                     pickTarget = PickTarget.ADD_ITEM;
                     KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
                     return true;
                 }
-            }
 
-            int maxItems = GRID_COLUMNS * (GRID_ROWS - 1);
-            if (kit.equipmentEntries.size() < maxItems) {
-                getItemSlotPosition(kit.equipmentEntries.size(), pos);
-                if (mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
-                        && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE) {
-                    pickTarget = PickTarget.ADD_ITEM;
-                    KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
-                    return true;
+                int[] pos = new int[2];
+                kit.ensureEquipmentEntries();
+                for (int i = 0; i < kit.equipmentEntries.size(); i++) {
+                    getItemSlotPosition(i, pos);
+                    if (mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
+                            && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE) {
+                        selectedEquipmentIndex = i;
+                        pickTarget = PickTarget.ADD_ITEM;
+                        KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
+                        return true;
+                    }
+                }
+
+                int maxItems = GRID_COLUMNS * GRID_ROWS;
+                if (kit.equipmentEntries.size() < maxItems) {
+                    getItemSlotPosition(kit.equipmentEntries.size(), pos);
+                    if (mouseX >= pos[0] && mouseX < pos[0] + SLOT_SIZE
+                            && mouseY >= pos[1] && mouseY < pos[1] + SLOT_SIZE) {
+                        pickTarget = PickTarget.ADD_ITEM;
+                        KitEditorMode.setKitEditorPickTarget(PickTarget.ADD_ITEM);
+                        return true;
+                    }
                 }
             }
 
             clearIconFocus();
-        } else if (button == 1) {
+        } else if (button == 1 && inView) {
             if (handleExtraSlotClick(mouseX, mouseY, true)) {
                 return true;
             }
@@ -691,11 +708,14 @@ public class CustomKitEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
         double mouseX = event.x();
         double mouseY = event.y();
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
-        if (net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu.isOpen()) {
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (scrollArea.mouseDragged(mouseX, mouseY, button, viewY(), viewHeight())) {
+            return true;
+        }
+        if (FilterMenu.isOpen()) {
             if (FilterOverlayControls.handleFilterOverlayDrag(mouseX, mouseY, button)) {
                 return true;
             }
@@ -704,14 +724,26 @@ public class CustomKitEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         double mouseX = event.x();
         double mouseY = event.y();
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (scrollArea.mouseReleased(button)) {
+            return true;
+        }
         if (FilterOverlayControls.handleFilterOverlayRelease(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (!showDeleteConfirmation
+                && scrollArea.mouseScrolled(mouseX, mouseY, vertical, viewX(), viewY(), contentWidth(), viewHeight())) {
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     private boolean handleExtraSlotClick(double mouseX, double mouseY, boolean rightClick) {
@@ -806,41 +838,38 @@ public class CustomKitEditorScreen extends Screen {
             this.removeWidget(confirmCancelDialogButton);
         }
 
-        int boxWidth = 220;
-        int boxHeight = 80;
-        int boxX = (this.width - boxWidth) / 2;
-        int boxY = (this.height - boxHeight) / 2;
-        int buttonWidth = 80;
-        int buttonHeight = 20;
-        int buttonGap = 10;
-        int buttonsY = boxY + boxHeight - buttonHeight - 12;
-        int buttonsStartX = boxX + (boxWidth - (buttonWidth * 2 + buttonGap)) / 2;
+        int boxWidth = UiPanel.fitSize(220, this.width);
+        int boxHeight = UiPanel.fitSize(88, this.height);
+        int boxX = UiPanel.centeredOrigin(this.width, boxWidth);
+        int boxY = UiPanel.centeredOrigin(this.height, boxHeight);
+        int innerW = Math.max(20, boxWidth - UiTheme.PADDING * 2);
+        int buttonWidth = Math.min(80, Math.max(20, (innerW - UiTheme.GAP) / 2));
+        int buttonHeight = UiTheme.BUTTON_HEIGHT;
+        int buttonsY = boxY + boxHeight - UiTheme.PADDING - buttonHeight;
+        int buttonsStartX = boxX + (boxWidth - (buttonWidth * 2 + UiTheme.GAP)) / 2;
 
-        confirmDeleteButton = Button.builder(Component.literal("Löschen"), button -> performDelete())
-                .bounds(buttonsStartX, buttonsY, buttonWidth, buttonHeight)
-                .build();
-        confirmCancelDialogButton = Button.builder(Component.literal("Abbrechen"), button -> closeDeleteConfirmation())
-                .bounds(buttonsStartX + buttonWidth + buttonGap, buttonsY, buttonWidth, buttonHeight)
-                .build();
+        confirmDeleteButton = new UiButton(buttonsStartX, buttonsY, buttonWidth, buttonHeight,
+                Component.literal("Löschen"), UiButton.Variant.DANGER, this::performDelete);
+        confirmCancelDialogButton = new UiButton(buttonsStartX + buttonWidth + UiTheme.GAP, buttonsY, buttonWidth, buttonHeight,
+                Component.literal("Abbrechen"), UiButton.Variant.NORMAL, this::closeDeleteConfirmation);
         this.addRenderableWidget(confirmDeleteButton);
         this.addRenderableWidget(confirmCancelDialogButton);
     }
 
-    private void renderDeleteConfirmationDialog(GuiGraphicsExtractor context) {
-        context.fill(0, 0, this.width, this.height, 0xC0000000);
+    private void renderDeleteConfirmationDialog(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        UiPanel.drawBackdrop(context, this.width, this.height);
 
-        int boxWidth = 220;
-        int boxHeight = 80;
-        int boxX = (this.width - boxWidth) / 2;
-        int boxY = (this.height - boxHeight) / 2;
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF202020);
-        context.outline(boxX, boxY, boxWidth, boxHeight, 0xFFFFFFFF);
+        int boxWidth = UiPanel.fitSize(220, this.width);
+        int boxHeight = UiPanel.fitSize(88, this.height);
+        int boxX = UiPanel.centeredOrigin(this.width, boxWidth);
+        int boxY = UiPanel.centeredOrigin(this.height, boxHeight);
+        UiPanel.drawPanel(context, this.font, "Kit löschen", boxX, boxY, boxWidth, boxHeight, mouseX, mouseY);
 
         String question = "Wirklich Löschen?";
         int textWidth = this.font.width(question);
         int textX = boxX + (boxWidth - textWidth) / 2;
-        int textY = boxY + 14;
-        context.text(this.font, question, textX, textY, 0xFFFFFFFF, true);
+        int textY = boxY + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING + 2;
+        context.text(this.font, question, textX, textY, UiTheme.TEXT, false);
     }
 
     private void closeDeleteConfirmation() {
@@ -859,18 +888,22 @@ public class CustomKitEditorScreen extends Screen {
     private void setEditorWidgetsVisible(boolean visible) {
         if (nameField != null) {
             nameField.setVisible(visible);
+            nameField.setEditable(visible);
             if (!visible) {
                 nameField.setFocused(false);
             }
         }
         if (doneButton != null) {
             doneButton.visible = visible;
+            doneButton.active = visible;
         }
         if (cancelButton != null) {
             cancelButton.visible = visible;
+            cancelButton.active = visible;
         }
         if (deleteButton != null) {
             deleteButton.visible = visible;
+            deleteButton.active = visible;
         }
     }
 
@@ -931,4 +964,46 @@ public class CustomKitEditorScreen extends Screen {
         return false;
     }
 
+    private String trim(String value, int maxWidth) {
+        if (value == null || maxWidth <= 0) {
+            return "";
+        }
+        if (this.font.width(value) <= maxWidth) {
+            return value;
+        }
+        String ellipsis = "...";
+        return this.font.plainSubstrByWidth(value, Math.max(0, maxWidth - this.font.width(ellipsis))) + ellipsis;
+    }
+
+    private int contentX() {
+        return panelX + UiTheme.PADDING;
+    }
+
+    private int contentWidth() {
+        return Math.max(40, panelWidth - UiTheme.PADDING * 2);
+    }
+
+    private int topRowY() {
+        return panelY + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int viewX() {
+        return contentX();
+    }
+
+    private int viewY() {
+        return topRowY() + UiTheme.BUTTON_HEIGHT + UiTheme.GAP;
+    }
+
+    private int footerY() {
+        return panelY + panelHeight - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+    }
+
+    private int viewWidth() {
+        return Math.max(20, contentWidth() - UiScrollArea.scrollbarWidth() - UiTheme.GAP);
+    }
+
+    private int viewHeight() {
+        return Math.max(20, footerY() - UiTheme.GAP - viewY());
+    }
 }
