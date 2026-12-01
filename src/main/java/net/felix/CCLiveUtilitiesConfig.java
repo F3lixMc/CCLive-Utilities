@@ -1034,6 +1034,40 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean collectionOverlayShowTimeToNext = true; // Zeit bis zur nächsten Collection anzeigen
 
+    // Farm zone HUD
+    @SerialEntry
+    public boolean farmzoneResourceBarEnabled = true;
+
+    @SerialEntry
+    public int farmzoneResourceBarX = -1; // -1 = below the souls
+
+    @SerialEntry
+    public int farmzoneResourceBarY = -1; // -1 = below the souls
+
+    @SerialEntry
+    public float farmzoneResourceBarScale = 1.0f;
+
+    @SerialEntry
+    public boolean farmzoneBlockFlightEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneBlockYieldEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneMultiBreakEffectEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneMultiBreakSoundEnabled = true;
+
+    @SerialEntry
+    public int farmzoneMultiBreakVolume = 100; // Percent
+
+    @SerialEntry
+    public boolean farmzoneShockwavesEnabled = false;
+
+    @SerialEntry
+    public boolean farmzoneComboEnabled = true;
+
     // Clipboard Settings
     @SerialEntry
     public boolean clipboardEnabled = false;
@@ -2893,6 +2927,57 @@ public class CCLiveUtilitiesConfig {
                                                     case OVERLAY -> Component.literal("Overlay");
                                                     case SCOREBOARD -> Component.literal("Scoreboard");
                                                 }))
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Farmzone"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ressourcen-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt unter den Seelen den Bestand der Ressource im aktuellen Biom. Position und Größe im F6-Menü")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneResourceBarEnabled, newVal -> HANDLER.instance().farmzoneResourceBarEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Fliegende Blöcke"))
+                                        .description(OptionDescription.of(Component.literal("Abgebaute Blöcke fliegen in die Ressourcen-Anzeige")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneBlockFlightEnabled, newVal -> HANDLER.instance().farmzoneBlockFlightEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ertrag pro Block"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt am fliegenden Block, wie viel er gebracht hat")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneBlockYieldEnabled, newVal -> HANDLER.instance().farmzoneBlockYieldEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Effekt für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Animation, wenn ein Modul mehrere Blöcke auf einmal abbaut")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneMultiBreakEffectEnabled, newVal -> HANDLER.instance().farmzoneMultiBreakEffectEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schockwellen und Strahlen"))
+                                        .description(OptionDescription.of(Component.literal("Zusätzliche Schockwellen, Strahlen und ein Finale beim Effekt der Module")))
+                                        .binding(false, () -> HANDLER.instance().farmzoneShockwavesEnabled, newVal -> HANDLER.instance().farmzoneShockwavesEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kombo"))
+                                        .description(OptionDescription.of(Component.literal("Zählt neben der Ressourcen-Anzeige die Blöcke, die ohne längere Pause abgebaut wurden")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneComboEnabled, newVal -> HANDLER.instance().farmzoneComboEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Töne für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Aufsteigende Tonfolge zum Effekt der Module. Ersetzt den Ton des Servers")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneMultiBreakSoundEnabled, newVal -> HANDLER.instance().farmzoneMultiBreakSoundEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Lautstärke der Modul-Töne"))
+                                        .description(OptionDescription.of(Component.literal("Lautstärke in Prozent. Hängt sonst nur von der Gesamtlautstärke ab")))
+                                        .binding(100, () -> HANDLER.instance().farmzoneMultiBreakVolume, newVal -> HANDLER.instance().farmzoneMultiBreakVolume = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
                                         .build())
                                 .build())
                         .build())
