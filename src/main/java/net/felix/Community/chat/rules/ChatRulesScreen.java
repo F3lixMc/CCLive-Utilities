@@ -5,19 +5,27 @@ import com.google.gson.JsonElement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.felix.Community.chat.ignore.ChatIgnoreList;
 import net.felix.Community.leaderboards.LeaderboardManager;
-import net.felix.Community.leaderboards.sync.SeasonChangeGate;
 import net.felix.Community.leaderboards.http.HttpClient;
+import net.felix.Community.leaderboards.sync.SeasonChangeGate;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.felix.Community.chat.ignore.ChatIgnoreList;
 
 public class ChatRulesScreen extends Screen {
     private static final String TITLE = "CCLive Chatregeln";
+    private static final int PANEL_PREFERRED_WIDTH = 460;
+    private static final int PANEL_PREFERRED_HEIGHT = 340;
+    private static final int LINE_HEIGHT = 12;
     private static final String[] RULES = {
         "Keine harten Beleidigungen, Diskriminierung, Mobbing oder anzüglichen Bemerkungen gegenüber anderen Spielern. Wenn du das nicht akzeptieren kannst, beleidige dich selbst oder nutz unseren Chat nicht. ;D",
         "Kein unnötiger Spam. Geh anderen Spielern nicht absichtlich auf den Sack.",
@@ -30,15 +38,12 @@ public class ChatRulesScreen extends Screen {
     private Screen returnTo;
     private final List<String> domains = new ArrayList<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
-    private Button actionButton;
+    private final UiScrollArea scrollArea = new UiScrollArea();
+    private UiButton actionButton;
     private String notice = "Lade Chatregeln …";
     private String status = "";
     private boolean rulesLoaded;
     private boolean rulesFailed;
-    private int scroll;
-    private int contentHeight;
-    private int viewTop;
-    private int viewHeight;
 
     public ChatRulesScreen() {
         this(false);
@@ -69,9 +74,11 @@ public class ChatRulesScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        actionButton = Button.builder(Component.literal(actionLabel()), button -> onAction())
-                .bounds(this.width / 2 - 60, this.height - 28, 120, 20)
-                .build();
+        clearWidgets();
+        int btnW = Math.min(120, contentWidth());
+        int btnX = panelX() + (panelWidth() - btnW) / 2;
+        actionButton = new UiButton(btnX, footerY(), btnW, UiTheme.BUTTON_HEIGHT,
+            Component.literal(actionLabel()), actionVariant(), this::onAction);
         addRenderableWidget(actionButton);
         refresh();
     }
@@ -87,11 +94,43 @@ public class ChatRulesScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0) {
+            if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), event.x(), event.y())) {
+                onClose();
+                return true;
+            }
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(event.x(), event.y(), button, trackX, listTop(), listHeight())) {
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubled);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), listTop(), listHeight())) {
+            return true;
+        }
+        return super.mouseDragged(event, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()))) {
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        int max = Math.max(0, contentHeight - viewHeight);
-        if (max == 0) return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
-        scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(vertical) * 16));
-        return true;
+        if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, contentX(), listTop(), contentWidth(), listHeight())) {
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     private boolean stillOpen() {
@@ -105,9 +144,14 @@ public class ChatRulesScreen extends Screen {
         return rulesFailed ? "Erneut laden" : "Akzeptieren";
     }
 
+    private UiButton.Variant actionVariant() {
+        return accepting && !rulesFailed ? UiButton.Variant.PRIMARY : UiButton.Variant.NORMAL;
+    }
+
     private void syncAction() {
         if (actionButton != null) {
             actionButton.setMessage(Component.literal(actionLabel()));
+            actionButton.setVariant(actionVariant());
         }
     }
 
@@ -197,7 +241,7 @@ public class ChatRulesScreen extends Screen {
         rulesLoaded = true;
         rulesFailed = false;
         notice = "";
-        scroll = 0;
+        scrollArea.setScrollOffset(0);
         syncAction();
     }
 
@@ -242,42 +286,71 @@ public class ChatRulesScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, this.width, this.height, 0xC0101010);
-        int boxWidth = Math.min(520, Math.max(180, this.width - 24));
-        int boxHeight = Math.max(120, this.height - 44);
-        int x = (this.width - boxWidth) / 2;
-        int y = 8;
-        context.fill(x, y, x + boxWidth, y + boxHeight, 0xFF111111);
-        context.outline(x, y, boxWidth, boxHeight, 0xFFFFFFFF);
-        int titleWidth = this.font.width(TITLE);
-        context.text(this.font, TITLE, x + (boxWidth - titleWidth) / 2, y + 10, 0xFFFFFF00, false);
-        viewTop = y + 32;
-        viewHeight = boxHeight - 44;
-        int textWidth = boxWidth - 36;
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, TITLE, panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
+        int x = contentX();
+        int viewTop = listTop();
+        int viewHeight = listHeight();
+        int viewBottom = viewTop + viewHeight;
+        int textWidth = Math.max(40, contentWidth() - UiScrollArea.scrollbarWidth() - UiTheme.GAP);
         List<String> lines = bodyLines(textWidth);
-        contentHeight = lines.size() * 12;
-        int maxScroll = Math.max(0, contentHeight - viewHeight);
-        if (scroll > maxScroll) scroll = maxScroll;
-        int lineY = viewTop - scroll;
+        scrollArea.setViewHeight(viewHeight);
+        scrollArea.setContentHeight(lines.size() * LINE_HEIGHT);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+
+        context.enableScissor(x, viewTop, x + textWidth, viewBottom);
+        int lineY = viewTop - scrollArea.getScrollOffset();
         boolean headingNext = false;
         for (String line : lines) {
             if (line.equals("Freigegebene Domains")) headingNext = true;
-            int bottom = lineY + 12;
-            if (bottom > viewTop && lineY < viewTop + viewHeight) {
-                int color = headingNext ? 0xFFFFFF55 : 0xFFFFFFFF;
-                context.text(this.font, line, x + 12, lineY, color, false);
+            int bottom = lineY + LINE_HEIGHT;
+            if (bottom > viewTop && lineY < viewBottom) {
+                int color = headingNext ? UiTheme.ACCENT : UiTheme.TEXT;
+                context.text(this.font, line, x, lineY, color, false);
             }
             headingNext = false;
-            lineY += 12;
+            lineY += LINE_HEIGHT;
         }
-        if (maxScroll > 0) {
-            int trackX = x + boxWidth - 8;
-            int trackHeight = viewHeight;
-            int thumbHeight = Math.max(16, trackHeight * viewHeight / contentHeight);
-            int thumbY = viewTop + (trackHeight - thumbHeight) * scroll / maxScroll;
-            context.fill(trackX, viewTop, trackX + 3, viewTop + trackHeight, 0xFF333333);
-            context.fill(trackX, thumbY, trackX + 3, thumbY + thumbHeight, 0xFFDDDDDD);
-        }
+        context.disableScissor();
+
+        scrollArea.drawScrollbar(context, x + contentWidth() - UiScrollArea.scrollbarWidth(), viewTop, viewHeight);
         super.extractRenderState(context, mouseX, mouseY, delta);
+    }
+
+    private int panelWidth() {
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
+    }
+
+    private int panelHeight() {
+        return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
+    }
+
+    private int panelX() {
+        return UiPanel.centeredOrigin(this.width, panelWidth());
+    }
+
+    private int panelY() {
+        return UiPanel.centeredOrigin(this.height, panelHeight());
+    }
+
+    private int contentX() {
+        return panelX() + UiTheme.PADDING;
+    }
+
+    private int contentWidth() {
+        return Math.max(40, panelWidth() - UiTheme.PADDING * 2);
+    }
+
+    private int listTop() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int footerY() {
+        return panelY() + panelHeight() - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+    }
+
+    private int listHeight() {
+        return Math.max(0, footerY() - UiTheme.GAP - listTop());
     }
 }
