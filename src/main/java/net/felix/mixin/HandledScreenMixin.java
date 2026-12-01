@@ -208,6 +208,11 @@ public abstract class HandledScreenMixin {
             ci.cancel();
         }
     }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void cclive$drawItemMarkers(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        net.felix.utilities.Overall.ItemMarkers.draw(context, (AbstractContainerScreen<?>) (Object) this);
+    }
     
     
     /**

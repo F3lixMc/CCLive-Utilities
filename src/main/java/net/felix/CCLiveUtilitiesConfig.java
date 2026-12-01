@@ -1128,6 +1128,13 @@ public class CCLiveUtilitiesConfig {
         }
     }
 
+    // Item marker settings
+    @SerialEntry
+    public boolean markEquippedItems = true; // Marks equipped items in the collections
+
+    @SerialEntry
+    public boolean markFullExperienceItems = true; // Marks items with 100% experience in the equipment selection
+
     // Search Bar Settings
     @SerialEntry
     public boolean searchBarEnabled = true;
@@ -2184,6 +2191,21 @@ public class CCLiveUtilitiesConfig {
                                                 }))
                                         .build())
 
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Item-Markierungen"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ausgerüstete Items markieren"))
+                                        .description(OptionDescription.of(Component.literal("Markiert ausgerüstete Items in der Waffen, Rüstungs und Werkzeug Sammlung mit grünen Ecken und einer Brustplatte")))
+                                        .binding(true, () -> HANDLER.instance().markEquippedItems, newVal -> HANDLER.instance().markEquippedItems = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Items mit 100% Erfahrung markieren"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in der Ausrüstungsauswahl einen goldenen Pfeil an Items mit 100% Erfahrung")))
+                                        .binding(true, () -> HANDLER.instance().markFullExperienceItems, newVal -> HANDLER.instance().markFullExperienceItems = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Animations"))
