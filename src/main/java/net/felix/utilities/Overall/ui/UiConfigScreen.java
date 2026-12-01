@@ -21,7 +21,6 @@ import dev.isxander.yacl3.gui.controllers.TickBoxController;
 import dev.isxander.yacl3.gui.controllers.cycling.ICyclingController;
 import dev.isxander.yacl3.gui.controllers.dropdown.AbstractDropdownController;
 import dev.isxander.yacl3.gui.controllers.slider.ISliderController;
-import dev.isxander.yacl3.gui.controllers.string.StringController;
 import dev.isxander.yacl3.gui.controllers.string.number.NumberFieldController;
 import java.awt.Color;
 import java.lang.ref.WeakReference;
@@ -381,7 +380,7 @@ public class UiConfigScreen extends Screen {
                     true, false, false);
         }
 
-        if (controller instanceof StringController || controller instanceof NumberFieldController<?>) {
+        if (controller instanceof dev.isxander.yacl3.gui.controllers.string.IStringController<?>) {
             dev.isxander.yacl3.gui.controllers.string.IStringController<?> strCtrl =
                     (dev.isxander.yacl3.gui.controllers.string.IStringController<?>) controller;
             Font textFont = Minecraft.getInstance() != null ? Minecraft.getInstance().font : this.font;
@@ -416,7 +415,7 @@ public class UiConfigScreen extends Screen {
                     true, false, false);
         }
 
-        // Unknown or custom controller (e.g., EssenceFarmNumberController): open in classic YACL menu.
+        // Unknown or custom controller without a kit widget: open in classic YACL menu.
         UiButton fallbackBtn = classicMenuButton();
         return new OptionRow(catId, grpId, breadcrumb, option, fallbackBtn, () -> {}, false, true, false);
     }
@@ -1446,6 +1445,7 @@ public class UiConfigScreen extends Screen {
             closePopups();
             return;
         }
+        setFocused(null);
         if (hasPendingChanges()) {
             confirmDialogOpen = true;
             return;
@@ -1455,6 +1455,8 @@ public class UiConfigScreen extends Screen {
 
     private void saveAndClose() {
         closePopups();
+        // A button click runs before the focus change, so commit a slider value that is still being typed.
+        setFocused(null);
         if (hasPendingChanges()) {
             Set<OptionFlag> flags = new HashSet<>();
             OptionUtils.forEachOptions(library, option -> {

@@ -75,6 +75,11 @@ public class UiColorField extends AbstractWidget {
     public void setColor(Color color, boolean notify) {
         int raw = color == null ? 0xFFFFFFFF : color.getRGB();
         int normalized = allowAlpha ? raw : (0xFF000000 | (raw & 0x00FFFFFF));
+        if (!notify && normalized == this.argb && hexField != null) {
+            // Keep the dragged hue and saturation: RGB rounding would move the picker markers.
+            syncHexField();
+            return;
+        }
         Hsv hsv = rgbToHsv(normalized);
         this.argb = normalized;
         // Preserve hue when picking black/white/gray so the hue slider does not jump to red.
