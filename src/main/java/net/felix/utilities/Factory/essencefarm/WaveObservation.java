@@ -2,6 +2,7 @@ package net.felix.utilities.Factory.essencefarm;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,9 +22,18 @@ public final class WaveObservation {
 	/** A count more than this factor above the known static count is rejected. */
 	static final double MAX_FACTOR_OVER_STATIC = 3.0;
 
+	/** Cycle times kept per wave. */
+	static final int KEPT_CYCLES = 20;
+	/** From this many cycle times on, their median replaces the plain average. */
+	static final int MIN_MEDIAN_CYCLES = 3;
+	/** Measured waves used to estimate the time of a wave that was never measured. */
+	static final int ESTIMATE_NEIGHBOURS = 5;
+
 	public List<Map<String, Integer>> recent = new ArrayList<>();
 	public int cycles;
 	public long avgCycleMs;
+	/** Last cycle times; missing in files written before this field existed. */
+	public List<Long> recentCycles = new ArrayList<>();
 
 	/**
 	 * Adds a run composition unless it is implausible.
@@ -63,6 +73,35 @@ public final class WaveObservation {
 		}
 		avgCycleMs = (avgCycleMs * cycles + cycleMs) / (cycles + 1);
 		cycles++;
+		recentCycles.add(cycleMs);
+		while (recentCycles.size() > KEPT_CYCLES) {
+			recentCycles.remove(0);
+		}
+	}
+
+	/** Typical duration of one run in ms, 0 if never measured. The median drops pauses and follows tower changes. */
+	public long typicalCycleMs() {
+		return recentCycles.size() >= MIN_MEDIAN_CYCLES ? median(recentCycles) : avgCycleMs;
+	}
+
+	/**
+	 * Duration of one run estimated from the player's own times: median of the measured waves closest to this one.
+	 * Single-mob waves (bosses) say nothing about farm waves and are skipped. 0 if nothing was measured yet.
+	 */
+	static long estimateCycleMs(Map<Integer, WaveObservation> observations, int wave) {
+		List<Long> nearest = observations.entrySet().stream()
+				.filter(entry -> entry.getValue().typicalCycleMs() > 0 && entry.getValue().medianMobs() != 1)
+				.sorted(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - wave)))
+				.limit(ESTIMATE_NEIGHBOURS)
+				.map(entry -> entry.getValue().typicalCycleMs())
+				.toList();
+		return nearest.isEmpty() ? 0L : median(nearest);
+	}
+
+	private static long median(List<Long> values) {
+		List<Long> sorted = new ArrayList<>(values);
+		Collections.sort(sorted);
+		return sorted.get(sorted.size() / 2);
 	}
 
 	/** Per-type median over the recent runs (missing type in a run counts as 0). */

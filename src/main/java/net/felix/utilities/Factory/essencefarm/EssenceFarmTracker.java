@@ -76,7 +76,7 @@ public final class EssenceFarmTracker {
 	private static final int CRYSTAL_MENU_SCAN_INTERVAL = 10;
 	private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities");
 
-	private record Line(String text, int color) {
+	record Line(String text, int color) {
 	}
 
 	// Live run state
@@ -86,6 +86,10 @@ public final class EssenceFarmTracker {
 	private static boolean runActive;
 	private static boolean runComplete;
 	private static int runWave = -1;
+	/** Last wave number seen while the run was active; used when the boss bar is unreadable at completion. */
+	private static int lastSeenWave = -1;
+	private static long runStartedAt;
+	private static int lastCompletedWave = -1;
 	private static long lastCompletionAt;
 	private static String lastCompletionText;
 	/** Time the last mob vanished without dying, 0 if none; the run is aborted when no completion follows. */
@@ -110,6 +114,8 @@ public final class EssenceFarmTracker {
 	private static long kills;
 	private static double gainedTotal;
 	private static List<Line> lines = List.of();
+	/** The whole plan without the widget's wave limit, for the wave menu. */
+	private static List<Line> fullLines = List.of();
 	private static int cachedWidth = MIN_WIDTH;
 	private static int cachedHeight = PADDING * 2 + LINE_HEIGHT;
 
@@ -156,6 +162,10 @@ public final class EssenceFarmTracker {
 	public static float scale() {
 		float scale = CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmScale;
 		return scale <= 0f ? 1.0f : scale;
+	}
+
+	static List<Line> fullLines() {
+		return fullLines;
 	}
 
 	/** Forces a fresh plan on the next tick (after a selection change in F6). */
@@ -223,6 +233,8 @@ public final class EssenceFarmTracker {
 		runActive = true;
 		runComplete = complete;
 		runWave = -1;
+		lastSeenWave = -1;
+		runStartedAt = System.currentTimeMillis();
 		runSpawns.clear();
 	}
 
@@ -239,20 +251,52 @@ public final class EssenceFarmTracker {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		if (clean.equals(lastCompletionText) && now - lastCompletionAt < COMPLETION_REPEAT_MS) {
+		if (clean.equals(lastCompletionText) && now - lastCompletionAt < COMPLETION_REPEAT_MS
+				&& !fastRunFinished()) {
 			return;
 		}
-		long cycle = lastCompletionAt > 0 && now - lastCompletionAt < MAX_CYCLE_MS ? now - lastCompletionAt : 0L;
+		// The boss bar still shows the completed wave at this moment.
+		int wave = completedWave();
+		long cycle = cycleMs(now, wave);
 		lastCompletionAt = now;
 		lastCompletionText = clean;
 		pendingAbortAt = 0L;
 		completions++;
-		// The boss bar still shows the completed wave at this moment.
-		runWave = WaveUtility.getCurrentWave();
+		lastCompletedWave = wave;
+		runWave = wave;
 		finishRun(cycle);
 		// Every mob of the wave is gone now; entries left over (missed unload events) must not leak into the next run.
 		aliveMobs.clear();
 		countedKills.clear();
+	}
+
+	private static int completedWave() {
+		int wave = WaveUtility.getCurrentWave();
+		return wave > 0 ? wave : lastSeenWave;
+	}
+
+	/**
+	 * Time of one run: since the previous completion of the same wave. Without one (first run, wave changed,
+	 * break) the time since the first spawn, so a wave has a time after a single run. 0 if neither is known.
+	 */
+	private static long cycleMs(long now, int wave) {
+		long since = 0L;
+		if (lastCompletionAt > 0 && wave == lastCompletedWave) {
+			since = lastCompletionAt;
+		} else if (runActive && runComplete) {
+			since = runStartedAt;
+		}
+		return since > 0 && now - since < MAX_CYCLE_MS ? now - since : 0L;
+	}
+
+	/**
+	 * Runs can be shorter than the repeat window and give the same reward text. The text is a new completion
+	 * if since the last one all mobs of the wave spawned and none of them is left.
+	 */
+	private static boolean fastRunFinished() {
+		int known = EssenceFarmData.knownMobs(completedWave());
+		int spawned = runSpawns.values().stream().mapToInt(Set::size).sum();
+		return runActive && known > 0 && spawned >= known && countedKills.containsAll(aliveMobs.keySet());
 	}
 
 	static boolean isWaveCompletedMessage(String clean) {
@@ -319,6 +363,10 @@ public final class EssenceFarmTracker {
 	}
 
 	private static void trackRun(ClientLevel level) {
+		int wave = WaveUtility.getCurrentWave();
+		if (runActive && wave > 0) {
+			lastSeenWave = wave;
+		}
 		// Death is visible via synced health before the entity unloads; count it as early as possible.
 		for (Map.Entry<Integer, String> entry : aliveMobs.entrySet()) {
 			Entity entity = level.getEntity(entry.getKey());
@@ -487,6 +535,7 @@ public final class EssenceFarmTracker {
 		}
 		if (ranges.isEmpty()) {
 			out.add(new Line("Ziellevel im F6-Menü eintragen", DIM_COLOR));
+			fullLines = List.copyOf(out);
 			addDebugLines(out);
 			finishLines(client, out);
 			return;
@@ -523,12 +572,44 @@ public final class EssenceFarmTracker {
 		EssenceFarmPlanner.Plan plan = EssenceFarmPlanner.plan(needs.needs(), EssenceFarmData.candidateWaves(), tiers,
 				multiplier, EssenceFarmPlanner.DEFAULT_FACTOR);
 		int currentWave = WaveUtility.getCurrentWave();
-		for (EssenceFarmPlanner.Step step : plan.steps()) {
+		List<Line> footer = new ArrayList<>();
+		for (EssenceFarmPlanner.Need need : plan.unreachable()) {
+			footer.add(new Line("  " + tiers.displayName(need.type(), need.tier()) + ": keine Welle bekannt", WARN_COLOR));
+		}
+		for (String essence : needs.unknownEssences()) {
+			footer.add(new Line("  " + essence + ": nicht über Wellen farmbar", WARN_COLOR));
+		}
+		if (allDone && needs.unknownEssences().isEmpty()) {
+			footer.add(new Line("Alle Essenzen vorhanden", DONE_COLOR));
+		}
+
+		List<Line> full = new ArrayList<>(out);
+		addSteps(full, plan.steps(), currentWave, reqByKey);
+		full.addAll(footer);
+		fullLines = List.copyOf(full);
+
+		List<EssenceFarmPlanner.Step> shown = EssenceFarmPlanner.limit(plan.steps(),
+				CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmMaxWaves, currentWave);
+		addSteps(out, shown, currentWave, reqByKey);
+		int hidden = plan.steps().size() - shown.size();
+		if (hidden > 0) {
+			out.add(new Line("+ " + hidden + (hidden == 1 ? " weitere Welle" : " weitere Wellen"), DIM_COLOR));
+		}
+		out.addAll(footer);
+		addDebugLines(out);
+		finishLines(client, out);
+	}
+
+	private static void addSteps(List<Line> out, List<EssenceFarmPlanner.Step> steps, int currentWave,
+			Map<String, EssenceFarmNeeds.Requirement> reqByKey) {
+		EssenceTierTable tiers = EssenceFarmData.tiers();
+		for (EssenceFarmPlanner.Step step : steps) {
 			boolean current = step.wave() == currentWave;
-			String duration = EssenceFarmNeeds.formatDuration(EssenceFarmData.averageRunMs(step.wave()) * step.runs());
+			EssenceFarmData.RunTime time = EssenceFarmData.expectedRun(step.wave());
+			String duration = EssenceFarmNeeds.formatDuration(time.ms() * step.runs());
 			String head = (current ? "> " : "") + "Welle " + step.wave() + ": "
 					+ NumberFormatting.formatNumberWithSeparator(step.runs()) + "x"
-					+ (duration.isEmpty() ? "" : " (≈" + duration + ")");
+					+ (duration.isEmpty() ? "" : (time.measured() ? " (≈" : " (ca. ") + duration + ")");
 			out.add(new Line(head, current ? ACTIVE_COLOR : TEXT_COLOR));
 			for (EssenceFarmPlanner.Covered covered : step.covered()) {
 				EssenceFarmNeeds.Requirement req = reqByKey.get(covered.type() + "#" + covered.tier());
@@ -541,17 +622,6 @@ public final class EssenceFarmTracker {
 						req.missing() == 0 ? DONE_COLOR : DIM_COLOR));
 			}
 		}
-		for (EssenceFarmPlanner.Need need : plan.unreachable()) {
-			out.add(new Line("  " + tiers.displayName(need.type(), need.tier()) + ": keine Welle bekannt", WARN_COLOR));
-		}
-		for (String essence : needs.unknownEssences()) {
-			out.add(new Line("  " + essence + ": nicht über Wellen farmbar", WARN_COLOR));
-		}
-		if (allDone && needs.unknownEssences().isEmpty()) {
-			out.add(new Line("Alle Essenzen vorhanden", DONE_COLOR));
-		}
-		addDebugLines(out);
-		finishLines(client, out);
 	}
 
 	private static void addDebugLines(List<Line> out) {

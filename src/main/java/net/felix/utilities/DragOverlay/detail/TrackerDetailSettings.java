@@ -138,6 +138,8 @@ public final class TrackerDetailSettings {
         } else if (overlay instanceof EssenceFarmDraggableOverlay) {
             buttons.add(toggle("Hintergrund: " + onOff(config.essenceFarmShowBackground),
                     () -> config.essenceFarmShowBackground = !config.essenceFarmShowBackground));
+            buttons.add(toggle("Liste im Wellen-Menü: " + onOff(config.essenceFarmWaveMenuList),
+                    () -> config.essenceFarmWaveMenuList = !config.essenceFarmWaveMenuList));
             buttons.add(toggle("Debug-Infos: " + onOff(config.essenceFarmDebug),
                     () -> config.essenceFarmDebug = !config.essenceFarmDebug));
             // Target level per power crystal and drop chance are typed into a YACL screen.
