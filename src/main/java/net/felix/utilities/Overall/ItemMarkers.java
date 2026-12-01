@@ -22,24 +22,47 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 /**
- * Marks items in certain inventories: equipped items in the collections and the off hand menu, items with
- * full experience in the equipment selection and the upgrade menu, upgradable power crystals. Drawn as corner brackets and badges on top of the items, so it stays apart from the slot
+ * Marks items in certain inventories with brackets and badges on top of the items, so they stay apart from the slot
  * decorations, which use the slot surface, the border and the item outline.
+ * A new marker needs one {@link Marker} constant and its config option.
  */
 public final class ItemMarkers {
 
+	private interface Painter {
+		void paint(GuiGraphicsExtractor graphics, int slotX, int slotY);
+	}
+
+	/** Drawn in this order. Several markers may share an inventory. */
 	enum Marker {
-		EQUIPPED, EXPERIENCE, CRYSTAL
+		EQUIPPED(config -> config.markEquippedItems, ItemMarkers::isEquipped, ItemMarkers::paintEquipped,
+				"Waffen Sammlung", "Rüstungs Sammlung", "Werkzeug Sammlung", "[Nebenhand]"),
+		FULL_EXPERIENCE(config -> config.markFullExperienceItems, lore(ItemMarkers::hasFullExperience),
+				ItemMarkers::paintUpgrade, "Ausrüstung [Auswählen]", "Aufwerten"),
+		UPGRADABLE_CRYSTAL(config -> config.markUpgradableCrystals, lore(MkUpgradeCosts::costsFulfilled),
+				ItemMarkers::paintUpgrade, "Machtkristalle Verbessern");
+
+		private final Predicate<CCLiveUtilitiesConfig> enabled;
+		private final Predicate<ItemStack> condition;
+		private final Painter painter;
+		private final List<String> titles;
+
+		/** Applies to every inventory whose cleaned title contains one of the titles. */
+		Marker(Predicate<CCLiveUtilitiesConfig> enabled, Predicate<ItemStack> condition, Painter painter, String... titles) {
+			this.enabled = enabled;
+			this.condition = condition;
+			this.painter = painter;
+			this.titles = List.of(titles);
+		}
+
+		boolean appliesTo(String title) {
+			return titles.stream().anyMatch(title::contains);
+		}
 	}
 
 	private static final Pattern FORMAT_CODE = Pattern.compile("§.");
 	/** The bar is required, so statistics like "+85.5% Angel Erfahrung" do not match. */
 	private static final Pattern EXPERIENCE =
 			Pattern.compile("^\\s*Erfahrung\\s*\\[[^\\]]*]\\s*(\\d{1,3}(?:[.,]\\d+)?)\\s*%");
-
-	/** Weak keys compare by identity. Lore components are immutable, so parsing once per instance is enough. */
-	private static final Cache<ItemLore, Boolean> FULL_EXPERIENCE = CacheBuilder.newBuilder().weakKeys().build();
-	private static final Cache<ItemLore, Boolean> CRYSTAL_COSTS = CacheBuilder.newBuilder().weakKeys().build();
 
 	// Badge pixels: # outline, L light, G base, D dark.
 	private static final String[] CHESTPLATE = {
@@ -76,50 +99,38 @@ public final class ItemMarkers {
 
 	/** Called after all slots of the container are drawn. The pose is at the container's origin. */
 	public static void draw(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen) {
+		if (!ServerConnectionGate.areFeaturesAllowed()) {
+			return;
+		}
 		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-		if (!ServerConnectionGate.areFeaturesAllowed()
-				|| !config.markEquippedItems && !config.markFullExperienceItems && !config.markUpgradableCrystals) {
-			return;
-		}
-		Marker marker = markerFor(SchmiedTrackerUtility.cleanInventoryTitle(screen.getTitle().getString()));
-		boolean enabled = switch (marker) {
-			case EQUIPPED -> config.markEquippedItems;
-			case EXPERIENCE -> config.markFullExperienceItems;
-			case CRYSTAL -> config.markUpgradableCrystals;
-			case null -> false;
-		};
-		if (!enabled) {
-			return;
-		}
-		for (Slot slot : screen.getMenu().slots) {
-			if (!slot.isActive() || slot.container instanceof Inventory || slot.getItem().isEmpty()) {
-				continue;
-			}
-			if (marker == Marker.EQUIPPED) {
-				if (isEquipped(slot.getItem())) {
-					drawBrackets(graphics, slot.x + 8, slot.y + 8);
-					drawEquippedBadge(graphics, slot.x + 9, slot.y - 3);
-				}
-			} else if (marker == Marker.CRYSTAL ? isUpgradable(slot.getItem()) : hasFullExperience(slot.getItem())) {
-				double bob = Math.sin(Util.getMillis() / 1000.0 * 4);
-				graphics.pose().pushMatrix();
-				graphics.pose().translate(0, (float) bob);
-				drawBadge(graphics, ARROW, GOLD, slot.x + 8, slot.y + 8);
-				graphics.pose().popMatrix();
+		String title = SchmiedTrackerUtility.cleanInventoryTitle(screen.getTitle().getString());
+		for (Marker marker : Marker.values()) {
+			if (marker.appliesTo(title) && marker.enabled.test(config)) {
+				drawMarker(graphics, screen, marker);
 			}
 		}
 	}
 
-	/** Marker used in the inventory with this cleaned title, or null. */
-	static Marker markerFor(String title) {
-		if (title.contains("Waffen Sammlung") || title.contains("Rüstungs Sammlung") || title.contains("Werkzeug Sammlung")
-				|| title.contains("[Nebenhand]")) {
-			return Marker.EQUIPPED;
+	private static void drawMarker(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen, Marker marker) {
+		for (Slot slot : screen.getMenu().slots) {
+			if (slot.isActive() && !(slot.container instanceof Inventory) && !slot.getItem().isEmpty()
+					&& marker.condition.test(slot.getItem())) {
+				marker.painter.paint(graphics, slot.x, slot.y);
+			}
 		}
-		if (title.contains("Machtkristalle Verbessern")) {
-			return Marker.CRYSTAL;
-		}
-		return title.contains("Ausrüstung [Auswählen]") || title.contains("Aufwerten") ? Marker.EXPERIENCE : null;
+	}
+
+	private static void paintEquipped(GuiGraphicsExtractor graphics, int slotX, int slotY) {
+		drawBrackets(graphics, slotX + 8, slotY + 8);
+		drawEquippedBadge(graphics, slotX + 9, slotY - 3);
+	}
+
+	private static void paintUpgrade(GuiGraphicsExtractor graphics, int slotX, int slotY) {
+		double bob = Math.sin(Util.getMillis() / 1000.0 * 4);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0, (float) bob);
+		drawBadge(graphics, ARROW, GOLD, slotX + 8, slotY + 8);
+		graphics.pose().popMatrix();
 	}
 
 	/** Only a real or forced enchantment counts, not items that glint by themselves like the nether star. */
@@ -127,26 +138,28 @@ public final class ItemMarkers {
 		return stack.isEnchanted() || Boolean.TRUE.equals(stack.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
 	}
 
-	private static boolean hasFullExperience(ItemStack stack) {
-		return testLore(stack, FULL_EXPERIENCE,
-				lines -> lines.stream().anyMatch(line -> isFullExperience(line.getString())));
+	/**
+	 * Condition on the lore lines with its own cache. Weak keys compare by identity. Lore components are immutable, so
+	 * parsing once per instance is enough.
+	 */
+	private static Predicate<ItemStack> lore(Predicate<List<Component>> test) {
+		Cache<ItemLore, Boolean> cache = CacheBuilder.newBuilder().weakKeys().build();
+		return stack -> {
+			ItemLore lore = stack.get(DataComponents.LORE);
+			if (lore == null) {
+				return false;
+			}
+			Boolean result = cache.getIfPresent(lore);
+			if (result == null) {
+				result = test.test(lore.lines());
+				cache.put(lore, result);
+			}
+			return result;
+		};
 	}
 
-	private static boolean isUpgradable(ItemStack stack) {
-		return testLore(stack, CRYSTAL_COSTS, MkUpgradeCosts::costsFulfilled);
-	}
-
-	private static boolean testLore(ItemStack stack, Cache<ItemLore, Boolean> cache, Predicate<List<Component>> test) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore == null) {
-			return false;
-		}
-		Boolean result = cache.getIfPresent(lore);
-		if (result == null) {
-			result = test.test(lore.lines());
-			cache.put(lore, result);
-		}
-		return result;
+	private static boolean hasFullExperience(List<Component> lines) {
+		return lines.stream().anyMatch(line -> isFullExperience(line.getString()));
 	}
 
 	static boolean isFullExperience(String line) {

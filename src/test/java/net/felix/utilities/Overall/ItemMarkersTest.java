@@ -2,23 +2,29 @@ package net.felix.utilities.Overall;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
+import java.util.List;
+import net.felix.utilities.Overall.ItemMarkers.Marker;
 import org.junit.jupiter.api.Test;
 
 class ItemMarkersTest {
 
 	@Test
 	void picksMarkerByTitle() {
-		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Waffen Sammlung"));
-		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Rüstungs Sammlung"));
-		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Werkzeug Sammlung"));
-		assertEquals(ItemMarkers.Marker.EXPERIENCE, ItemMarkers.markerFor("Ausrüstung [Auswählen]"));
-		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("[Nebenhand]"));
-		assertEquals(ItemMarkers.Marker.EXPERIENCE, ItemMarkers.markerFor("Aufwerten"));
-		assertEquals(ItemMarkers.Marker.CRYSTAL, ItemMarkers.markerFor("Machtkristalle Verbessern"));
-		assertNull(ItemMarkers.markerFor("Ausrüstung [Zerlegen]"));
+		assertEquals(List.of(Marker.EQUIPPED), markersFor("Waffen Sammlung"));
+		assertEquals(List.of(Marker.EQUIPPED), markersFor("Rüstungs Sammlung"));
+		assertEquals(List.of(Marker.EQUIPPED), markersFor("Werkzeug Sammlung"));
+		assertEquals(List.of(Marker.EQUIPPED), markersFor("[Nebenhand]"));
+		assertEquals(List.of(Marker.FULL_EXPERIENCE), markersFor("Ausrüstung [Auswählen]"));
+		assertEquals(List.of(Marker.FULL_EXPERIENCE), markersFor("Aufwerten"));
+		assertEquals(List.of(Marker.UPGRADABLE_CRYSTAL), markersFor("Machtkristalle Verbessern"));
+		assertEquals(List.of(), markersFor("Ausrüstung [Zerlegen]"));
+	}
+
+	private static List<Marker> markersFor(String title) {
+		return Arrays.stream(Marker.values()).filter(marker -> marker.appliesTo(title)).toList();
 	}
 
 	@Test
