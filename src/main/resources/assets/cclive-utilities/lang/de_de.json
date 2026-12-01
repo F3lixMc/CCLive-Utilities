@@ -63,5 +63,7 @@
     "cclive.f6.transparency_option": "Hintergrund Transparenz",
     "cclive.f6.transparency_description": "Deckkraft des dunklen F6-Hintergrunds. 0 % ist vollständig dunkel, 100 % vollständig durchsichtig.",
     "cclive.f6.tooltip.reset_size": "Größe zurücksetzen",
-    "cclive.f6.tooltip.resize": "Ziehen um Größe anzupassen"
+    "cclive.f6.tooltip.resize": "Ziehen um Größe anzupassen",
+    "cclive.f6.controls": "Steuerung",
+    "cclive.f6.overlay_settings": "Overlay Einstellungen"
 }

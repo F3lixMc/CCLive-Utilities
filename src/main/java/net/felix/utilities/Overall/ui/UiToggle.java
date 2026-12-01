@@ -17,8 +17,9 @@ import net.minecraft.network.chat.Component;
 public class UiToggle extends AbstractWidget {
 
     private static final int ANIMATION_MS = 120;
-    private static final int TRACK_WIDTH = 28;
-    private static final int TRACK_HEIGHT = 14;
+    public static final int TRACK_WIDTH = 28;
+    public static final int TRACK_HEIGHT = 14;
+    public static final int TRACK_MARGIN = 2;
 
     private boolean value;
     private float knobProgress;
@@ -61,8 +62,8 @@ public class UiToggle extends AbstractWidget {
         updateProgress();
 
         Minecraft client = Minecraft.getInstance();
-        int trackX = getX() + getWidth() - TRACK_WIDTH;
-        int trackY = getY() + (getHeight() - TRACK_HEIGHT) / 2;
+        int trackX = trackX(getX(), getWidth());
+        int trackY = trackY(getY(), getHeight());
 
         int trackColor = UiTheme.lerpColor(UiTheme.SURFACE, UiTheme.ACCENT, knobProgress);
         if (!this.active) {
@@ -103,12 +104,34 @@ public class UiToggle extends AbstractWidget {
         knobProgress = from + (target - from) * t;
     }
 
+    /** Returns the left X coordinate of the toggle track. */
+    public static int trackX(int x, int width) {
+        return x + width - TRACK_WIDTH;
+    }
+
+    /** Returns the top Y coordinate of the toggle track. */
+    public static int trackY(int y, int height) {
+        return y + (height - TRACK_HEIGHT) / 2;
+    }
+
+    /**
+     * Returns true if the mouse position hits the toggle track including a {@value #TRACK_MARGIN}px margin.
+     */
+    public static boolean isTrackHit(double mouseX, double mouseY, int x, int y, int width, int height) {
+        int tx = trackX(x, width) - TRACK_MARGIN;
+        int ty = trackY(y, height) - TRACK_MARGIN;
+        int tw = TRACK_WIDTH + TRACK_MARGIN * 2;
+        int th = TRACK_HEIGHT + TRACK_MARGIN * 2;
+        return mouseX >= tx && mouseX < tx + tw && mouseY >= ty && mouseY < ty + th;
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         if (!this.active || !this.visible) {
             return false;
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && isMouseOver(event.x(), event.y())) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
+                && isTrackHit(event.x(), event.y(), getX(), getY(), getWidth(), getHeight())) {
             toggle();
             return true;
         }

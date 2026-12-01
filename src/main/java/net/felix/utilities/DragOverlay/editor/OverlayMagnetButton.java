@@ -5,10 +5,13 @@ import java.util.List;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.DragOverlay.dock.OverlayDockStore;
 import net.felix.utilities.Overall.language.ModTexts;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
@@ -17,9 +20,6 @@ import org.joml.Matrix3x2fStack;
 /** 20×20-Schalter direkt rechts neben „Alles zurücksetzen“. */
 public final class OverlayMagnetButton extends AbstractWidget {
 	private static final Identifier ICON = Identifier.fromNamespaceAndPath("cclive-utilities", "textures/gui/magnet.png");
-	private static final int ACTIVE = 0xA036539E;
-	private static final int INACTIVE = 0xA0000000;
-	private static final int OUTLINE = 0xFFFFFFFF;
 
 	public OverlayMagnetButton(int x, int y) {
 		super(x, y, 20, 20, ModTexts.text("cclive.f6.magnet"));
@@ -27,19 +27,51 @@ public final class OverlayMagnetButton extends AbstractWidget {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+		if (!this.active || !this.visible) {
+			return false;
+		}
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !isMouseOver(event.x(), event.y())) {
 			return false;
 		}
-		OverlayDockStore.setMagnetEnabled(!OverlayDockStore.isMagnetEnabled());
-		CCLiveUtilitiesConfig.HANDLER.save();
+		toggleMagnet();
 		return true;
 	}
 
 	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (!this.active || !this.visible || !this.isFocused()) {
+			return false;
+		}
+		if (event.key() == InputConstants.KEY_RETURN
+				|| event.key() == InputConstants.KEY_NUMPADENTER
+				|| event.key() == InputConstants.KEY_SPACE) {
+			toggleMagnet();
+			return true;
+		}
+		return false;
+	}
+
+	private void toggleMagnet() {
+		Minecraft client = Minecraft.getInstance();
+		if (client != null) {
+			playDownSound(client.getSoundManager());
+		}
+		OverlayDockStore.setMagnetEnabled(!OverlayDockStore.isMagnetEnabled());
+		CCLiveUtilitiesConfig.HANDLER.save();
+	}
+
+	@Override
 	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		int fill = OverlayDockStore.isMagnetEnabled() ? ACTIVE : INACTIVE;
+		boolean enabled = OverlayDockStore.isMagnetEnabled();
+		boolean hovered = isHoveredOrFocused();
+		int fill = enabled
+				? (hovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT)
+				: (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
 		graphics.fill(getX(), getY(), getX() + width, getY() + height, fill);
-		graphics.outline(getX(), getY(), width, height, OUTLINE);
+		UiPanel.drawBorder(graphics, getX(), getY(), width, height, UiTheme.BORDER);
+		if (isFocused()) {
+			UiPanel.drawBorder(graphics, getX() - 1, getY() - 1, width + 2, height + 2, UiTheme.ACCENT);
+		}
 		Matrix3x2fStack matrices = graphics.pose();
 		matrices.pushMatrix();
 		matrices.translate(getX() + 2, getY() + 2);
@@ -59,5 +91,6 @@ public final class OverlayMagnetButton extends AbstractWidget {
 
 	@Override
 	protected void updateWidgetNarration(NarrationElementOutput output) {
+		this.defaultButtonNarrationText(output);
 	}
 }
