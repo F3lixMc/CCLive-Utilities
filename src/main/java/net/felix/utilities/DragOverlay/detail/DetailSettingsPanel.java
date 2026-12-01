@@ -74,6 +74,13 @@ public abstract class DetailSettingsPanel {
         syncDynamicState();
     }
 
+    /** Builds the rows and returns their labels for the search. */
+    public List<String> searchLabels(Font font) {
+        rebuild(font);
+        return widgets.stream().map(widget -> widget.getMessage().getString())
+                .filter(label -> !label.isBlank()).toList();
+    }
+
     public void close() {
         onBeforeClose();
         DetailKeybindActions.abort();

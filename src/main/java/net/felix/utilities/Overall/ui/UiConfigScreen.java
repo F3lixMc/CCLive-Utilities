@@ -155,6 +155,8 @@ public class UiConfigScreen extends Screen {
 
     private boolean confirmDialogOpen;
     private Runnable pendingNavigationAction;
+    /** Options the user had edited when a search result opened another screen; null when none did. */
+    private Set<Option<?>> editedBeforeLeaving;
     private UiButton confirmSaveButton;
     private UiButton confirmDiscardButton;
     private UiButton confirmBackButton;
@@ -599,6 +601,7 @@ public class UiConfigScreen extends Screen {
     protected void init() {
         super.init();
         clearWidgets();
+        refreshOptionsChangedElsewhere();
 
         if (searchField == null) {
             searchField = new UiSearchField(this.font, 0, 0, 100, SEARCH_HEIGHT, Component.literal("Suche"));
@@ -1423,12 +1426,33 @@ public class UiConfigScreen extends Screen {
             return;
         }
         closePopups();
+        setFocused(null);
         if (dropsParentEntries.contains(entry) && hasPendingChanges()) {
             pendingNavigationAction = entry.open();
             confirmDialogOpen = true;
             return;
         }
+        editedBeforeLeaving = Collections.newSetFromMap(new IdentityHashMap<>());
+        OptionUtils.forEachOptions(library, option -> {
+            if (option.changed()) {
+                editedBeforeLeaving.add(option);
+            }
+        });
         entry.open().run();
+    }
+
+    /** Other screens write the config directly; without this, saving here would revert their changes. */
+    private void refreshOptionsChangedElsewhere() {
+        Set<Option<?>> edited = editedBeforeLeaving;
+        editedBeforeLeaving = null;
+        if (edited == null) {
+            return;
+        }
+        OptionUtils.forEachOptions(library, option -> {
+            if (!edited.contains(option) && option.changed()) {
+                option.forgetPendingValue();
+            }
+        });
     }
 
     private void trackOpenPopup() {

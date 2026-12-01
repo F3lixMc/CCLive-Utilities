@@ -1,6 +1,5 @@
 package net.felix.utilities.Overall.ui;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -19,9 +18,6 @@ import net.felix.utilities.DragOverlay.detail.TrackerSettingsPanel;
 import net.felix.utilities.DragOverlay.editor.OverlayEditorScreen;
 import net.felix.utilities.DragOverlay.editor.OverlayEditorUtility;
 import net.felix.utilities.DragOverlay.editor.OverlayListPanel;
-import net.felix.utilities.DragOverlay.keybind.DetailKeybindActions;
-import net.felix.utilities.DragOverlay.keybind.DetailKeybindBindings;
-import net.felix.utilities.DragOverlay.keybind.DetailKeybindCatalog;
 import net.felix.utilities.Factory.mklevel.ui.MkOverviewScreen;
 import net.felix.utilities.Overall.clipboard.overlay.ClipboardDraggableOverlay;
 import net.felix.utilities.Overall.eventsound.ui.EventSoundListScreen;
@@ -50,9 +46,6 @@ public final class UiSearchSources {
     public static final String PATH_NPC_ALERTS = "NPC Alerts";
     public static final String PATH_KEYBINDS = "Tastenbelegung";
     public static final String PATH_MENU = "Menü";
-
-    private static volatile Field detailWidgetsField;
-    private static volatile boolean detailWidgetsFieldResolved;
 
     public record F6WidgetSpec(String displayName, String overlayKey, List<String> detailLabels, Runnable open) {
     }
@@ -303,7 +296,7 @@ public final class UiSearchSources {
                 }),
                 new MenuSpec("Ignorierliste", "ignore ignorieren spieler chat", true, false, () -> {
                     if (inEditor) {
-                        OverlayEditorUtility.setOverlayEditorOpen(false);
+                        OverlayEditorUtility.closeOverlayEditor();
                     }
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null) {
@@ -312,7 +305,7 @@ public final class UiSearchSources {
                 }),
                 new MenuSpec("Chatregeln", "chat rules regeln", true, false, () -> {
                     if (inEditor) {
-                        OverlayEditorUtility.setOverlayEditorOpen(false);
+                        OverlayEditorUtility.closeOverlayEditor();
                     }
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null) {
@@ -321,7 +314,7 @@ public final class UiSearchSources {
                 }),
                 new MenuSpec("MK-Übersicht", "mk machtkristalle uebersicht", true, false, () -> {
                     if (inEditor) {
-                        OverlayEditorUtility.setOverlayEditorOpen(false);
+                        OverlayEditorUtility.closeOverlayEditor();
                     }
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null) {
@@ -334,10 +327,7 @@ public final class UiSearchSources {
                         mc.gui.setScreen(new KitViewScreen());
                     }
                 }),
-                new MenuSpec("HUD-Editor (F6)", "hud editor overlay f6", true, true, () -> {
-                    if (inEditor) {
-                        return;
-                    }
+                new MenuSpec("HUD-Editor (F6)", "hud editor overlay f6", !inEditor, true, () -> {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null) {
                         mc.gui.setScreen(new OverlayEditorScreen(currentScreen));
@@ -358,43 +348,12 @@ public final class UiSearchSources {
     private static List<String> collectDetailLabels(DraggableOverlay overlay, Font font) {
         List<String> labels = new ArrayList<>();
         DetailSettingsPanel panel = createDetailPanel(overlay, font);
-        Field widgetsField = resolveDetailWidgetsField();
-        if (panel != null && widgetsField != null) {
-            try {
-                panel.rebuild(font);
-                @SuppressWarnings("unchecked")
-                List<AbstractWidget> widgets = (List<AbstractWidget>) widgetsField.get(panel);
-                if (widgets != null) {
-                    for (AbstractWidget widget : widgets) {
-                        String text = widget.getMessage().getString();
-                        if (text != null && !text.isBlank()) {
-                            labels.add(text);
-                        }
-                    }
-                }
-                if (panel instanceof ClipboardSettingsPanel) {
-                    labels.add("Maximale Zeilen");
-                }
-                return labels;
-            } catch (Exception e) {
-                LOGGER.warn("Failed to inspect detail panel widgets for '{}'", overlay.getOverlayName(), e);
-                labels.clear();
-            }
+        if (panel == null || font == null) {
+            return labels;
         }
-        // Fallback without Font or reflection for TrackerDetailSettings + keybinds.
-        DetailKeybindCatalog.Panel keybindPanel = DetailKeybindBindings.panelFor(overlay);
-        for (KeyMapping mapping : DetailKeybindBindings.mappings(keybindPanel)) {
-            labels.add(DetailKeybindActions.rowLabel(mapping));
-        }
-        if (overlay instanceof ClipboardDraggableOverlay) {
+        labels.addAll(panel.searchLabels(font));
+        if (panel instanceof ClipboardSettingsPanel) {
             labels.add("Maximale Zeilen");
-        }
-        if (TrackerDetailSettings.supports(overlay)) {
-            for (TrackerDetailSettings.Button button : TrackerDetailSettings.buttons(overlay, null)) {
-                if (button.label() != null && !button.label().isBlank()) {
-                    labels.add(button.label());
-                }
-            }
         }
         return labels;
     }
@@ -413,21 +372,5 @@ public final class UiSearchSources {
             return TrackerSettingsPanel.forOverlay(overlay, null, () -> {});
         }
         return null;
-    }
-
-    private static Field resolveDetailWidgetsField() {
-        if (detailWidgetsFieldResolved) {
-            return detailWidgetsField;
-        }
-        try {
-            Field field = DetailSettingsPanel.class.getDeclaredField("widgets");
-            field.setAccessible(true);
-            detailWidgetsField = field;
-        } catch (ReflectiveOperationException e) {
-            LOGGER.warn("Could not access DetailSettingsPanel.widgets", e);
-        } finally {
-            detailWidgetsFieldResolved = true;
-        }
-        return detailWidgetsField;
     }
 }

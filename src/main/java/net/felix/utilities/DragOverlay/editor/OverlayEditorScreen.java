@@ -51,6 +51,7 @@ import net.felix.utilities.Overall.npcalerts.overlay.draggable.NpcAlertsSeparate
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.StarAspectDraggableOverlay;
 import net.felix.utilities.Overall.ui.UiButton;
 import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
 import net.felix.utilities.Overall.ui.UiSearchField;
 import net.felix.utilities.Overall.ui.UiTheme;
 import net.felix.utilities.Overall.ui.UiToggle;
@@ -676,7 +677,8 @@ public class OverlayEditorScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         F6MenuBackground.setSuppressUnderlyingDim(true);
         try {
-            if (previousScreen != null) {
+            // The config page would hide the game and the overlays behind the editor.
+            if (previousScreen != null && !(previousScreen instanceof UiConfigScreen)) {
                 previousScreen.extractRenderState(context, mouseX, mouseY, delta);
             }
         } finally {
