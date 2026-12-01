@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -18,8 +19,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 /**
- * Marks items in certain inventories: equipped items in the collections, items with full experience in the
- * equipment selection. Drawn as corner brackets and badges on top of the items, so it stays apart from the slot
+ * Marks items in certain inventories: equipped items in the collections and the off hand menu, items with
+ * full experience in the equipment selection and the upgrade menu. Drawn as corner brackets and badges on top of the items, so it stays apart from the slot
  * decorations, which use the slot surface, the border and the item outline.
  */
 public final class ItemMarkers {
@@ -61,7 +62,10 @@ public final class ItemMarkers {
 	};
 	private static final int[] GREEN = {0xFF062B10, 0xFFA8FFB8, 0xFF3BE065, 0xFF1FA045};
 	private static final int[] GOLD = {0xFF3A2100, 0xFFFFF3A6, 0xFFFFC72E, 0xFFDB8A10};
-	private static final int BRACKET_LENGTH = 5;
+	private static final int BRACKET_LENGTH = 7;
+	private static final int BRACKET_WIDTH = 2;
+	private static final int BRIGHT_GREEN = 0xFF2BFF5E;
+	private static final int[] WHITE = {-1, -1, -1, -1};
 
 	private ItemMarkers() {
 	}
@@ -82,8 +86,8 @@ public final class ItemMarkers {
 			}
 			if (marker == Marker.EQUIPPED) {
 				if (isEquipped(slot.getItem())) {
-					drawBrackets(graphics, slot.x - 1, slot.y - 1);
-					drawBadge(graphics, CHESTPLATE, GREEN, slot.x + 9, slot.y - 2);
+					drawBrackets(graphics, slot.x + 8, slot.y + 8);
+					drawEquippedBadge(graphics, slot.x + 9, slot.y - 3);
 				}
 			} else if (hasFullExperience(slot.getItem())) {
 				double bob = Math.sin(Util.getMillis() / 1000.0 * 4);
@@ -97,10 +101,11 @@ public final class ItemMarkers {
 
 	/** Marker used in the inventory with this cleaned title, or null. */
 	static Marker markerFor(String title) {
-		if (title.contains("Waffen Sammlung") || title.contains("Rüstungs Sammlung") || title.contains("Werkzeug Sammlung")) {
+		if (title.contains("Waffen Sammlung") || title.contains("Rüstungs Sammlung") || title.contains("Werkzeug Sammlung")
+				|| title.contains("[Nebenhand]")) {
 			return Marker.EQUIPPED;
 		}
-		return title.contains("Ausrüstung [Auswählen]") ? Marker.UPGRADE : null;
+		return title.contains("Ausrüstung [Auswählen]") || title.contains("Aufwerten") ? Marker.UPGRADE : null;
 	}
 
 	/** Only a real or forced enchantment counts, not items that glint by themselves like the nether star. */
@@ -132,17 +137,44 @@ public final class ItemMarkers {
 		return matcher.find() && Double.parseDouble(matcher.group(1).replace(',', '.')) >= 100;
 	}
 
-	/** Brackets on the 18x18 slot border. The top right corner belongs to the badge. */
-	private static void drawBrackets(GuiGraphicsExtractor graphics, int x, int y) {
-		int color = GREEN[2];
-		int end = 18;
-		int from = end - BRACKET_LENGTH;
-		graphics.fill(x, y, x + BRACKET_LENGTH, y + 1, color);
-		graphics.fill(x, y + 1, x + 1, y + BRACKET_LENGTH, color);
-		graphics.fill(x, y + end - 1, x + BRACKET_LENGTH, y + end, color);
-		graphics.fill(x, y + from, x + 1, y + end - 1, color);
-		graphics.fill(x + from, y + end - 1, x + end, y + end, color);
-		graphics.fill(x + end - 1, y + from, x + end, y + end - 1, color);
+	/**
+	 * Pulsing brackets around the slot, outlined in black so they stand out from every slot decoration, also from a
+	 * green one. The top right corner belongs to the badge.
+	 */
+	private static void drawBrackets(GuiGraphicsExtractor graphics, int centerX, int centerY) {
+		float pulse = 0.5f + 0.5f * (float) Math.sin(Util.getMillis() / 1000.0 * 5);
+		int color = ARGB.srgbLerp(pulse * 0.6f, BRIGHT_GREEN, 0xFFFFFFFF);
+		for (int corner = 0; corner < 3; corner++) {
+			int dirX = corner == 2 ? 1 : -1;
+			int dirY = corner == 0 ? -1 : 1;
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(centerX + dirX * pulse, centerY + dirY * pulse);
+			drawCorner(graphics, dirX, dirY, 1, 0xFF000000);
+			drawCorner(graphics, dirX, dirY, 0, color);
+			graphics.pose().popMatrix();
+		}
+	}
+
+	private static void drawCorner(GuiGraphicsExtractor graphics, int dirX, int dirY, int grow, int color) {
+		int outer = 9 + grow;
+		int width = 9 - BRACKET_WIDTH - grow;
+		int length = 9 - BRACKET_LENGTH - grow;
+		fillMirrored(graphics, dirX, dirY, length, width, outer, outer, color);
+		fillMirrored(graphics, dirX, dirY, width, length, outer, outer, color);
+	}
+
+	private static void fillMirrored(GuiGraphicsExtractor graphics, int dirX, int dirY, int x1, int y1, int x2, int y2, int color) {
+		graphics.fill(Math.min(x1 * dirX, x2 * dirX), Math.min(y1 * dirY, y2 * dirY),
+				Math.max(x1 * dirX, x2 * dirX), Math.max(y1 * dirY, y2 * dirY), color);
+	}
+
+	/** Chestplate with a white rim. */
+	private static void drawEquippedBadge(GuiGraphicsExtractor graphics, int x, int y) {
+		drawBadge(graphics, CHESTPLATE, WHITE, x - 1, y);
+		drawBadge(graphics, CHESTPLATE, WHITE, x + 1, y);
+		drawBadge(graphics, CHESTPLATE, WHITE, x, y - 1);
+		drawBadge(graphics, CHESTPLATE, WHITE, x, y + 1);
+		drawBadge(graphics, CHESTPLATE, GREEN, x, y);
 	}
 
 	private static void drawBadge(GuiGraphicsExtractor graphics, String[] rows, int[] palette, int x, int y) {

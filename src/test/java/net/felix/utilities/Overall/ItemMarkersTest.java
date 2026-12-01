@@ -15,6 +15,8 @@ class ItemMarkersTest {
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Rüstungs Sammlung"));
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Werkzeug Sammlung"));
 		assertEquals(ItemMarkers.Marker.UPGRADE, ItemMarkers.markerFor("Ausrüstung [Auswählen]"));
+		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("[Nebenhand]"));
+		assertEquals(ItemMarkers.Marker.UPGRADE, ItemMarkers.markerFor("Aufwerten"));
 		assertNull(ItemMarkers.markerFor("Ausrüstung [Zerlegen]"));
 	}
 
