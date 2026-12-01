@@ -14,9 +14,10 @@ class ItemMarkersTest {
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Waffen Sammlung"));
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Rüstungs Sammlung"));
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("Werkzeug Sammlung"));
-		assertEquals(ItemMarkers.Marker.UPGRADE, ItemMarkers.markerFor("Ausrüstung [Auswählen]"));
+		assertEquals(ItemMarkers.Marker.EXPERIENCE, ItemMarkers.markerFor("Ausrüstung [Auswählen]"));
 		assertEquals(ItemMarkers.Marker.EQUIPPED, ItemMarkers.markerFor("[Nebenhand]"));
-		assertEquals(ItemMarkers.Marker.UPGRADE, ItemMarkers.markerFor("Aufwerten"));
+		assertEquals(ItemMarkers.Marker.EXPERIENCE, ItemMarkers.markerFor("Aufwerten"));
+		assertEquals(ItemMarkers.Marker.CRYSTAL, ItemMarkers.markerFor("Machtkristalle Verbessern"));
 		assertNull(ItemMarkers.markerFor("Ausrüstung [Zerlegen]"));
 	}
 

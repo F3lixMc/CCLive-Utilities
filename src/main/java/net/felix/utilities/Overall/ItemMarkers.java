@@ -2,9 +2,12 @@ package net.felix.utilities.Overall;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Factory.mklevel.MkUpgradeCosts;
 import net.felix.utilities.Other.server.ServerConnectionGate;
 import net.felix.utilities.Town.schmied.SchmiedTrackerUtility;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,13 +23,13 @@ import net.minecraft.world.item.component.ItemLore;
 
 /**
  * Marks items in certain inventories: equipped items in the collections and the off hand menu, items with
- * full experience in the equipment selection and the upgrade menu. Drawn as corner brackets and badges on top of the items, so it stays apart from the slot
+ * full experience in the equipment selection and the upgrade menu, upgradable power crystals. Drawn as corner brackets and badges on top of the items, so it stays apart from the slot
  * decorations, which use the slot surface, the border and the item outline.
  */
 public final class ItemMarkers {
 
 	enum Marker {
-		EQUIPPED, UPGRADE
+		EQUIPPED, EXPERIENCE, CRYSTAL
 	}
 
 	private static final Pattern FORMAT_CODE = Pattern.compile("§.");
@@ -36,6 +39,7 @@ public final class ItemMarkers {
 
 	/** Weak keys compare by identity. Lore components are immutable, so parsing once per instance is enough. */
 	private static final Cache<ItemLore, Boolean> FULL_EXPERIENCE = CacheBuilder.newBuilder().weakKeys().build();
+	private static final Cache<ItemLore, Boolean> CRYSTAL_COSTS = CacheBuilder.newBuilder().weakKeys().build();
 
 	// Badge pixels: # outline, L light, G base, D dark.
 	private static final String[] CHESTPLATE = {
@@ -73,11 +77,18 @@ public final class ItemMarkers {
 	/** Called after all slots of the container are drawn. The pose is at the container's origin. */
 	public static void draw(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen) {
 		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-		if (!config.markEquippedItems && !config.markFullExperienceItems || !ServerConnectionGate.areFeaturesAllowed()) {
+		if (!ServerConnectionGate.areFeaturesAllowed()
+				|| !config.markEquippedItems && !config.markFullExperienceItems && !config.markUpgradableCrystals) {
 			return;
 		}
 		Marker marker = markerFor(SchmiedTrackerUtility.cleanInventoryTitle(screen.getTitle().getString()));
-		if (marker == null || !(marker == Marker.EQUIPPED ? config.markEquippedItems : config.markFullExperienceItems)) {
+		boolean enabled = switch (marker) {
+			case EQUIPPED -> config.markEquippedItems;
+			case EXPERIENCE -> config.markFullExperienceItems;
+			case CRYSTAL -> config.markUpgradableCrystals;
+			case null -> false;
+		};
+		if (!enabled) {
 			return;
 		}
 		for (Slot slot : screen.getMenu().slots) {
@@ -89,7 +100,7 @@ public final class ItemMarkers {
 					drawBrackets(graphics, slot.x + 8, slot.y + 8);
 					drawEquippedBadge(graphics, slot.x + 9, slot.y - 3);
 				}
-			} else if (hasFullExperience(slot.getItem())) {
+			} else if (marker == Marker.CRYSTAL ? isUpgradable(slot.getItem()) : hasFullExperience(slot.getItem())) {
 				double bob = Math.sin(Util.getMillis() / 1000.0 * 4);
 				graphics.pose().pushMatrix();
 				graphics.pose().translate(0, (float) bob);
@@ -105,7 +116,10 @@ public final class ItemMarkers {
 				|| title.contains("[Nebenhand]")) {
 			return Marker.EQUIPPED;
 		}
-		return title.contains("Ausrüstung [Auswählen]") || title.contains("Aufwerten") ? Marker.UPGRADE : null;
+		if (title.contains("Machtkristalle Verbessern")) {
+			return Marker.CRYSTAL;
+		}
+		return title.contains("Ausrüstung [Auswählen]") || title.contains("Aufwerten") ? Marker.EXPERIENCE : null;
 	}
 
 	/** Only a real or forced enchantment counts, not items that glint by themselves like the nether star. */
@@ -114,22 +128,25 @@ public final class ItemMarkers {
 	}
 
 	private static boolean hasFullExperience(ItemStack stack) {
+		return testLore(stack, FULL_EXPERIENCE,
+				lines -> lines.stream().anyMatch(line -> isFullExperience(line.getString())));
+	}
+
+	private static boolean isUpgradable(ItemStack stack) {
+		return testLore(stack, CRYSTAL_COSTS, MkUpgradeCosts::costsFulfilled);
+	}
+
+	private static boolean testLore(ItemStack stack, Cache<ItemLore, Boolean> cache, Predicate<List<Component>> test) {
 		ItemLore lore = stack.get(DataComponents.LORE);
 		if (lore == null) {
 			return false;
 		}
-		Boolean cached = FULL_EXPERIENCE.getIfPresent(lore);
-		if (cached == null) {
-			cached = false;
-			for (Component line : lore.lines()) {
-				if (isFullExperience(line.getString())) {
-					cached = true;
-					break;
-				}
-			}
-			FULL_EXPERIENCE.put(lore, cached);
+		Boolean result = cache.getIfPresent(lore);
+		if (result == null) {
+			result = test.test(lore.lines());
+			cache.put(lore, result);
 		}
-		return cached;
+		return result;
 	}
 
 	static boolean isFullExperience(String line) {
