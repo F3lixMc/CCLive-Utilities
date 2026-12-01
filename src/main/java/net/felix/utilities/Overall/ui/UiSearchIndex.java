@@ -83,7 +83,8 @@ public final class UiSearchIndex {
             }
             results.add(new SearchResult(entry, rankOf(query, normalizedQuery, entry)));
         }
-        results.sort(Comparator.comparingInt(SearchResult::rank));
+        results.sort(Comparator.comparingInt(SearchResult::rank)
+                .thenComparingInt(r -> r.entry().sourceType() == SourceType.CONFIG_OPTION ? 0 : 1));
         return results;
     }
 

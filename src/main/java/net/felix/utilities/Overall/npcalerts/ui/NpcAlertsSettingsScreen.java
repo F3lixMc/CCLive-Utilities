@@ -53,6 +53,9 @@ public class NpcAlertsSettingsScreen extends Screen {
     private final List<UiToggle> rowToggles = new ArrayList<>();
     private String searchQuery = "";
 
+    public record DetailRow(String displayName, String configKey) {
+    }
+
     public NpcAlertsSettingsScreen(Screen parent) {
         super(Component.literal("NPC Alerts Settings"));
         this.parent = parent;
@@ -62,29 +65,35 @@ public class NpcAlertsSettingsScreen extends Screen {
         return parent;
     }
 
-    @Override
-    protected void init() {
-        super.init();
+    /** Returns every row that has a dedicated detail settings page. */
+    public static List<DetailRow> detailRows() {
+        List<NpcAlertsEntry> built = buildEntries();
+        List<DetailRow> rows = new ArrayList<>(built.size());
+        for (NpcAlertsEntry entry : built) {
+            rows.add(new DetailRow(entry.displayName(), entry.configKey()));
+        }
+        return rows;
+    }
 
-        // Erstelle Einträge
-        entries = new ArrayList<>();
-        entries.add(new NpcAlertsEntry("Forschung", "forschung", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsForschung,
+    private static List<NpcAlertsEntry> buildEntries() {
+        List<NpcAlertsEntry> list = new ArrayList<>();
+        list.add(new NpcAlertsEntry("Forschung", "forschung", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsForschung,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsForschung = val));
-        entries.add(new NpcAlertsEntry("Amboss Kapazität", "amboss", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsAmboss,
+        list.add(new NpcAlertsEntry("Amboss Kapazität", "amboss", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsAmboss,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsAmboss = val));
-        entries.add(new NpcAlertsEntry("Schmelzofen Kapazität", "schmelzofen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSchmelzofen,
+        list.add(new NpcAlertsEntry("Schmelzofen Kapazität", "schmelzofen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSchmelzofen,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSchmelzofen = val));
-        entries.add(new NpcAlertsEntry("Jäger Kapazität", "jaeger", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsJaeger,
+        list.add(new NpcAlertsEntry("Jäger Kapazität", "jaeger", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsJaeger,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsJaeger = val));
-        entries.add(new NpcAlertsEntry("Seelen Kapazität", "seelen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSeelen,
+        list.add(new NpcAlertsEntry("Seelen Kapazität", "seelen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSeelen,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSeelen = val));
-        entries.add(new NpcAlertsEntry("Essenzen Kapazität", "essenzen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsEssenzen,
+        list.add(new NpcAlertsEntry("Essenzen Kapazität", "essenzen", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsEssenzen,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsEssenzen = val));
-        entries.add(new NpcAlertsEntry("Kombo Kiste", "komboKiste", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsKomboKiste,
+        list.add(new NpcAlertsEntry("Kombo Kiste", "komboKiste", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsKomboKiste,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsKomboKiste = val));
-        entries.add(new NpcAlertsEntry("Machtkristalle", "machtkristalle", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsMachtkristalle,
+        list.add(new NpcAlertsEntry("Machtkristalle", "machtkristalle", () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsMachtkristalle,
             val -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsMachtkristalle = val));
-        entries.add(new NpcAlertsEntry("Recycler", "recycler",
+        list.add(new NpcAlertsEntry("Recycler", "recycler",
             () -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerSlot1 ||
                   CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerSlot2 ||
                   CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerSlot3,
@@ -93,6 +102,15 @@ public class NpcAlertsSettingsScreen extends Screen {
                 CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerSlot2 = val;
                 CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerSlot3 = val;
             }));
+        return list;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+
+        // Erstelle Einträge
+        entries = buildEntries();
 
         allRows.clear();
         allRows.add(new RowDef(GLOBAL_ROW, OVERLAYS_MASTER_TOGGLE_LABEL, null));

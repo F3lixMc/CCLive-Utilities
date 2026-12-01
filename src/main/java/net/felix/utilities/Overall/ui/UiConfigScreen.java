@@ -25,6 +25,7 @@ import dev.isxander.yacl3.gui.controllers.string.number.NumberFieldController;
 import java.awt.Color;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -97,7 +98,7 @@ public class UiConfigScreen extends Screen {
                               List<OptionRow> rows) {
     }
 
-    private sealed interface ContentEntry permits GroupHeaderEntry, BreadcrumbEntry, OptionContentEntry {
+    private sealed interface ContentEntry permits GroupHeaderEntry, BreadcrumbEntry, OptionContentEntry, ActionContentEntry {
         int y();
         int height();
     }
@@ -109,6 +110,9 @@ public class UiConfigScreen extends Screen {
     }
 
     private record OptionContentEntry(OptionRow row, int y, int height) implements ContentEntry {
+    }
+
+    private record ActionContentEntry(UiSearchIndex.Entry entry, int y, int height) implements ContentEntry {
     }
 
     private record OptionRow(
@@ -129,6 +133,7 @@ public class UiConfigScreen extends Screen {
     private final SessionState session;
     private final UiSearchIndex searchIndex = new UiSearchIndex();
     private final Map<UiSearchIndex.Entry, OptionRow> entryToRow = new IdentityHashMap<>();
+    private final Set<UiSearchIndex.Entry> dropsParentEntries = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<CategoryModel> categories = new ArrayList<>();
     private final List<OptionRow> allRows = new ArrayList<>();
     private final List<SidebarCategory> sidebarCategories = new ArrayList<>();
@@ -142,12 +147,14 @@ public class UiConfigScreen extends Screen {
     private UiButton cancelButton;
     private UiButton saveButton;
     private String searchQuery = "";
+    private boolean extraSourcesLoaded;
     private boolean pendingSync;
 
     private UiDropdown openDropdown;
     private UiColorField openColorField;
 
     private boolean confirmDialogOpen;
+    private Runnable pendingNavigationAction;
     private UiButton confirmSaveButton;
     private UiButton confirmDiscardButton;
     private UiButton confirmBackButton;
@@ -523,6 +530,56 @@ public class UiConfigScreen extends Screen {
         }
     }
 
+    /** Selects the given category and optional group in this config screen. */
+    public void selectGroup(String categoryId, String groupId) {
+        CategoryModel cat = findCategory(categoryId);
+        if (cat == null) {
+            return;
+        }
+        closePopups();
+        session.selectedCategoryId = cat.id();
+        GroupModel grp = findGroup(cat, groupId);
+        if (grp != null && !grp.root()) {
+            session.selectedGroupId = grp.id();
+            session.expandedCategoryIds.add(cat.id());
+        } else {
+            session.selectedGroupId = null;
+        }
+        searchQuery = "";
+        if (searchField != null) {
+            searchField.setValue("");
+        }
+        contentScroll.setScrollOffset(0);
+        if (this.font != null) {
+            rebuildVisibleContent();
+        }
+    }
+
+    void copyConfigOptionsTo(UiSearchIndex target, Screen parentForOpen) {
+        if (target == null) {
+            return;
+        }
+        for (UiSearchIndex.Entry entry : searchIndex.entries()) {
+            OptionRow row = entryToRow.get(entry);
+            if (row == null) {
+                continue;
+            }
+            String catId = row.categoryId();
+            String grpId = row.groupId();
+            target.add(entry.title(), entry.path(), entry.keywords(), UiSearchIndex.SourceType.CONFIG_OPTION, () -> {
+                Minecraft client = Minecraft.getInstance();
+                if (client == null) {
+                    return;
+                }
+                Screen config = net.felix.CCLiveUtilitiesConfig.createConfigScreen(parentForOpen);
+                if (config instanceof UiConfigScreen uiConfig) {
+                    uiConfig.selectGroup(catId, grpId);
+                }
+                client.gui.setScreen(config);
+            });
+        }
+    }
+
     private void navigateTo(String catId, String grpId) {
         closePopups();
         session.selectedCategoryId = catId;
@@ -577,7 +634,10 @@ public class UiConfigScreen extends Screen {
         confirmDiscardButton = new UiButton(0, 0, 76, UiTheme.BUTTON_HEIGHT, Component.literal("Verwerfen"),
                 UiButton.Variant.DANGER, this::cancelAndClose);
         confirmBackButton = new UiButton(0, 0, 76, UiTheme.BUTTON_HEIGHT, Component.literal("Zurück"),
-                UiButton.Variant.NORMAL, () -> confirmDialogOpen = false);
+                UiButton.Variant.NORMAL, () -> {
+                    confirmDialogOpen = false;
+                    pendingNavigationAction = null;
+                });
 
         layoutChrome();
         syncAllOptionStates();
@@ -623,24 +683,31 @@ public class UiConfigScreen extends Screen {
 
         int y = 0;
         if (searchQuery != null && !searchQuery.isBlank()) {
-            List<UiSearchIndex.SearchResult> results = searchIndex.search(searchQuery);
-            Map<String, List<OptionRow>> grouped = new LinkedHashMap<>();
-            for (UiSearchIndex.SearchResult result : results) {
-                OptionRow row = entryToRow.get(result.entry());
-                if (row != null) {
-                    grouped.computeIfAbsent(result.entry().path(), k -> new ArrayList<>()).add(row);
-                }
+            if (!extraSourcesLoaded && showSidebar()) {
+                extraSourcesLoaded = true;
+                UiSearchSources.addConfigPageSources(searchIndex, this, dropsParentEntries);
             }
-            for (Map.Entry<String, List<OptionRow>> entry : grouped.entrySet()) {
+            List<UiSearchIndex.SearchResult> results = searchIndex.search(searchQuery);
+            Map<String, List<UiSearchIndex.Entry>> grouped = new LinkedHashMap<>();
+            for (UiSearchIndex.SearchResult result : results) {
+                grouped.computeIfAbsent(result.entry().path(), k -> new ArrayList<>()).add(result.entry());
+            }
+            for (Map.Entry<String, List<UiSearchIndex.Entry>> entry : grouped.entrySet()) {
                 visibleContent.add(new BreadcrumbEntry(entry.getKey(), y, BREADCRUMB_HEIGHT));
                 y += BREADCRUMB_HEIGHT;
-                for (OptionRow row : entry.getValue()) {
-                    int h = rowHeight(row);
-                    visibleContent.add(new OptionContentEntry(row, y, h));
-                    if (row.widget() != null) {
-                        contentWidgets.add(row.widget());
+                for (UiSearchIndex.Entry searchEntry : entry.getValue()) {
+                    OptionRow row = entryToRow.get(searchEntry);
+                    if (row != null) {
+                        int h = rowHeight(row);
+                        visibleContent.add(new OptionContentEntry(row, y, h));
+                        if (row.widget() != null) {
+                            contentWidgets.add(row.widget());
+                        }
+                        y += h;
+                    } else {
+                        visibleContent.add(new ActionContentEntry(searchEntry, y, UiTheme.ROW));
+                        y += UiTheme.ROW;
                     }
-                    y += h;
                 }
                 y += UiTheme.GAP;
             }
@@ -982,6 +1049,11 @@ public class UiConfigScreen extends Screen {
                 if (tip != null) {
                     hoveredTooltip = tip;
                 }
+            } else if (entry instanceof ActionContentEntry actionEntry) {
+                String tip = renderActionRow(context, mouseX, mouseY, actionEntry, rx, rowY, listW, top, viewH);
+                if (tip != null) {
+                    hoveredTooltip = tip;
+                }
             }
         }
 
@@ -1072,6 +1144,43 @@ public class UiConfigScreen extends Screen {
         return null;
     }
 
+    private String renderActionRow(GuiGraphicsExtractor context, int mouseX, int mouseY,
+                                   ActionContentEntry actionEntry, int rx, int rowY, int listW, int top, int viewH) {
+        UiSearchIndex.Entry entry = actionEntry.entry();
+        boolean hovered = inside(mouseX, mouseY, rx, rowY, listW, actionEntry.height())
+                && mouseY >= top && mouseY < top + viewH;
+        if (hovered) {
+            context.fill(rx, rowY, rx + listW, rowY + actionEntry.height(), UiTheme.SURFACE_HOVER);
+        }
+
+        int chevronX = rx + listW - 10;
+        int chevronY = rowY + (actionEntry.height() - 5) / 2;
+        drawTriangle(context, chevronX, chevronY, false, hovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT);
+
+        String rightLabel = UiSearchSources.rightLabel(entry);
+        int maxBadgeW = Math.max(24, listW / 2);
+        String shownBadge = trim(this.font, rightLabel, maxBadgeW);
+        int badgeW = this.font.width(shownBadge);
+        int badgeX = chevronX - 6 - badgeW;
+        int textY = rowY + (actionEntry.height() - this.font.lineHeight) / 2;
+        if (!shownBadge.isEmpty()) {
+            context.text(this.font, shownBadge, badgeX, textY, UiTheme.TEXT_MUTED, false);
+        }
+
+        int titleX = rx + 8;
+        int titleLimitX = shownBadge.isEmpty() ? chevronX - 6 : badgeX - 6;
+        int maxTitleW = Math.max(0, titleLimitX - titleX);
+        String fullTitle = entry.title();
+        boolean trimmed = this.font.width(fullTitle) > maxTitleW;
+        String shownTitle = trim(this.font, fullTitle, maxTitleW);
+        context.text(this.font, shownTitle, titleX, textY, UiTheme.TEXT, false);
+
+        if (hovered && trimmed && !fullTitle.isBlank()) {
+            return fullTitle;
+        }
+        return null;
+    }
+
     private void renderConfirmDialog(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, this.width, this.height, 0x88000000);
         int dw = UiPanel.fitSize(284, this.width);
@@ -1130,6 +1239,7 @@ public class UiConfigScreen extends Screen {
                 int dy = UiPanel.centeredOrigin(this.height, UiPanel.fitSize(102, this.height));
                 if (UiPanel.isCloseHovered(dx, dy, dw, mouseX, mouseY)) {
                     confirmDialogOpen = false;
+                    pendingNavigationAction = null;
                     return true;
                 }
             }
@@ -1193,8 +1303,11 @@ public class UiConfigScreen extends Screen {
             }
         }
 
-        if (legacyBtn == 0 && inside(mouseX, mouseY, rx, ry, rightContentWidth(), rh)) {
+        if (legacyBtn == 0 && contentScroll.isMouseInViewport(mouseX, mouseY, rx, ry, rightContentWidth(), rh)) {
             if (handleResetClick(mouseX, mouseY)) {
+                return true;
+            }
+            if (handleActionRowClick(mouseX, mouseY)) {
                 return true;
             }
         }
@@ -1281,6 +1394,41 @@ public class UiConfigScreen extends Screen {
             }
         }
         return false;
+    }
+
+    private boolean handleActionRowClick(double mouseX, double mouseY) {
+        int rx = rightX();
+        int top = bodyTop();
+        int viewH = bodyHeight();
+        int listW = rightContentWidth();
+        if (!contentScroll.isMouseInViewport(mouseX, mouseY, rx, top, listW, viewH)) {
+            return false;
+        }
+        int scroll = contentScroll.getScrollOffset();
+        for (ContentEntry entry : visibleContent) {
+            if (!(entry instanceof ActionContentEntry actionEntry)) {
+                continue;
+            }
+            int rowY = top + actionEntry.y() - scroll;
+            if (inside(mouseX, mouseY, rx, rowY, listW, actionEntry.height())) {
+                activateActionEntry(actionEntry.entry());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void activateActionEntry(UiSearchIndex.Entry entry) {
+        if (entry == null || entry.open() == null) {
+            return;
+        }
+        closePopups();
+        if (dropsParentEntries.contains(entry) && hasPendingChanges()) {
+            pendingNavigationAction = entry.open();
+            confirmDialogOpen = true;
+            return;
+        }
+        entry.open().run();
     }
 
     private void trackOpenPopup() {
@@ -1386,6 +1534,7 @@ public class UiConfigScreen extends Screen {
         if (confirmDialogOpen) {
             if (event.key() == InputConstants.KEY_ESCAPE) {
                 confirmDialogOpen = false;
+                pendingNavigationAction = null;
                 return true;
             }
             return true;
@@ -1419,6 +1568,15 @@ public class UiConfigScreen extends Screen {
                 return true;
             }
         }
+        if (searchField != null && searchField.isFocused()
+                && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)
+                && searchQuery != null && !searchQuery.isBlank()) {
+            UiSearchIndex.Entry firstAction = firstActionSearchEntry();
+            if (firstAction != null) {
+                activateActionEntry(firstAction);
+                return true;
+            }
+        }
         boolean handled = super.keyPressed(event);
         trackOpenPopup();
         return handled;
@@ -1439,6 +1597,7 @@ public class UiConfigScreen extends Screen {
     public void onClose() {
         if (confirmDialogOpen) {
             confirmDialogOpen = false;
+            pendingNavigationAction = null;
             return;
         }
         if (hasOpenPopup()) {
@@ -1447,6 +1606,7 @@ public class UiConfigScreen extends Screen {
         }
         setFocused(null);
         if (hasPendingChanges()) {
+            pendingNavigationAction = null;
             confirmDialogOpen = true;
             return;
         }
@@ -1479,17 +1639,38 @@ public class UiConfigScreen extends Screen {
                 flag.accept(client);
             }
         }
-        closeDirectly();
+        finishConfirmOrClose();
     }
 
     private void cancelAndClose() {
         closePopups();
         OptionUtils.forEachOptions(library, Option::forgetPendingValue);
-        closeDirectly();
+        finishConfirmOrClose();
+    }
+
+    private void finishConfirmOrClose() {
+        Runnable followUp = pendingNavigationAction;
+        pendingNavigationAction = null;
+        confirmDialogOpen = false;
+        if (followUp != null) {
+            followUp.run();
+        } else {
+            closeDirectly();
+        }
+    }
+
+    private UiSearchIndex.Entry firstActionSearchEntry() {
+        for (ContentEntry entry : visibleContent) {
+            if (entry instanceof ActionContentEntry actionEntry) {
+                return actionEntry.entry();
+            }
+        }
+        return null;
     }
 
     private void closeDirectly() {
         confirmDialogOpen = false;
+        pendingNavigationAction = null;
         Minecraft client = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
         if (client != null) {
             client.gui.setScreen(parent);

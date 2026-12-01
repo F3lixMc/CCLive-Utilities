@@ -13,11 +13,14 @@ import net.felix.utilities.Overall.npcalerts.ui.NpcAlertsSettingsScreen;
 import net.felix.utilities.Overall.ui.UiPanel;
 import net.felix.utilities.Overall.ui.UiScrollArea;
 import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiSearchIndex;
+import net.felix.utilities.Overall.ui.UiSearchSources;
 import net.felix.utilities.Overall.ui.UiTheme;
 import net.felix.utilities.Overall.ui.UiToggle;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -35,17 +38,54 @@ public final class OverlayListPanel {
     private static final int PANEL_PREFERRED_WIDTH = 320;
     private static final int PANEL_PREFERRED_HEIGHT = 360;
     private static final int ROW_HEIGHT = UiTheme.ROW;
+    private static final int HEADING_HEIGHT = 18;
     private static final int SEARCH_HEIGHT = 20;
     private static final int GEAR_SIZE = 12;
     private static final Identifier SETTINGS_ICON = Identifier.fromNamespaceAndPath(
         CCLiveUtilities.MOD_ID, "textures/alert_icons/alert_icons_settings.png");
 
     private final UiScrollArea scrollArea = new UiScrollArea();
+    private final UiSearchIndex extraIndex = new UiSearchIndex();
     private final List<Entry> allEntries = new ArrayList<>();
     private final List<UiToggle> rowToggles = new ArrayList<>();
+    private OverlayEditorScreen host;
     private UiSearchField searchField;
     private String searchQuery = "";
+    private boolean extraIndexLoaded = false;
     private boolean open = false;
+
+    public void setHost(OverlayEditorScreen host) {
+        this.host = host;
+    }
+
+    public void focusSearch(Consumer<UiSearchField> screenFocusSetter) {
+        if (searchField != null) {
+            if (screenFocusSetter != null) {
+                screenFocusSetter.accept(searchField);
+            }
+            searchField.setFocused(true);
+            searchField.moveCursorToEnd(false);
+            searchField.setHighlightPos(0);
+        }
+    }
+
+    public boolean keyPressed(KeyEvent event) {
+        if (!open || !isSearchFocused()) {
+            return false;
+        }
+        if ((event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)
+                && searchQuery != null && !searchQuery.isBlank()) {
+            List<UiSearchIndex.SearchResult> extraResults = currentSecondaryResults();
+            if (!extraResults.isEmpty()) {
+                Runnable openAction = extraResults.get(0).entry().open();
+                if (openAction != null) {
+                    openAction.run();
+                }
+                return true;
+            }
+        }
+        return false;
+    }
 
     public boolean isOpen() {
         return open;
@@ -154,9 +194,10 @@ public final class OverlayListPanel {
         int viewH = listViewportHeight(screenHeight);
         int trackW = UiScrollArea.scrollbarWidth();
         List<Integer> visibleIndices = visibleEntryIndices();
+        List<UiSearchIndex.SearchResult> extraResults = currentSecondaryResults();
 
         scrollArea.setViewHeight(viewH);
-        scrollArea.setContentHeight(visibleIndices.size() * ROW_HEIGHT);
+        scrollArea.setContentHeight(totalContentHeight(visibleIndices.size(), extraResults.size()));
         scrollArea.setScrollOffset(scrollArea.getScrollOffset());
 
         for (int i = 0; i < allEntries.size(); i++) {
@@ -207,6 +248,7 @@ public final class OverlayListPanel {
         int rowWidth = w - UiScrollArea.scrollbarWidth();
         int scroll = scrollArea.getScrollOffset();
         List<Integer> visibleIndices = visibleEntryIndices();
+        List<UiSearchIndex.SearchResult> extraResults = currentSecondaryResults();
 
         context.enableScissor(x, top, x + rowWidth, bottom);
         for (int pos = 0; pos < visibleIndices.size(); pos++) {
@@ -238,6 +280,10 @@ public final class OverlayListPanel {
                     context.fill(gearX - 1, gearY - 1, gearX + GEAR_SIZE + 1, gearY + GEAR_SIZE + 1, 0x40FFFFFF);
                 }
             }
+        }
+        if (!extraResults.isEmpty()) {
+            renderSecondarySection(context, font, x, top, bottom, rowWidth, viewH, scroll,
+                    mouseX, mouseY, visibleIndices.size(), extraResults);
         }
         context.disableScissor();
 
@@ -294,11 +340,15 @@ public final class OverlayListPanel {
         }
 
         if (button == 0) {
+            int x = contentX(screenWidth);
+            int top = listTop(screenHeight);
+            int rowWidth = contentWidth(screenWidth) - UiScrollArea.scrollbarWidth();
+            int viewH = listViewportHeight(screenHeight);
             List<Integer> visibleIndices = visibleEntryIndices();
             int pos = NpcAlertsSettingsScreen.rowIndexAt(
                 mouseX, mouseY,
-                contentX(screenWidth), listTop(screenHeight),
-                contentWidth(screenWidth) - UiScrollArea.scrollbarWidth(), listBottom(screenHeight),
+                x, top,
+                rowWidth, listBottom(screenHeight),
                 ROW_HEIGHT, scrollArea.getScrollOffset(), visibleIndices.size());
             if (pos >= 0) {
                 Entry entry = allEntries.get(visibleIndices.get(pos));
@@ -308,6 +358,21 @@ public final class OverlayListPanel {
                 }
                 // Rows without a settings page do nothing on a row click.
                 return true;
+            }
+            if (scrollArea.isMouseInViewport(mouseX, mouseY, x, top, rowWidth, viewH)) {
+                List<UiSearchIndex.SearchResult> extraResults = currentSecondaryResults();
+                if (!extraResults.isEmpty()) {
+                    int firstExtraY = firstExtraRowOffset(visibleIndices.size());
+                    int relY = (int) Math.floor(mouseY - top + scrollArea.getScrollOffset()) - firstExtraY;
+                    int extraPos = relY >= 0 ? relY / ROW_HEIGHT : -1;
+                    if (extraPos >= 0 && extraPos < extraResults.size()) {
+                        Runnable openAction = extraResults.get(extraPos).entry().open();
+                        if (openAction != null) {
+                            openAction.run();
+                        }
+                        return true;
+                    }
+                }
             }
         }
         return true;
@@ -344,6 +409,113 @@ public final class OverlayListPanel {
             return true;
         }
         return false;
+    }
+
+    private List<UiSearchIndex.SearchResult> currentSecondaryResults() {
+        if (searchQuery == null || searchQuery.isBlank()) {
+            return List.of();
+        }
+        if (!extraIndexLoaded && host != null) {
+            extraIndexLoaded = true;
+            UiSearchSources.addOverlayListSources(extraIndex, host);
+        }
+        return UiSearchSources.secondaryResults(extraIndex, searchQuery);
+    }
+
+    private static int headingOffset(int widgetCount) {
+        return widgetCount * ROW_HEIGHT + (widgetCount > 0 ? UiTheme.GAP : 0);
+    }
+
+    private static int firstExtraRowOffset(int widgetCount) {
+        return headingOffset(widgetCount) + HEADING_HEIGHT;
+    }
+
+    private static int totalContentHeight(int widgetCount, int extraCount) {
+        if (extraCount <= 0) {
+            return widgetCount * ROW_HEIGHT;
+        }
+        return firstExtraRowOffset(widgetCount) + extraCount * ROW_HEIGHT;
+    }
+
+    private void renderSecondarySection(GuiGraphicsExtractor context, Font font, int x, int top, int bottom,
+                                        int rowWidth, int viewH, int scroll, double mouseX, double mouseY,
+                                        int widgetCount, List<UiSearchIndex.SearchResult> extraResults) {
+        int headingY = top + headingOffset(widgetCount) - scroll;
+        if (headingY + HEADING_HEIGHT > top && headingY < bottom) {
+            int textY = headingY + (HEADING_HEIGHT - font.lineHeight) / 2;
+            context.text(font, "Weitere Treffer", x + 2, textY, UiTheme.ACCENT_HOVER, false);
+            context.fill(x + 2, headingY + HEADING_HEIGHT - 2, x + rowWidth - 2,
+                    headingY + HEADING_HEIGHT - 1, UiTheme.BORDER);
+        }
+
+        int firstExtraY = firstExtraRowOffset(widgetCount);
+        for (int pos = 0; pos < extraResults.size(); pos++) {
+            int rowY = top + firstExtraY + pos * ROW_HEIGHT - scroll;
+            if (rowY + ROW_HEIGHT <= top || rowY >= bottom) {
+                continue;
+            }
+            UiSearchIndex.Entry entry = extraResults.get(pos).entry();
+            boolean hovered = isInside(mouseX, mouseY, x, rowY, rowWidth, ROW_HEIGHT)
+                    && scrollArea.isMouseInViewport(mouseX, mouseY, x, top, rowWidth, viewH);
+            if (hovered) {
+                context.fill(x, rowY, x + rowWidth, rowY + ROW_HEIGHT, UiTheme.SURFACE_HOVER);
+            }
+
+            int chevronX = x + rowWidth - 8;
+            int chevronY = rowY + (ROW_HEIGHT - 5) / 2;
+            drawRightChevron(context, chevronX, chevronY, hovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT);
+
+            String badge = UiSearchSources.rightLabel(entry);
+            String shownBadge = trim(font, badge, Math.max(20, rowWidth / 2));
+            int badgeW = font.width(shownBadge);
+            int badgeX = chevronX - 5 - badgeW;
+            int textY = rowY + (ROW_HEIGHT - font.lineHeight) / 2;
+            if (!shownBadge.isEmpty()) {
+                context.text(font, shownBadge, badgeX, textY, UiTheme.TEXT_MUTED, false);
+            }
+
+            int titleX = x + 4;
+            int limitX = shownBadge.isEmpty() ? chevronX - 5 : badgeX - 5;
+            int maxTitleW = Math.max(0, limitX - titleX);
+            String title = entry.title();
+            String shownTitle = trim(font, title, maxTitleW);
+            context.text(font, shownTitle, titleX, textY, UiTheme.TEXT, false);
+
+            if ((entry.sourceType() == UiSearchIndex.SourceType.F6_WIDGET
+                    || entry.sourceType() == UiSearchIndex.SourceType.CONFIG_OPTION)
+                    && !entry.path().isBlank()) {
+                int usedW = font.width(shownTitle);
+                int pathX = titleX + usedW;
+                int remainingW = limitX - pathX;
+                if (remainingW > 18) {
+                    String suffix = trim(font, " · " + entry.path(), remainingW);
+                    if (!suffix.isEmpty()) {
+                        context.text(font, suffix, pathX, textY, UiTheme.TEXT_MUTED, false);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void drawRightChevron(GuiGraphicsExtractor context, int x, int y, int color) {
+        context.fill(x + 1, y, x + 2, y + 5, color);
+        context.fill(x + 2, y + 1, x + 3, y + 4, color);
+        context.fill(x + 3, y + 2, x + 4, y + 3, color);
+    }
+
+    private static String trim(Font font, String value, int maxWidth) {
+        if (value == null || maxWidth <= 0) {
+            return "";
+        }
+        if (font.width(value) <= maxWidth) {
+            return value;
+        }
+        String ellipsis = "...";
+        int ellipsisW = font.width(ellipsis);
+        if (maxWidth <= ellipsisW) {
+            return font.plainSubstrByWidth(value, maxWidth);
+        }
+        return font.plainSubstrByWidth(value, maxWidth - ellipsisW) + ellipsis;
     }
 
     private List<Integer> visibleEntryIndices() {
