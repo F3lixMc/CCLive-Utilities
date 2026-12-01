@@ -211,4 +211,35 @@ class UiKitTest {
         assertEquals("cat1", expanded.get(3).categoryId());
         assertEquals("cat2", expanded.get(4).categoryId());
     }
+
+    @Test
+    void toggleTrackHitOnlyReactsInsideTrackPlusTwoPixelMargin() {
+        int x = 10;
+        int y = 40;
+        int width = 260;
+        int height = UiTheme.ROW; // 22
+
+        int trackX = UiToggle.trackX(x, width); // 10 + 260 - 28 = 242
+        int trackY = UiToggle.trackY(y, height); // 40 + (22 - 14) / 2 = 44
+        assertEquals(242, trackX);
+        assertEquals(44, trackY);
+
+        // Inside the track itself.
+        assertTrue(UiToggle.isTrackHit(trackX, trackY, x, y, width, height));
+        assertTrue(UiToggle.isTrackHit(trackX + UiToggle.TRACK_WIDTH - 1, trackY + UiToggle.TRACK_HEIGHT - 1, x, y, width, height));
+
+        // Inside the 2px margin on every side.
+        assertTrue(UiToggle.isTrackHit(trackX - 2, trackY - 2, x, y, width, height));
+        assertTrue(UiToggle.isTrackHit(trackX + UiToggle.TRACK_WIDTH + 1, trackY + UiToggle.TRACK_HEIGHT + 1, x, y, width, height));
+
+        // Just outside the 2px margin.
+        assertFalse(UiToggle.isTrackHit(trackX - 3, trackY, x, y, width, height));
+        assertFalse(UiToggle.isTrackHit(trackX + UiToggle.TRACK_WIDTH + 2, trackY, x, y, width, height));
+        assertFalse(UiToggle.isTrackHit(trackX, trackY - 3, x, y, width, height));
+        assertFalse(UiToggle.isTrackHit(trackX, trackY + UiToggle.TRACK_HEIGHT + 2, x, y, width, height));
+
+        // Clicking the label area to the left of the track must not hit the switch.
+        assertFalse(UiToggle.isTrackHit(x + 4, y + height / 2.0, x, y, width, height));
+        assertFalse(UiToggle.isTrackHit(x + 120, y + height / 2.0, x, y, width, height));
+    }
 }

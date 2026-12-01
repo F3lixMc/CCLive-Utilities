@@ -58,6 +58,10 @@ public class NpcAlertsSettingsScreen extends Screen {
         this.parent = parent;
     }
 
+    public Screen parent() {
+        return parent;
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -384,16 +388,18 @@ public class NpcAlertsSettingsScreen extends Screen {
             if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, listTop(), listViewportHeight())) {
                 return true;
             }
-
-            if (handleGearClick(mouseX, mouseY)) {
-                return true;
-            }
         }
         // Half-scrolled rows must not react outside the list; the next frame restores the state.
         if (!scrollArea.isMouseInViewport(event.x(), event.y(), contentX(), listTop(), contentWidth(), listViewportHeight())) {
             rowToggles.forEach(widget -> widget.active = false);
         }
-        return super.mouseClicked(event, doubled);
+        if (super.mouseClicked(event, doubled)) {
+            return true;
+        }
+        if (button == 0 && handleRowClick(mouseX, mouseY)) {
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -439,38 +445,39 @@ public class NpcAlertsSettingsScreen extends Screen {
         return mouseX >= npcAlertsButtonX && mouseX <= npcAlertsButtonX + PARENT_BUTTON_WIDTH;
     }
 
-    private boolean handleGearClick(double mouseX, double mouseY) {
+    /**
+     * Returns the index of the visible row at the given mouse coordinates, or -1 if outside the list.
+     */
+    public static int rowIndexAt(double mouseX, double mouseY, int listX, int listTop, int listWidth, int listBottom,
+                                 int rowHeight, int scrollOffset, int rowCount) {
+        if (rowHeight <= 0 || rowCount <= 0 || listWidth <= 0 || listBottom <= listTop) {
+            return -1;
+        }
+        if (mouseX < listX || mouseX >= listX + listWidth || mouseY < listTop || mouseY >= listBottom) {
+            return -1;
+        }
+        int index = (int) Math.floor((mouseY - listTop + scrollOffset) / rowHeight);
+        return index >= 0 && index < rowCount ? index : -1;
+    }
+
+    private boolean handleRowClick(double mouseX, double mouseY) {
         List<RowDef> rows = visibleRows();
-        int top = listTop();
-        int bottom = listBottom();
-        int x = contentX();
-        int w = contentWidth();
-        int scroll = scrollArea.getScrollOffset();
-        if (!isInside(mouseX, mouseY, x, top, w - UiScrollArea.scrollbarWidth(), bottom - top)) {
+        int index = rowIndexAt(mouseX, mouseY, contentX(), listTop(),
+            contentWidth() - UiScrollArea.scrollbarWidth(), listBottom(),
+            ROW_HEIGHT, scrollArea.getScrollOffset(), rows.size());
+        if (index < 0) {
             return false;
         }
-        for (int i = 0; i < rows.size(); i++) {
-            int rowY = top + i * ROW_HEIGHT - scroll;
-            if (rowY + ROW_HEIGHT <= top || rowY >= bottom) {
-                continue;
-            }
-            if (mouseY < rowY || mouseY >= rowY + ROW_HEIGHT) {
-                continue;
-            }
-            RowDef row = rows.get(i);
-            if (row.entry() != null) {
-                int gearX = x + w - UiScrollArea.scrollbarWidth() - GEAR_SIZE - 2;
-                int gearY = rowY + (ROW_HEIGHT - GEAR_SIZE) / 2;
-                if (isInside(mouseX, mouseY, gearX - 1, gearY - 1, GEAR_SIZE + 2, GEAR_SIZE + 2)) {
-                    // Detail-Screen für diese Information öffnen
-                    if (minecraft != null) {
-                        minecraft.gui.setScreen(new NpcAlertsDetailScreen(this, row.entry().displayName(), row.entry().configKey()));
-                    }
-                    return true;
-                }
-            }
+        RowDef row = rows.get(index);
+        if (row.entry() == null) {
+            // Rows without a settings page do nothing on a row click.
+            return false;
         }
-        return false;
+        // Detail-Screen für diese Information öffnen
+        if (minecraft != null) {
+            minecraft.gui.setScreen(new NpcAlertsDetailScreen(this, row.entry().displayName(), row.entry().configKey()));
+        }
+        return true;
     }
 
     private void saveAndRefreshParent() {
