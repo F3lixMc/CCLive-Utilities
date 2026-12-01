@@ -176,7 +176,7 @@ class UiCommanderTest {
                 new DummySource(false),
                 UiSearchSources.MOD_COMMAND_ROOTS,
                 UiSearchSources::isExcludedCommanderCommand);
-        assertEquals(List.of("bp reset", "cards-statues show", "cclive help"), withoutSecret);
+        assertEquals(List.of("cards-statues show", "cclive help"), withoutSecret);
 
         allowSecret.set(true);
         List<String> withSecret = UiSearchSources.collectNoArgCommands(
@@ -184,7 +184,7 @@ class UiCommanderTest {
                 new DummySource(allowSecret.get()),
                 UiSearchSources.MOD_COMMAND_ROOTS,
                 UiSearchSources::isExcludedCommanderCommand);
-        assertEquals(List.of("bp reset", "cards-statues show", "cclive help", "cclive secret"), withSecret);
+        assertEquals(List.of("cards-statues show", "cclive help", "cclive secret"), withSecret);
         assertFalse(withSecret.contains("cclive"));
         assertFalse(withSecret.contains("chat"));
         assertTrue(withSecret.stream().noneMatch(c -> c.startsWith("cclive mod")

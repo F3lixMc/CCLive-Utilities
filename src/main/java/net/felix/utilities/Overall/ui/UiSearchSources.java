@@ -254,9 +254,17 @@ public final class UiSearchSources {
         runSource("Befehle", () -> addLiveCommandSources(index, metaOut));
     }
 
-    /** Returns true for staff or dev command paths that must never be offered in the Commander. */
+    /** Commands that delete data or only serve testing; too risky for a palette that runs them on Enter. */
+    private static final Set<String> UNSAFE_COMMAND_SEGMENTS = Set.of(
+            "reset", "confirm", "delete", "test", "fragment_animation_test", "export-glyphs"
+    );
+
+    /** Returns true for staff, dev, test or data-deleting command paths that the Commander must never offer. */
     public static boolean isExcludedCommanderCommand(List<String> segments) {
         if (segments == null || segments.isEmpty()) {
+            return true;
+        }
+        if (segments.stream().anyMatch(UNSAFE_COMMAND_SEGMENTS::contains)) {
             return true;
         }
         String first = segments.get(0);

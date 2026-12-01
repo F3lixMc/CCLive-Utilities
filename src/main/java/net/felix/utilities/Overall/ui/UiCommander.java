@@ -239,6 +239,10 @@ public class UiCommander extends Screen {
         if (SearchFieldState.isTextFieldFocusedPublic(client)) {
             return true;
         }
+        // The filter menu has text fields of its own that are no vanilla widgets.
+        if (net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls.isOverlayOpen()) {
+            return true;
+        }
         if (SearchBarUtility.isSearchBarFocused() || SearchBarUtility.isHelpScreenOpen()) {
             return true;
         }
