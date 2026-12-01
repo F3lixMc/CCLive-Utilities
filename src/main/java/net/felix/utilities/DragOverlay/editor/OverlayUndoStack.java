@@ -34,10 +34,6 @@ public final class OverlayUndoStack {
 			}
 			links = List.copyOf(copy);
 		}
-
-		public static Snapshot empty() {
-			return new Snapshot(Map.of(), List.of());
-		}
 	}
 
 	private final Deque<Snapshot> undo = new ArrayDeque<>();

@@ -100,6 +100,72 @@ class OverlayGroupGeometryTest {
 		assertFalse(snap.moved());
 	}
 
+	@Test
+	void groupFiltersToDrawnMembersInComponent() {
+		List<OverlayDockLink> links = List.of(link("b", "a"), link("c", "b"));
+		List<OverlayGroupGeometry.Member> all = List.of(
+				member("a", 0, 0, 20, 20, true),
+				member("b", 0, 20, 20, 20, false),
+				member("c", 0, 40, 20, 20, true),
+				member("other", 60, 0, 20, 20, true));
+
+		List<OverlayGroupGeometry.Member> drawnGroup = OverlayGroupGeometry.group("c", all, links);
+		assertEquals(2, drawnGroup.size());
+		assertEquals("a", drawnGroup.get(0).id());
+		assertEquals("c", drawnGroup.get(1).id());
+	}
+
+	@Test
+	void groupRootIdFollowsLinksToHighestDrawnAnchor() {
+		List<OverlayDockLink> links = List.of(link("b", "a"), link("c", "b"), link("d", "c"));
+
+		assertEquals("a", OverlayGroupGeometry.groupRootId("d", Set.of("a", "b", "c", "d"), links));
+		assertEquals("a", OverlayGroupGeometry.groupRootId("a", Set.of("a", "b", "c", "d"), links));
+		assertEquals("b", OverlayGroupGeometry.groupRootId("d", Set.of("b", "c", "d"), links));
+	}
+
+	@Test
+	void exactAlignmentReportsGuidesEvenWhenDeltaIsZero() {
+		OverlayGroupGeometry.Bounds moving = new OverlayGroupGeometry.Bounds(20, 10, 10, 10);
+		OverlayGroupGeometry.Bounds other = new OverlayGroupGeometry.Bounds(20, 30, 20, 10);
+
+		OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+				moving, List.of(other), SCREEN_W, SCREEN_H);
+
+		assertFalse(snap.moved());
+		assertTrue(snap.hasVertical());
+		assertEquals(20, snap.vertical().position());
+		assertFalse(snap.hasHorizontal());
+
+		OverlayGroupGeometry.Snap kept = OverlayGroupGeometry.filterClampedGuides(snap, moving, moving);
+		assertTrue(kept.hasVertical());
+		assertEquals(20, kept.vertical().position());
+	}
+
+	@Test
+	void filterClampedGuidesDropsAxisBlockedByScreenClamping() {
+		OverlayGroupGeometry.Bounds moving = new OverlayGroupGeometry.Bounds(92, 21, 10, 10);
+		OverlayGroupGeometry.Bounds other = new OverlayGroupGeometry.Bounds(93, 20, 10, 10);
+
+		OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+				moving, List.of(other), SCREEN_W, SCREEN_H);
+		assertTrue(snap.hasVertical());
+		assertEquals(1, snap.dx());
+		assertTrue(snap.hasHorizontal());
+		assertEquals(-1, snap.dy());
+
+		// Screen clamping blocks X at 90 (90 + 10 == SCREEN_W), while Y moves to 20.
+		OverlayGroupGeometry.Bounds clamped = new OverlayGroupGeometry.Bounds(90, 20, 10, 10);
+		OverlayGroupGeometry.Snap filtered = OverlayGroupGeometry.filterClampedGuides(snap, moving, clamped);
+
+		assertFalse(filtered.hasVertical());
+		assertNull(filtered.vertical());
+		assertEquals(0, filtered.dx());
+		assertTrue(filtered.hasHorizontal());
+		assertEquals(-1, filtered.dy());
+		assertEquals(20, filtered.horizontal().position());
+	}
+
 	private static OverlayGroupGeometry.Member member(String id, int x, int y, int w, int h, boolean drawn) {
 		return new OverlayGroupGeometry.Member(id, x, y, w, h, drawn);
 	}

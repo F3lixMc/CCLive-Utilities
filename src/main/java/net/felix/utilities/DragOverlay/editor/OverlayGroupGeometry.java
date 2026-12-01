@@ -105,7 +105,7 @@ public final class OverlayGroupGeometry {
 		return ids;
 	}
 
-	/** Mitglieder der Gruppe um {@code rootId}; {@code members} darf auch Fremde enthalten. */
+	/** Drawn members of the group around {@code rootId}; {@code members} may include unrelated or hidden entries. */
 	public static List<Member> group(String rootId, Collection<Member> members, Collection<OverlayDockLink> links) {
 		Set<String> ids = component(rootId, links);
 		List<Member> group = new ArrayList<>();
@@ -113,11 +113,40 @@ public final class OverlayGroupGeometry {
 			return group;
 		}
 		for (Member member : members) {
-			if (member != null && ids.contains(member.id())) {
+			if (member != null && member.drawn() && ids.contains(member.id())) {
 				group.add(member);
 			}
 		}
 		return group;
+	}
+
+	/**
+	 * Follows {@code attachedId -> anchorId} links within {@code drawnIds} to find the group root.
+	 */
+	public static String groupRootId(String startId, Set<String> drawnIds, Collection<OverlayDockLink> links) {
+		if (startId == null || startId.isBlank() || drawnIds == null || !drawnIds.contains(startId)) {
+			return startId;
+		}
+		if (links == null || links.isEmpty()) {
+			return startId;
+		}
+		Set<String> visited = new HashSet<>();
+		String current = startId;
+		while (visited.add(current)) {
+			String next = null;
+			for (OverlayDockLink link : links) {
+				if (link != null && link.isStructural() && current.equals(link.attachedId)
+						&& drawnIds.contains(link.anchorId)) {
+					next = link.anchorId;
+					break;
+				}
+			}
+			if (next == null) {
+				break;
+			}
+			current = next;
+		}
+		return current;
 	}
 
 	/** Hüllrechteck aller gezeichneten Mitglieder. Ausgeblendete zählen nicht. */
@@ -177,6 +206,20 @@ public final class OverlayGroupGeometry {
 		Guide v = vertical == null ? null : vertical.guide;
 		Guide h = horizontal == null ? null : horizontal.guide;
 		return new Snap(vertical == null ? 0 : vertical.delta, horizontal == null ? 0 : horizontal.delta, v, h);
+	}
+
+	/**
+	 * Drops a guide if screen clamping moved {@code finalBounds} away from the snapped coordinate.
+	 */
+	public static Snap filterClampedGuides(Snap snap, Bounds moving, Bounds finalBounds) {
+		if (snap == null || moving == null || finalBounds == null) {
+			return Snap.NONE;
+		}
+		Guide vertical = finalBounds.x() == moving.x() + snap.dx() ? snap.vertical() : null;
+		Guide horizontal = finalBounds.y() == moving.y() + snap.dy() ? snap.horizontal() : null;
+		int dx = vertical != null ? snap.dx() : 0;
+		int dy = horizontal != null ? snap.dy() : 0;
+		return new Snap(dx, dy, vertical, horizontal);
 	}
 
 	private record Candidate(int delta, int distance, Guide guide) {

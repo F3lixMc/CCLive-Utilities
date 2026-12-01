@@ -53,7 +53,7 @@
     "cclive.f6.instruction.resize": "Linksklick + Ziehen (Ecke): Größe ändern",
     "cclive.f6.instruction.nudge": "Linksklick + Pfeiltasten: Overlay 1 Pixel verschieben",
     "cclive.f6.instruction.group": "Shift + Ziehen: Verknüpfte Gruppe verschieben",
-    "cclive.f6.instruction.group_resize": "Shift + Ecke: Gruppe proportional skalieren",
+    "cclive.f6.instruction.group_resize": "Shift + Ecke: Gruppe gemeinsam skalieren",
     "cclive.f6.instruction.undo": "Strg+Z / Strg+Y: Rückgängig / Wiederholen",
     "cclive.f6.instruction.guides": "Alt: Führungslinien aus (5 px einrasten)",
     "cclive.f6.instruction.close": "ESC: Editor schließen",
