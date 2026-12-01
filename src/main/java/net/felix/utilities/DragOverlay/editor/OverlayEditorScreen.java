@@ -2270,6 +2270,10 @@ public class OverlayEditorScreen extends Screen {
         return displayList;
     }
 
+    public void toggleOverlayEntry(OverlayListPanel.Entry entry) {
+        onToggleOverlayEntry(entry);
+    }
+
     private void onToggleOverlayEntry(OverlayListPanel.Entry entry) {
         if (entry.kitFilterGroup()) {
             CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled =
@@ -2292,6 +2296,13 @@ public class OverlayEditorScreen extends Screen {
         }
         setFocused(null);
         return false;
+    }
+
+    public void openOverlayList() {
+        DetailKeybindActions.abort();
+        activeDetailPanel = null;
+        overlayListPanel.setOpen(true);
+        overlayListPanel.syncLayout(width, height, false);
     }
 
     public void openDetailPanelForEntry(OverlayListPanel.Entry entry) {
