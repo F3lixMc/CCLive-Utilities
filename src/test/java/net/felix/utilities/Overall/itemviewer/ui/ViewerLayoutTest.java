@@ -60,6 +60,17 @@ class ViewerLayoutTest {
     }
 
     @Test
+    void headerStaysOnScreenBesideTheInventoryAtScaleFour() {
+        // 480 px wide screen: centered inventory ends at 328, the viewer starts at 338
+        int dropdown = ViewerLayout.fitDropdownWidth(100, 56, 480 - 338 - 2);
+        ViewerPosition pos = ViewerLayout.computeViewerPosition(
+                134, 224, dropdown, 56, false, 338, 480, 50, 166, 270, false);
+        assertEquals(338, pos.viewerX);
+        assertTrue(pos.viewerX + pos.viewerWidth <= 480);
+        assertEquals(100, ViewerLayout.fitDropdownWidth(100, 56, 400));
+    }
+
+    @Test
     void paginationCentersLabelBetweenPrevAndNextButtons() {
         ViewerLayout.PaginationLayout layout = ViewerLayout.computePaginationLayout(20, 220, 42, 42, 24);
         assertEquals(20, layout.prevX());

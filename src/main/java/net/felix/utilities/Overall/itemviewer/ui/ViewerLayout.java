@@ -177,6 +177,12 @@ public final class ViewerLayout {
                 + VIEWER_PADDING;
     }
 
+    /** Shrinks the sort dropdown so the header fits beside the inventory instead of leaving the screen. */
+    static int fitDropdownWidth(int wanted, int applyButtonWidth, int room) {
+        int fitting = room - computeMinRow2Width(0, applyButtonWidth);
+        return Math.min(wanted, Math.max(MIN_DROPDOWN_WIDTH, fitting));
+    }
+
     public static int computeMinRow2Width(int dropdownWidth, int applyButtonWidth) {
         return VIEWER_PADDING
                 + dropdownWidth + VIEWER_GAP
@@ -221,6 +227,8 @@ public final class ViewerLayout {
     private static final int SIDE_BUTTON_GAP = 4;
 
     private static final int MIN_SEARCH_WIDTH = 40;
+
+    private static final int MIN_DROPDOWN_WIDTH = 24;
 
     // Symbol-Button Variablen (für @, <, >)
     static final int SYMBOL_BUTTON_SIZE = 20; // Gleiche Höhe wie Dropdown für symmetrisches Aussehen
@@ -317,7 +325,8 @@ public final class ViewerLayout {
         } else {
             listY = Math.max(4, dropdownY - listHeight - 1);
         }
-        return new int[] { dropdownX, listY, dropdownWidth, listHeight };
+        // A shrunken dropdown button still opens a list that is wide enough for its options.
+        return new int[] { dropdownX, listY, Math.max(dropdownWidth, cachedSortDropdownWidth), listHeight };
     }
 
     public static int[] computeMinimizedButtonBounds(int screenWidth, int screenHeight) {
@@ -526,6 +535,8 @@ public final class ViewerLayout {
         int dropdownWidth = getSortDropdownWidth(client);
         int applyButtonWidth = getApplyButtonWidth(client);
         boolean kitFilterActive = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive;
+        int headerRoom = placeRight ? screen.width - viewerX - 2 : maxViewerWidth;
+        dropdownWidth = fitDropdownWidth(dropdownWidth, applyButtonWidth, headerRoom);
 
         return computeViewerPosition(
                 viewerSize[0], viewerSize[1],
