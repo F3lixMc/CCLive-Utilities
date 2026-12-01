@@ -61,8 +61,8 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastRenderedScreenType;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.shouldShowItemViewerButtons;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showCosts;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showOwnedResources;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isShowCosts;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isShowOwnedResources;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.sortDropdownOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.updateMousePosition;
 
@@ -408,13 +408,13 @@ public final class ViewerRenderer {
             if (lastMouseX >= costsButtonX && lastMouseX < costsButtonX + menuButtonWidth
                     && lastMouseY >= settingsButtonY && lastMouseY < settingsButtonY + MINIMIZE_BUTTON_SIZE) {
                 List<Component> tooltip = new ArrayList<>();
-                tooltip.add(Component.literal(showCosts ? "Kosten ausblenden" : "Kosten anzeigen"));
+                tooltip.add(Component.literal(isShowCosts() ? "Kosten ausblenden" : "Kosten anzeigen"));
                 context.setComponentTooltipForNextFrame(client.font, tooltip, lastMouseX, lastMouseY);
             } else if (lastMouseX >= ownedButtonX && lastMouseX < ownedButtonX + menuButtonWidth
                     && lastMouseY >= settingsButtonY && lastMouseY < settingsButtonY + MINIMIZE_BUTTON_SIZE) {
                 List<Component> tooltip = new ArrayList<>();
                 tooltip.add(Component.literal("Gesammelte Materialien/Ressourcen in Kosten und"));
-                tooltip.add(Component.literal(showOwnedResources
+                tooltip.add(Component.literal(isShowOwnedResources()
                         ? "Herstellungs-Anzahl ausblenden"
                         : "Herstellungs-Anzahl einblenden"));
                 context.setComponentTooltipForNextFrame(client.font, tooltip, lastMouseX, lastMouseY);

@@ -61,8 +61,8 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isMinimized;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isSymbolMenuOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerSettingsMenuOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isVisible;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showCosts;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showOwnedResources;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.toggleShowCosts;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.toggleShowOwnedResources;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.sortDropdownOpen;
 
 /**
@@ -274,13 +274,13 @@ public final class ViewerInputHandler {
 
         if (isViewerSettingsMenuOpen) {
             if (isInside(mouseX, mouseY, costsButtonX, settingsButtonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE)) {
-                showCosts = !showCosts;
+                toggleShowCosts();
                 TooltipCache.invalidateTooltipCache();
                 return true;
             }
             if (isInside(mouseX, mouseY, ownedButtonX, settingsButtonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE)) {
-                showOwnedResources = !showOwnedResources;
-                if (!showOwnedResources) {
+                toggleShowOwnedResources();
+                if (!ViewerState.isShowOwnedResources()) {
                     HudStatsReader.clear();
                 }
                 TooltipCache.invalidateTooltipCache();

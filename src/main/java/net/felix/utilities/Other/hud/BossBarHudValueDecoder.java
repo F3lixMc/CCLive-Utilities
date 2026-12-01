@@ -10,12 +10,14 @@ import net.minecraft.client.Minecraft;
 /**
  * Dekodiert Werte aus der oberen HUD-Bossbar anhand der Pixel-Font-Glyphen.
  * Factory: Souls, Coins, Cactus
- * Aincraft (floor_X): Souls, Coins, Ebene, Cactus
+ * Aincraft (floor_X, Farmwelt): Souls, Coins, Ebene, Cactus
  */
 public final class BossBarHudValueDecoder {
 
     private static final char VALUE_SEPARATOR = '㓾';
     private static final char VALUE_PREFIX = '㔘';
+    /** Research countdown ("07:47"): uses the same font as the HUD values, but is not an amount. */
+    private static final char TIMER_SEPARATOR = ':';
 
     private BossBarHudValueDecoder() {
     }
@@ -30,10 +32,6 @@ public final class BossBarHudValueDecoder {
     /**
      * @return dekodierte Wert-Strings in Reihenfolge (typisch: Souls, Coins, Cactus)
      */
-    public static List<String> extractDecodedValues(String text) {
-        return extractDecodedValues(text, getMappingForCurrentDimension());
-    }
-
     public static List<String> extractDecodedValues(String text, Map<Character, String> mapping) {
         List<String> result = new ArrayList<>();
         if (text == null || text.isEmpty() || mapping == null || mapping.isEmpty()) {
@@ -135,7 +133,7 @@ public final class BossBarHudValueDecoder {
         }
 
         String trimmed = decoded.trim().replace(" ", "");
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() || trimmed.indexOf(TIMER_SEPARATOR) >= 0) {
             return ParsedValue.invalid();
         }
 
@@ -271,25 +269,36 @@ public final class BossBarHudValueDecoder {
     }
 
     public static HudStats parseHudStats(String bossBarText) {
-        List<String> values = extractDecodedValues(bossBarText);
-        HudStats stats = new HudStats();
-        boolean floorDimension = isFloorDimension();
+        return parseHudStats(
+                extractDecodedValues(bossBarText, ZeichenUtility.getAincraftFontFirstLine()),
+                extractDecodedValues(bossBarText, ZeichenUtility.getFactoryFontFirstLine()));
+    }
 
-        if (values.size() >= 1) {
-            ParsedValue souls = parseValue(values.get(0));
-            if (souls.isValid()) {
-                stats.souls = souls.numericValue;
-                stats.soulsDisplay = souls.display;
-            }
+    /**
+     * The font of the bar decides the layout, not the dimension: the farm world shows the Aincraft HUD,
+     * but its research countdown uses the factory font.
+     */
+    static HudStats parseHudStats(List<String> aincraftValues, List<String> factoryValues) {
+        HudStats aincraft = parseLayout(aincraftValues, true);
+        return aincraft.hasCoins() ? aincraft : parseLayout(factoryValues, false);
+    }
+
+    /** Without coins the bar is not the stats HUD, so the result stays empty. */
+    private static HudStats parseLayout(List<String> values, boolean aincraftLayout) {
+        HudStats stats = new HudStats();
+        ParsedValue coins = values.size() >= 2 ? parseValue(values.get(1)) : ParsedValue.invalid();
+        if (!coins.isValid()) {
+            return stats;
         }
-        if (values.size() >= 2) {
-            ParsedValue coins = parseValue(values.get(1));
-            if (coins.isValid()) {
-                stats.coins = coins.numericValue;
-                stats.coinsDisplay = coins.display;
-            }
+        stats.coins = coins.numericValue;
+        stats.coinsDisplay = coins.display;
+
+        ParsedValue souls = parseValue(values.get(0));
+        if (souls.isValid()) {
+            stats.souls = souls.numericValue;
+            stats.soulsDisplay = souls.display;
         }
-        if (floorDimension && values.size() >= 3) {
+        if (aincraftLayout && values.size() >= 3) {
             ParsedValue floor = parseValue(values.get(2));
             if (floor.isValid()) {
                 stats.floorLevel = floor.numericValue;
@@ -297,7 +306,7 @@ public final class BossBarHudValueDecoder {
             }
         }
 
-        int cactusIndex = floorDimension ? 3 : 2;
+        int cactusIndex = aincraftLayout ? 3 : 2;
         if (values.size() > cactusIndex) {
             ParsedValue cactus = parseValue(values.get(cactusIndex));
             if (cactus.isValid()) {
@@ -315,12 +324,6 @@ public final class BossBarHudValueDecoder {
             return dimensionPath.toLowerCase().contains("floor");
         }
         return false;
-    }
-
-    private static Map<Character, String> getMappingForCurrentDimension() {
-        return isFloorDimension()
-                ? ZeichenUtility.getAincraftFontFirstLine()
-                : ZeichenUtility.getFactoryFontFirstLine();
     }
 
     private static List<String> extractValueStringsByStructure(
