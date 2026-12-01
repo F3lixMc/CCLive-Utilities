@@ -27,8 +27,8 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerSett
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerSettingsMenuOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseY;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showCosts;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.showOwnedResources;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isShowCosts;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isShowOwnedResources;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.sortDropdownOpen;
 
 /**
@@ -213,10 +213,10 @@ public final class ViewerButtonsRenderer {
         context.fill(menuX + menuWidth - 1, buttonY, menuX + menuWidth, buttonY + menuHeight, 0xFFFFFFFF);
 
         int costsButtonX = getViewerSettingsCostsButtonX(menuX);
-        renderViewerSettingsMenuToggleButton(context, client, costsButtonX, buttonY, menuButtonWidth, menuButtonHeight, "$", showCosts);
+        renderViewerSettingsMenuToggleButton(context, client, costsButtonX, buttonY, menuButtonWidth, menuButtonHeight, "$", isShowCosts());
         context.fill(menuX + MINIMIZE_BUTTON_SIZE, buttonY, menuX + MINIMIZE_BUTTON_SIZE + 1, buttonY + menuHeight, 0xFFFFFFFF);
         int ownedButtonX = getViewerSettingsOwnedButtonX(menuX);
-        renderViewerSettingsMenuToggleButton(context, client, ownedButtonX, buttonY, menuButtonWidth, menuButtonHeight, "x/x", showOwnedResources);
+        renderViewerSettingsMenuToggleButton(context, client, ownedButtonX, buttonY, menuButtonWidth, menuButtonHeight, "x/x", isShowOwnedResources());
     }
 
     private static void renderViewerSettingsMenuToggleButton(

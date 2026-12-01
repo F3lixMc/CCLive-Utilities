@@ -39,10 +39,6 @@ public final class ViewerState {
     // Debug: Letzter gerenderter Screen-Typ (um Logs zu reduzieren)
     static String lastRenderedScreenType = "";
 
-    static boolean showOwnedResources = false;
-
-    static boolean showCosts = true;
-
     // Maus-Position für Hover-Detection
     public static int lastMouseX = 0;
 
@@ -82,11 +78,23 @@ public final class ViewerState {
     static CategoryButton activeCategoryOverlay = null;
 
     public static boolean isShowOwnedResources() {
-        return showOwnedResources;
+        return net.felix.CCLiveUtilitiesConfig.HANDLER.instance().itemViewerShowOwnedResources;
     }
 
     public static boolean isShowCosts() {
-        return showCosts;
+        return net.felix.CCLiveUtilitiesConfig.HANDLER.instance().itemViewerShowCosts;
+    }
+
+    static void toggleShowOwnedResources() {
+        net.felix.CCLiveUtilitiesConfig config = net.felix.CCLiveUtilitiesConfig.HANDLER.instance();
+        config.itemViewerShowOwnedResources = !config.itemViewerShowOwnedResources;
+        net.felix.CCLiveUtilitiesConfig.HANDLER.save();
+    }
+
+    static void toggleShowCosts() {
+        net.felix.CCLiveUtilitiesConfig config = net.felix.CCLiveUtilitiesConfig.HANDLER.instance();
+        config.itemViewerShowCosts = !config.itemViewerShowCosts;
+        net.felix.CCLiveUtilitiesConfig.HANDLER.save();
     }
 
     /**

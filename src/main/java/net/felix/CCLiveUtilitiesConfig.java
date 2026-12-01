@@ -729,6 +729,12 @@ public class CCLiveUtilitiesConfig {
     public boolean showItemViewer = true; // Item Viewer anzeigen
 
     @SerialEntry
+    public boolean itemViewerShowCosts = true; // toggled in the viewer's own settings menu
+
+    @SerialEntry
+    public boolean itemViewerShowOwnedResources = false; // toggled in the viewer's own settings menu
+
+    @SerialEntry
     public String itemViewerMaxSlots = "360"; // Maximale Slot-Anzahl im Item Viewer (Textfeld)
 
     /** Standard und Fallback für {@link #itemViewerMaxSlots}. */
