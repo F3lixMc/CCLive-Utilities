@@ -1,6 +1,7 @@
 package net.felix.mixin;
 
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
+import net.felix.utilities.Overall.smithingaura.SmithingAura;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -195,6 +196,36 @@ public abstract class HandledScreenMixin {
         }
     }
     
+    @Inject(method = "extractSlots", at = @At("HEAD"))
+    private void cclive$smithingAuraBack(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        if (!cclive$slotsHidden()) {
+            SmithingAura.drawSlotsBack(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+        }
+    }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void cclive$smithingAuraFront(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        if (!cclive$slotsHidden()) {
+            SmithingAura.drawSlotsFront(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+        }
+    }
+
+    @Inject(method = "extractCarriedItem", at = @At("HEAD"))
+    private void cclive$smithingAuraCarriedBack(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        SmithingAura.drawCarried(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().getCarried(), mouseX, mouseY, false);
+    }
+
+    @Inject(method = "extractCarriedItem", at = @At("TAIL"))
+    private void cclive$smithingAuraCarriedFront(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        SmithingAura.drawCarried(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().getCarried(), mouseX, mouseY, true);
+    }
+
+    /** Same condition as {@link #blockSlotRenderingInInventoryScreen}. */
+    private boolean cclive$slotsHidden() {
+        return (Object) this instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
+                && net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls.isOverlayOpen();
+    }
+
     /**
      * Blockiert das Rendern der Items in InventoryScreen, wenn das Hilfe-Overlay offen ist
      * Injiziert in die drawSlot-Methode, um das Rendern der Items zu blockieren

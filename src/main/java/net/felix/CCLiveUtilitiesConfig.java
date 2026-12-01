@@ -952,6 +952,18 @@ public class CCLiveUtilitiesConfig {
     public Color blitzgeschmiedetColor = new Color(0xFFD700); // Gold
     
     @SerialEntry
+    public boolean smithingAuraEnabled = true; // Slot decoration and item aura by smithing state
+
+    @SerialEntry
+    public boolean smithingAuraArmorEnabled = true; // Aura around worn armor
+
+    @SerialEntry
+    public boolean smithingAuraOthersEnabled = false; // Aura on other players, costs FPS
+
+    @SerialEntry
+    public boolean smithingAuraHandEnabled = true; // Aura around items held in the hand
+
+    @SerialEntry
     public boolean sternengeschmiedetEnabled = true;
     
     @SerialEntry
@@ -2242,6 +2254,33 @@ public class CCLiveUtilitiesConfig {
                                         .name(Component.literal("Monster Todesanimationen Ein/Aus"))
                                         .description(OptionDescription.of(Component.literal("Monster Todesanimationen aktivieren oder deaktivieren")))
                                         .binding(false, () -> HANDLER.instance().killAnimationUtilityEnabled, newVal -> HANDLER.instance().killAnimationUtilityEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Schmiedezustand-Effekte"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Slot-Deko und Aura aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Dekoriert Slots und Items in jedem Inventar, in der Hotbar und am Mauszeiger passend zum Schmiedezustand. Ersetzt die Schmiedezustand-Rahmen und nutzt deren Farben")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraEnabled, newVal -> HANDLER.instance().smithingAuraEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura in der Hand"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura auch um Items in der Hand")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraHandEnabled, newVal -> HANDLER.instance().smithingAuraHandEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura an der Rüstung"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura auch um getragene Rüstung (Third-Person)")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraArmorEnabled, newVal -> HANDLER.instance().smithingAuraArmorEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura bei anderen Spielern"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura an Hand-Items und Rüstung auch bei anderen Spielern. Kostet FPS, vor allem wenn viele Spieler in der Nähe sind")))
+                                        .binding(false, () -> HANDLER.instance().smithingAuraOthersEnabled, newVal -> HANDLER.instance().smithingAuraOthersEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())

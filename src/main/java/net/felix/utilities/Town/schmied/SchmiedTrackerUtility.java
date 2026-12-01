@@ -850,6 +850,11 @@ public class SchmiedTrackerUtility {
 			return;
 		}
 		
+		// The smithing aura already decorates these slots
+		if (net.felix.utilities.Overall.smithingaura.SmithingAura.isEnabled()) {
+			return;
+		}
+
 		// Prüfe ob Rahmen sichtbar sein sollen (kann per Hotkey getoggelt werden)
 		if (!framesVisible) {
 			return;
