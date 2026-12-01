@@ -14,6 +14,7 @@ import net.felix.utilities.Aincraft.blueprints.viewer.BlueprintViewerDraggableOv
 import net.felix.utilities.Aincraft.cardsstatues.overlay.CardsDraggableOverlay;
 import net.felix.utilities.Aincraft.cardsstatues.overlay.StatuesDraggableOverlay;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDraggableOverlay;
+import net.felix.utilities.Aincraft.shreds.ShredTracker;
 import net.felix.utilities.Aincraft.kills.KillTrackerColors;
 import net.felix.utilities.Aincraft.kills.KillsUtilityDraggableOverlay;
 import net.felix.utilities.Aincraft.materials.tracker.MaterialTrackerDraggableOverlay;
@@ -248,6 +249,7 @@ public class OverlayEditorScreen extends Screen {
                 overlays.add(new MaterialTrackerDraggableOverlay());
                 overlays.add(new KillsUtilityDraggableOverlay());
                 overlays.add(new CoinTrackerDraggableOverlay());
+                overlays.add(new ShredTracker.Overlay());
             } else {
                 // Mining/Lumberjack overlay - not available in player name dimension or in any inventory
                 // The actual overlay will only show in-game when not in player name dimension or floor dimension
@@ -1628,6 +1630,8 @@ public class OverlayEditorScreen extends Screen {
             boolean newValue = !overlay.isConfigEnabled();
             config.killsUtilityEnabled = newValue;
             config.showKillsUtility = newValue;
+        } else if (overlay instanceof ShredTracker.Overlay) {
+            config.shredTrackerEnabled = !config.shredTrackerEnabled;
         } else if (overlay instanceof CoinTrackerDraggableOverlay) {
             boolean newValue = !overlay.isConfigEnabled();
             config.coinTrackerEnabled = newValue;

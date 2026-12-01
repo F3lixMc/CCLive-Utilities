@@ -29,7 +29,11 @@
 		"HelpOverlayScreenMixin",
 		"InGameHudHelpOverlayMixin",
 		"InGameHudScoreboardMixin",
-		"MouseClickMixin"
+		"MouseClickMixin",
+		"StarforgedSlotClickMixin",
+		"StarforgedMouseInputMixin",
+		"StarforgedKeyboardInputMixin",
+		"StatsScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

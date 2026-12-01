@@ -80,9 +80,13 @@ public class CCLiveUtilities implements ModInitializer {
 		KitFilterUtility.initialize();
 		DamageTrackingUtility.initialize();
 		net.felix.utilities.Aincraft.cointracker.CoinTrackerUtility.initialize();
+		net.felix.utilities.Aincraft.shreds.ShredTracker.initialize();
 		NpcAlertsFeature.initialize();
 		net.felix.utilities.Other.debug.DebugUtility.initializeItemLogger();
 		net.felix.utilities.Overall.clipboard.ClipboardUtility.initialize();
+		net.felix.utilities.Overall.animation.AnimationControl.initialize();
+		net.felix.utilities.Overall.starforged.StarforgedAnimationUtility.initialize();
+		net.felix.api.CCLiveAddons.initialize();
 		// Offene Spieler-Resets vor den ersten Fortschritts-Uploads abschließen
 		PlayerFullReset.initialize();
 		// Initialisiere Leaderboard-System
