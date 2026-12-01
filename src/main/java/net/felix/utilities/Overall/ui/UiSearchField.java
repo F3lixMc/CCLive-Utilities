@@ -15,6 +15,7 @@ public class UiSearchField extends EditBox {
 
     private static final int CLEAR_SIZE = 10;
     private static final int CLEAR_PADDING = 4;
+    private static final int TEXT_PADDING_X = 4;
 
     private final Font font;
     private String placeholder = "";
@@ -48,32 +49,102 @@ public class UiSearchField extends EditBox {
         boolean hasClear = hasClearButton();
         int clearX = clearX();
         int clearY = clearY();
-
         if (hasClear) {
             boolean clearHovered = isClearHovered(mouseX, mouseY);
             int clearColor = clearHovered ? UiTheme.DANGER : UiTheme.TEXT_MUTED;
             drawClear(context, clearX, clearY, clearColor);
         }
 
-        // Clip text rendering so it does not overlap the clear button.
-        int textRight = hasClear ? clearX - CLEAR_PADDING : x + w - 4;
-        context.enableScissor(x + 2, y + 1, Math.max(x + 3, textRight), y + h - 1);
+        // Render the inner EditBox with horizontal and vertical text inset.
+        int oldX = getX();
+        int oldY = getY();
+        int oldW = getWidth();
+        int textX = x + TEXT_PADDING_X;
+        int textY = y + Math.max(0, (h - this.font.lineHeight) / 2);
+        int textW = Math.max(1, (hasClear ? clearX - CLEAR_PADDING : x + w - TEXT_PADDING_X) - textX);
+        setX(textX);
+        setY(textY);
+        setWidth(textW);
+        context.enableScissor(textX, y + 1, textX + textW, y + h - 1);
         super.extractWidgetRenderState(context, mouseX, mouseY, delta);
         context.disableScissor();
+        setX(oldX);
+        setY(oldY);
+        setWidth(oldW);
 
         if (getValue().isEmpty() && !this.isFocused() && placeholder != null && !placeholder.isEmpty()) {
-            int textY = y + (h - this.font.lineHeight) / 2;
-            context.text(this.font, placeholder, x + 4, textY, UiTheme.TEXT_MUTED, false);
+            int placeholderY = y + (h - this.font.lineHeight) / 2;
+            context.text(this.font, placeholder, x + TEXT_PADDING_X, placeholderY, UiTheme.TEXT_MUTED, false);
         }
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (this.active && this.visible && event.button() == InputConstants.MOUSE_BUTTON_LEFT && hasClearButton() && isClearHovered(event.x(), event.y())) {
+        if (!this.active || !this.visible) {
+            return false;
+        }
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && hasClearButton() && isClearHovered(event.x(), event.y())) {
             setValue("");
+            setFocused(true);
             return true;
         }
-        return super.mouseClicked(event, doubled);
+
+        int oldX = getX();
+        int oldY = getY();
+        int oldW = getWidth();
+        boolean inFullBox = event.x() >= oldX && event.x() < oldX + oldW && event.y() >= oldY && event.y() < oldY + getHeight();
+        if (!inFullBox) {
+            return super.mouseClicked(event, doubled);
+        }
+
+        int textX = oldX + TEXT_PADDING_X;
+        int textY = oldY + Math.max(0, (getHeight() - this.font.lineHeight) / 2);
+        int clearLimit = hasClearButton() ? clearX() - CLEAR_PADDING : oldX + oldW - TEXT_PADDING_X;
+        int textW = Math.max(1, clearLimit - textX);
+        setX(textX);
+        setY(textY);
+        setWidth(textW);
+
+        boolean handled;
+        if (event.x() < textX) {
+            // Keep the left padding clickable: focus and move cursor to start.
+            setFocused(true);
+            setCursorPosition(0);
+            setHighlightPos(0);
+            handled = true;
+        } else {
+            handled = super.mouseClicked(event, doubled);
+        }
+        setX(oldX);
+        setY(oldY);
+        setWidth(oldW);
+        return handled;
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        int oldX = getX();
+        int oldY = getY();
+        int oldW = getWidth();
+        int textX = oldX + TEXT_PADDING_X;
+        int textY = oldY + Math.max(0, (getHeight() - this.font.lineHeight) / 2);
+        int clearLimit = hasClearButton() ? clearX() - CLEAR_PADDING : oldX + oldW - TEXT_PADDING_X;
+        int textW = Math.max(1, clearLimit - textX);
+        setX(textX);
+        setY(textY);
+        setWidth(textW);
+        boolean handled = super.mouseDragged(event, deltaX, deltaY);
+        setX(oldX);
+        setY(oldY);
+        setWidth(oldW);
+        return handled;
+    }
+
+    @Override
+    public boolean isMouseOver(double mouseX, double mouseY) {
+        return this.active && this.visible
+            && mouseX >= getX() && mouseX < getX() + getWidth()
+            && mouseY >= getY() && mouseY < getY() + getHeight();
     }
 
     private boolean hasClearButton() {

@@ -1,6 +1,8 @@
 package net.felix.utilities.Overall.ui;
 
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 
 /**
  * Scroll state with pure math helpers and flat scrollbar rendering.
@@ -174,6 +176,42 @@ public final class UiScrollArea {
         int thumbTop = trackY + thumbY(scrollOffset, contentHeight, viewHeight);
         int thumbColor = draggingScrollbar ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT;
         context.fill(trackX, thumbTop, trackX + SCROLLBAR_WIDTH, thumbTop + thumb, thumbColor);
+    }
+
+    /**
+     * Scissors to the viewport and renders only widgets that intersect it. Widgets outside the
+     * viewport are made invisible/inactive so they are neither drawn nor clickable.
+     */
+    public void renderWidgets(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta,
+                              int viewX, int viewY, int viewWidth, int viewHeight,
+                              List<? extends AbstractWidget> widgets) {
+        updateWidgetVisibility(viewX, viewY, viewWidth, viewHeight, widgets);
+        context.enableScissor(viewX, viewY, viewX + viewWidth, viewY + viewHeight);
+        for (AbstractWidget widget : widgets) {
+            if (widget.visible) {
+                widget.extractRenderState(context, mouseX, mouseY, delta);
+            }
+        }
+        context.disableScissor();
+    }
+
+    /** Updates widget visibility/active state so only widgets inside the viewport are clickable. */
+    public void updateWidgetVisibility(int viewX, int viewY, int viewWidth, int viewHeight,
+                                       List<? extends AbstractWidget> widgets) {
+        int viewBottom = viewY + viewHeight;
+        int viewRight = viewX + viewWidth;
+        for (AbstractWidget widget : widgets) {
+            boolean inView = widget.getX() < viewRight
+                && widget.getX() + widget.getWidth() > viewX
+                && widget.getY() < viewBottom
+                && widget.getY() + widget.getHeight() > viewY;
+            widget.visible = inView;
+            widget.active = inView;
+        }
+    }
+
+    public boolean isMouseInViewport(double mouseX, double mouseY, int viewX, int viewY, int viewWidth, int viewHeight) {
+        return isInside(mouseX, mouseY, viewX, viewY, viewWidth, viewHeight);
     }
 
     public static int scrollbarWidth() {

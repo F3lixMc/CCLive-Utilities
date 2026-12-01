@@ -31,7 +31,8 @@ public class UiToggle extends AbstractWidget {
         this.value = initialValue;
         this.lastValue = initialValue;
         this.knobProgress = initialValue ? 1.0f : 0.0f;
-        this.lastChangeMs = Util.getMillis();
+        // Start settled so newly created toggles do not animate on construction.
+        this.lastChangeMs = 0L;
         this.onChange = onChange;
     }
 

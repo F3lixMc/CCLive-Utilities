@@ -29,8 +29,8 @@ public class ChatIgnoreScreen extends Screen {
     private static final int FIELD_HEIGHT = 20;
     private static final int BUTTON_WIDTH = 80;
     private static final int REMOVE_WIDTH = 74;
-    private static final int ROW_HEIGHT = UiTheme.ROW;
-    private static final int DROPDOWN_ROW = 12;
+    private static final int ROW_HEIGHT = ChatIgnoreLayout.LIST_ROW;
+    private static final int DROPDOWN_ROW = ChatIgnoreLayout.DROPDOWN_ROW;
     private static final int STATUS_GAP = 12;
     private static final int BOTTOM_BUTTON_HEIGHT = UiTheme.BUTTON_HEIGHT;
 
@@ -291,16 +291,23 @@ public class ChatIgnoreScreen extends Screen {
                     }
                 });
             removeButtons.add(button);
-            addRenderableWidget(button);
+            addWidget(button);
         }
         for (int slot = 0; slot < removeButtons.size(); slot++) {
             UiButton button = removeButtons.get(slot);
             int rowY = listRowY(slot);
             button.setX(removeX());
             button.setY(rowY + 1);
-            boolean visible = rowY + ROW_HEIGHT > listTop() && rowY < listBottom() && !listRowCoveredByDropdown(slot);
-            button.visible = visible;
-            button.active = visible;
+            button.visible = true;
+            button.active = true;
+        }
+        listScroll.updateWidgetVisibility(contentX(), listTop(), contentWidth(), listHeight(), removeButtons);
+        for (int slot = 0; slot < removeButtons.size(); slot++) {
+            UiButton button = removeButtons.get(slot);
+            if (button.visible && listRowCoveredByDropdown(slot)) {
+                button.visible = false;
+                button.active = false;
+            }
         }
     }
 
@@ -338,7 +345,7 @@ public class ChatIgnoreScreen extends Screen {
             return 0;
         }
         int maxRows = Math.max(0, listHeight() / DROPDOWN_ROW);
-        return Math.min(6, Math.min(maxRows, suggestions.size()));
+        return Math.min(ChatIgnoreLayout.VISIBLE_SUGGESTIONS, Math.min(maxRows, suggestions.size()));
     }
 
     private int clampSuggestionScroll() {
@@ -413,8 +420,6 @@ public class ChatIgnoreScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         if (KeyBindingUtility.legacyMouseButton(event.button()) == 0) {
-            int closeX = UiPanel.closeX(panelX(), panelWidth());
-            int closeY = UiPanel.closeY(panelY());
             if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), event.x(), event.y())) {
                 onClose();
                 return true;
@@ -429,6 +434,14 @@ public class ChatIgnoreScreen extends Screen {
             if (listScroll.mouseClicked(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), trackX, listTop(), listHeight())) {
                 syncRemoveButtons(currentNames());
                 return true;
+            }
+        }
+        listScroll.updateWidgetVisibility(contentX(), listTop(), contentWidth(), listHeight(), removeButtons);
+        for (int slot = 0; slot < removeButtons.size(); slot++) {
+            UiButton button = removeButtons.get(slot);
+            if (button.visible && listRowCoveredByDropdown(slot)) {
+                button.visible = false;
+                button.active = false;
             }
         }
         return super.mouseClicked(event, doubled);
@@ -526,12 +539,30 @@ public class ChatIgnoreScreen extends Screen {
                 if (rowY + ROW_HEIGHT <= listTop || rowY >= listBottom) {
                     continue;
                 }
+                boolean rowHovered = mouseX >= x && mouseX < x + listW && mouseY >= rowY && mouseY < rowY + ROW_HEIGHT
+                    && mouseY >= listTop && mouseY < listBottom;
+                if (rowHovered) {
+                    context.fill(x, rowY, x + listW, rowY + ROW_HEIGHT, UiTheme.SURFACE_HOVER);
+                }
                 context.text(this.font, names.get(index), x, rowY + 5, UiTheme.TEXT, false);
             }
             context.disableScissor();
 
             int trackX = x + listW - UiScrollArea.scrollbarWidth();
             listScroll.drawScrollbar(context, trackX, listTop, viewH);
+        }
+
+        int[] originalY = new int[removeButtons.size()];
+        for (int slot = 0; slot < removeButtons.size(); slot++) {
+            UiButton button = removeButtons.get(slot);
+            originalY[slot] = button.getY();
+            if (listRowCoveredByDropdown(slot)) {
+                button.setY(listTop() - 1000);
+            }
+        }
+        listScroll.renderWidgets(context, mouseX, mouseY, delta, contentX(), listTop(), contentWidth(), listHeight(), removeButtons);
+        for (int slot = 0; slot < removeButtons.size(); slot++) {
+            removeButtons.get(slot).setY(originalY[slot]);
         }
 
         drawDropdown(context);

@@ -104,7 +104,7 @@ public class NpcAlertsSettingsScreen extends Screen {
             searchField.setResponder(value -> {
                 searchQuery = value == null ? "" : value;
                 scrollArea.setScrollOffset(0);
-                layoutWidgets();
+                syncToggleLayout();
             });
         }
 
@@ -145,7 +145,7 @@ public class NpcAlertsSettingsScreen extends Screen {
 
         syncToggleLayout();
         for (UiToggle toggle : rowToggles) {
-            addRenderableWidget(toggle);
+            addWidget(toggle);
         }
     }
 
@@ -164,22 +164,23 @@ public class NpcAlertsSettingsScreen extends Screen {
             RowDef row = allRows.get(i);
             UiToggle toggle = rowToggles.get(i);
             int visibleIndex = indexOfVisibleRow(visible, row);
+            int gearSpace = row.entry() != null ? GEAR_SIZE + UiTheme.GAP * 2 : 0;
+            toggle.setWidth(contentW - trackW - gearSpace);
+            toggle.setHeight(ROW_HEIGHT);
+            toggle.setX(contentX);
             if (visibleIndex < 0) {
+                // Keep filtered-out widgets out of the viewport so they are neither drawn nor clickable.
+                toggle.setY(top - ROW_HEIGHT * 2);
                 toggle.visible = false;
                 toggle.active = false;
+                toggle.setValue(rowEnabled(row), false);
                 continue;
             }
             int rowY = top + visibleIndex * ROW_HEIGHT - scrollArea.getScrollOffset();
-            boolean inView = rowY + ROW_HEIGHT > top && rowY < bottom;
-            int gearSpace = row.entry() != null ? GEAR_SIZE + UiTheme.GAP * 2 : 0;
-            toggle.setX(contentX);
             toggle.setY(rowY);
-            toggle.setWidth(contentW - trackW - gearSpace);
-            toggle.setHeight(ROW_HEIGHT);
-            toggle.visible = inView;
-            toggle.active = inView;
             toggle.setValue(rowEnabled(row), false);
         }
+        scrollArea.updateWidgetVisibility(contentX, top, contentW - trackW, listViewportHeight(), rowToggles);
     }
 
     private int indexOfVisibleRow(List<RowDef> visible, RowDef row) {
@@ -198,19 +199,19 @@ public class NpcAlertsSettingsScreen extends Screen {
             if (enable) config.npcAlertsUtilityEnabled = true;
             config.npcAlertsOverlaysVisible = enable;
             saveAndRefreshParent();
-            layoutWidgets();
+            syncToggleLayout();
             return;
         }
         if (row.index() == MAIN_BACKGROUND_ROW) {
             config.npcAlertsMainOverlayShowBackground = value;
             saveAndRefreshParent();
-            layoutWidgets();
+            syncToggleLayout();
             return;
         }
         if (row.entry() != null) {
             row.entry().setEnabled().accept(value);
             saveAndRefreshParent();
-            layoutWidgets();
+            syncToggleLayout();
         }
     }
 
@@ -282,14 +283,35 @@ public class NpcAlertsSettingsScreen extends Screen {
 
         syncToggleLayout();
         super.extractRenderState(context, mouseX, mouseY, delta);
+        drawRowHoverBackgrounds(context, mouseX, mouseY);
+        scrollArea.renderWidgets(context, mouseX, mouseY, delta, contentX(), listTop(), contentWidth() - UiScrollArea.scrollbarWidth(), listViewportHeight(), rowToggles);
 
         renderRows(context, mouseX, mouseY);
     }
 
+    private void drawRowHoverBackgrounds(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        List<RowDef> rows = visibleRows();
+        int x = contentX();
+        int w = contentWidth();
+        int top = listTop();
+        int bottom = listBottom();
+        int scroll = scrollArea.getScrollOffset();
+        int rowWidth = w - UiScrollArea.scrollbarWidth();
+        context.enableScissor(x, top, x + rowWidth, bottom);
+        for (int i = 0; i < rows.size(); i++) {
+            int rowY = top + i * ROW_HEIGHT - scroll;
+            if (rowY + ROW_HEIGHT <= top || rowY >= bottom) {
+                continue;
+            }
+            if (isInside(mouseX, mouseY, x, rowY, rowWidth, ROW_HEIGHT)) {
+                context.fill(x, rowY, x + rowWidth, rowY + ROW_HEIGHT, UiTheme.SURFACE_HOVER);
+            }
+        }
+        context.disableScissor();
+    }
+
     private void renderRows(GuiGraphicsExtractor context, int mouseX, int mouseY) {
         List<RowDef> rows = visibleRows();
-        syncToggleLayout();
-
         int x = contentX();
         int w = contentWidth();
         int top = listTop();
@@ -347,7 +369,8 @@ public class NpcAlertsSettingsScreen extends Screen {
             }
 
             // Klick auf einen Button im Parent-Screen (OverlayEditorScreen)?
-            if (isOverParentButtons(mouseX, mouseY)) {
+            boolean insidePanel = isInside(mouseX, mouseY, panelX(), panelY(), panelWidth(), panelHeight());
+            if (!insidePanel && isOverParentButtons(mouseX, mouseY)) {
                 // Wenn es nicht der "NPC Alerts" Button ist, diesen Screen schließen, bevor der Klick weitergeleitet wird
                 if (!isOverParentNpcAlertsButton(mouseX)) {
                     onClose();
@@ -446,26 +469,6 @@ public class NpcAlertsSettingsScreen extends Screen {
         return false;
     }
 
-    private void toggleRow(RowDef row) {
-        var config = CCLiveUtilitiesConfig.HANDLER.instance();
-        if (row.index() == GLOBAL_ROW) {
-            boolean enable = !config.npcAlertsUtilityEnabled || !config.npcAlertsOverlaysVisible;
-            if (enable) config.npcAlertsUtilityEnabled = true;
-            config.npcAlertsOverlaysVisible = enable;
-            saveAndRefreshParent();
-            return;
-        }
-        if (row.index() == MAIN_BACKGROUND_ROW) {
-            config.npcAlertsMainOverlayShowBackground = !config.npcAlertsMainOverlayShowBackground;
-            saveAndRefreshParent();
-            return;
-        }
-        if (row.entry() != null) {
-            row.entry().setEnabled().accept(!row.entry().isEnabled().get());
-            saveAndRefreshParent();
-        }
-    }
-
     private void saveAndRefreshParent() {
         CCLiveUtilitiesConfig.HANDLER.save();
         refreshParentOverlays();
@@ -533,17 +536,6 @@ public class NpcAlertsSettingsScreen extends Screen {
             context.fill(centerX - 1, y, centerX + 1, y + size, 0xFFFFFFFF);
             context.fill(x, centerY - 1, x + size, centerY + 1, 0xFFFFFFFF);
         }
-    }
-
-    private String trimToWidth(String value, int maxWidth) {
-        if (value == null || maxWidth <= 0) {
-            return "";
-        }
-        if (this.font.width(value) <= maxWidth) {
-            return value;
-        }
-        String ellipsis = "...";
-        return this.font.plainSubstrByWidth(value, Math.max(0, maxWidth - this.font.width(ellipsis))) + ellipsis;
     }
 
     private static boolean isInside(double mouseX, double mouseY, int x, int y, int rectWidth, int rectHeight) {
