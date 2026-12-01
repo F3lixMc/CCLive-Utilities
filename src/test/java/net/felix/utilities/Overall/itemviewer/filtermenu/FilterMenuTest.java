@@ -186,6 +186,15 @@ class FilterMenuTest {
     }
 
     @Test
+    void optionsSharingOneTagSurviveReopeningTheMenu() {
+        selectedOptionKeys.add(optionKey("Werkzeuge", "Axt"));
+        selectedOptionKeys.add(optionKey("Typ", "Werkzeug"));
+        Set<String> expected = new HashSet<>(selectedOptionKeys);
+        syncSelectionsFromSearch(buildSearchFromSelectedOptions());
+        assertEquals(expected, selectedOptionKeys);
+    }
+
+    @Test
     void wrappingLayoutFits427x240Scale4AndWideScreensWithoutClipping() {
         PanelLayout narrowPanel = FilterMenuLayout.computePanelLayout(427, 240, MONO_WIDTH);
         assertTrue(narrowPanel.boxWidth <= 411);
