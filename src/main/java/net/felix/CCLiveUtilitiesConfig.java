@@ -1217,6 +1217,12 @@ public class CCLiveUtilitiesConfig {
     public boolean essenceFarmShowBackground = true;
 
     @SerialEntry
+    public int essenceFarmMaxWaves = 0; // waves shown in the widget, 0 = all
+
+    @SerialEntry
+    public boolean essenceFarmWaveMenuList = true; // whole plan as a list left of the wave menu
+
+    @SerialEntry
     public double essenceFarmDropChance = -1.0; // "Essn Drp Chc" in percent (409 = x4.09), -1 = unknown
 
     @SerialEntry

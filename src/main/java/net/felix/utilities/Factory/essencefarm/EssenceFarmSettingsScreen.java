@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 public final class EssenceFarmSettingsScreen {
 
 	private static final int MAX_LEVEL = 1000;
+	private static final int MAX_WAVES = 100;
 	private static final double MAX_DROP_CHANCE = 1_000_000;
 
 	private EssenceFarmSettingsScreen() {
@@ -95,6 +96,8 @@ public final class EssenceFarmSettingsScreen {
 						.build())
 				.build();
 
+		String wavesShown = Integer.toString(Math.max(0, config.essenceFarmMaxWaves));
+		AtomicReference<String> wavesText = new AtomicReference<>(wavesShown);
 		OptionGroup display = OptionGroup.createBuilder()
 				.name(Component.literal("Essenzen-Farmplan: Anzeige"))
 				.option(Option.<Boolean>createBuilder()
@@ -108,6 +111,21 @@ public final class EssenceFarmSettingsScreen {
 				.option(Option.<Boolean>createBuilder()
 						.name(Component.literal("Hintergrund"))
 						.binding(true, () -> config.essenceFarmShowBackground, value -> config.essenceFarmShowBackground = value)
+						.controller(TickBoxControllerBuilder::create)
+						.build())
+				.option(Option.<String>createBuilder()
+						.name(Component.literal("Maximale Wellen im Widget"))
+						.description(OptionDescription.of(Component.literal(
+								"So viele Wellen zeigt das Widget höchstens an. 0 = alle. "
+										+ "Die gerade gespielte Welle bleibt immer sichtbar.")))
+						.binding(wavesShown, wavesText::get, value -> rememberMaxWaves(config, wavesText, value))
+						.customController(opt -> EssenceFarmNumberController.whole(opt, MAX_WAVES))
+						.build())
+				.option(Option.<Boolean>createBuilder()
+						.name(Component.literal("Gesamte Liste im Wellen-Menü"))
+						.description(OptionDescription.of(Component.literal(
+								"Zeigt links neben dem Wellen-Menü den ganzen Farmplan mit allen Wellen zum Scrollen.")))
+						.binding(true, () -> config.essenceFarmWaveMenuList, value -> config.essenceFarmWaveMenuList = value)
 						.controller(TickBoxControllerBuilder::create)
 						.build())
 				.option(Option.<Boolean>createBuilder()
@@ -129,6 +147,15 @@ public final class EssenceFarmSettingsScreen {
 		}
 		text.set(value);
 		EssenceFarmCrystals.setTarget(name, parsed);
+	}
+
+	private static void rememberMaxWaves(CCLiveUtilitiesConfig config, AtomicReference<String> text, String value) {
+		int parsed = EssenceFarmNumberController.parseWhole(value, MAX_WAVES);
+		if (parsed < 0) {
+			return;
+		}
+		text.set(value);
+		config.essenceFarmMaxWaves = parsed;
 	}
 
 	private static void rememberDropChance(CCLiveUtilitiesConfig config, AtomicReference<String> text, String value) {

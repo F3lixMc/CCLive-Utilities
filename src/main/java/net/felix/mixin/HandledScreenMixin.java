@@ -123,6 +123,7 @@ public abstract class HandledScreenMixin {
         
         // Render MkLevel overlay in "Machtkristalle Verbessern" inventory
         renderMkLevelOverlay(context);
+        net.felix.utilities.Factory.essencefarm.EssenceFarmWaveMenu.render(context, screen, leftPos, topPos, imageHeight);
         
         // Render Item Viewer overlay (nach allen anderen Overlays, damit es über dem dunklen Hintergrund liegt)
         renderItemViewer(context, mouseX, mouseY);

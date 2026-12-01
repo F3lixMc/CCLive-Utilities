@@ -174,6 +174,22 @@ public final class EssenceFarmPlanner {
 		return new Plan(steps, unreachable);
 	}
 
+	/**
+	 * The first {@code max} steps (0 = all). If the wave being played was cut off, it takes the last place.
+	 */
+	public static List<Step> limit(List<Step> steps, int max, int currentWave) {
+		if (max <= 0 || steps.size() <= max) {
+			return steps;
+		}
+		List<Step> shown = new ArrayList<>(steps.subList(0, max));
+		for (Step step : steps.subList(max, steps.size())) {
+			if (step.wave() == currentWave) {
+				shown.set(max - 1, step);
+			}
+		}
+		return shown;
+	}
+
 	private static long runsFor(double rest, double perRun) {
 		return Math.max(1L, (long) Math.ceil(rest / perRun - 1e-9));
 	}
