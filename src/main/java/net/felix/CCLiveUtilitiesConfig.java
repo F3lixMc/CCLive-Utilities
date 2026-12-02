@@ -2316,9 +2316,9 @@ public class CCLiveUtilitiesConfig {
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
+                        // Essence farm planner: one entry with all settings, same as its F6 detail screen
+                        .group(net.felix.utilities.Factory.essencefarm.EssenceFarmSettingsScreen.group())
                         .build())
-                // Essence farm planner: own tab, same groups as its F6 detail screen
-                .category(net.felix.utilities.Factory.essencefarm.EssenceFarmSettingsScreen.category())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Stadt"))
                         .tooltip(Component.literal("Einstellungen für Stadt-bezogene Utilities"))
