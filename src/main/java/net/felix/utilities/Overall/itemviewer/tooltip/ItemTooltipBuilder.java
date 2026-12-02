@@ -514,7 +514,8 @@ public final class ItemTooltipBuilder {
                 mouseX,
                 mouseY,
                 client.getWindow().getGuiScale());
-        if (placement.vanilla()) {
+        // The modern tooltip fits itself to the screen
+        if (placement.vanilla() || net.felix.utilities.Overall.tooltip.ModernTooltip.isEnabled()) {
             context.setComponentTooltipForNextFrame(client.font, lines, mouseX, mouseY);
             return;
         }

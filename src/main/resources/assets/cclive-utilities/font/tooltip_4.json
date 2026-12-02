@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "cclive-utilities:tooltip.ttf", "size": 8.0, "oversample": 4.0, "shift": [0.0, 0.0] },
+    { "type": "ttf", "file": "cclive-utilities:tooltip_bold.ttf", "size": 8.0, "oversample": 4.0, "shift": [0.0, 0.0] }
+  ]
+}
