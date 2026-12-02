@@ -1410,7 +1410,8 @@ public class UiConfigScreen extends Screen {
                 return dropdown.getDisplayText();
             }
         }
-        if (hovered) {
+        // Help text only over the label part, so it never covers the value being edited.
+        if (hovered && mouseX < labelLimitX) {
             String desc = optionDescriptionText(option);
             if (nameTrimmed && !fullName.isBlank()) {
                 return desc.isBlank() ? fullName : fullName + "\n\n" + desc;
