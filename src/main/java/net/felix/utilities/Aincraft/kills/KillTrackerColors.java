@@ -8,6 +8,7 @@ import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
 import java.awt.Color;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -19,7 +20,7 @@ public final class KillTrackerColors {
     }
 
     public static Screen createScreen(Screen parent) {
-        return YetAnotherConfigLib.createBuilder()
+        YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
                 .title(Component.literal("Kill Tracker Farben"))
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Farben"))
@@ -40,8 +41,8 @@ public final class KillTrackerColors {
                                 .build())
                         .build())
                 .save(CCLiveUtilitiesConfig.HANDLER::save)
-                .build()
-                .generateScreen(parent);
+                .build();
+        return UiConfigScreen.createOrFallback(lib, parent);
     }
 
     private static Option<Color> colorOption(String name, String description, Color defaultValue,

@@ -1,18 +1,23 @@
 package net.felix.utilities.Overall.itemviewer.filtermenu;
 
-import java.util.List;
 import java.util.Map;
 import net.felix.utilities.Overall.itemviewer.search.ItemFilterPipeline;
 
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.ATTRIBUTE_LABELS;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.FILTER_ROW_TITLES;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.draftInputFieldText;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.draftSelectedOptionKeys;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputFieldStates;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputFieldText;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.openPickerKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.selectedOptionKeys;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.COST_MENU_OPERATORS;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.setInputFieldText;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.ItemPicker.resetPickerScrollbarState;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.SearchQueryBuilder.buildSearchFromSelectedOptions;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.SearchQueryBuilder.extractAmountDigits;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.SearchQueryBuilder.extractDecimalAmount;
 
 /**
  * Auswahl der Filter-Optionen: umschalten, zuruecksetzen, Entwuerfe sichern und wiederherstellen.
@@ -31,44 +36,119 @@ public final class FilterSelection {
         return null;
     }
 
-    static List<FilterGroup> getRowGroups(int rowIndex) {
-        int start = 0;
-        for (int i = 0; i < rowIndex; i++) {
-            start += FILTER_ROW_TITLES.get(i).size();
-        }
-        int end = start + FILTER_ROW_TITLES.get(rowIndex).size();
-        return groups.subList(start, end);
-    }
-
     static String optionKey(String groupTitle, String optionLabel) {
         return groupTitle + '\0' + optionLabel;
     }
 
     static void toggleOption(FilterGroup group, FilterOption option) {
+        if (group.kind == FilterGroup.SectionKind.ATTRIBUTE_ROWS) {
+            toggleAttributeChip(option.label);
+            return;
+        }
         String key = optionKey(group.title, option.label);
         if (selectedOptionKeys.contains(key)) {
             selectedOptionKeys.remove(key);
         } else {
-            if (!isMultiSelectGroup(group.title)) {
-                clearGroupSelections(group);
-            }
             selectedOptionKeys.add(key);
         }
         applySelections();
     }
 
+    static void toggleAttributeChip(String label) {
+        if (isAttributeRowActive(label)) {
+            clearAttributeRow(label);
+            return;
+        }
+        selectedOptionKeys.add(optionKey("Attribute", label));
+        applySelections();
+    }
+
+    static void clearCostRow(String label) {
+        String itemKey = optionKey("Item", label);
+        String opKey = optionKey("Operator", label);
+        String amountKey = optionKey("Anzahl", label);
+        setInputFieldText(itemKey, "");
+        setInputFieldText(opKey, "=");
+        setInputFieldText(amountKey, "");
+        selectedOptionKeys.remove(itemKey);
+        selectedOptionKeys.remove(opKey);
+        selectedOptionKeys.remove(amountKey);
+        draftSelectedOptionKeys.remove(itemKey);
+        draftSelectedOptionKeys.remove(opKey);
+        draftSelectedOptionKeys.remove(amountKey);
+        if (itemKey.equals(focusedInputKey) || amountKey.equals(focusedInputKey)) {
+            focusedInputKey = null;
+        }
+        if (itemKey.equals(openPickerKey)) {
+            openPickerKey = null;
+            resetPickerScrollbarState();
+        }
+        applySelections();
+    }
+
+    static void clearAttributeRow(String label) {
+        String attrKey = optionKey("Attribute", label);
+        String opKey = optionKey("Att.-Operator", label);
+        String amountKey = optionKey("Att.-Anzahl", label);
+        selectedOptionKeys.remove(attrKey);
+        selectedOptionKeys.remove(opKey);
+        selectedOptionKeys.remove(amountKey);
+        draftSelectedOptionKeys.remove(attrKey);
+        draftSelectedOptionKeys.remove(opKey);
+        draftSelectedOptionKeys.remove(amountKey);
+        setInputFieldText(opKey, "=");
+        setInputFieldText(amountKey, "");
+        if (amountKey.equals(focusedInputKey)) {
+            focusedInputKey = null;
+        }
+        applySelections();
+    }
+
+    static boolean isCostRowActive(String label) {
+        return isCostRowHasItem(label) || isCostRowHasAmount(label);
+    }
+
+    static boolean isCostRowHasItem(String label) {
+        return !inputFieldText.getOrDefault(optionKey("Item", label), "").trim().isEmpty();
+    }
+
+    static boolean isCostRowHasAmount(String label) {
+        String raw = inputFieldText.getOrDefault(optionKey("Anzahl", label), "").trim();
+        return !extractAmountDigits(raw).isEmpty();
+    }
+
+    static boolean isAttributeRowActive(String label) {
+        return isAttributeChipSelected(label) || isAttributeRowHasAmount(label);
+    }
+
+    static boolean isAttributeChipSelected(String label) {
+        return selectedOptionKeys.contains(optionKey("Attribute", label));
+    }
+
+    static boolean isAttributeRowHasAmount(String label) {
+        String raw = inputFieldText.getOrDefault(optionKey("Att.-Anzahl", label), "").trim();
+        String parsed = "ItemScore".equals(label) ? extractDecimalAmount(raw) : extractAmountDigits(raw);
+        return !parsed.isEmpty();
+    }
+
+    static int countActiveFilters() {
+        int count = 0;
+        for (FilterGroup group : groups) {
+            for (FilterOption option : group.options) {
+                if (isOptionSelected(group, option)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     static boolean isMultiSelectGroup(String groupTitle) {
-        return "Modifier".equals(groupTitle) || "Item".equals(groupTitle) || "Operator".equals(groupTitle)
-                || "Anzahl".equals(groupTitle) || "Attribute".equals(groupTitle) || "Att.-Operator".equals(groupTitle)
-                || "Att.-Anzahl".equals(groupTitle);
+        return true;
     }
 
     static String displayGroupTitle(String groupTitle) {
-        return switch (groupTitle) {
-            case "Att.-Operator" -> "Operator";
-            case "Att.-Anzahl" -> "Anzahl";
-            default -> groupTitle;
-        };
+        return groupTitle;
     }
 
     static boolean isAttributeLabel(String label) {
@@ -92,14 +172,12 @@ public final class FilterSelection {
         return null;
     }
 
-    private static void clearGroupSelections(FilterGroup group) {
-        for (FilterOption groupOption : group.options) {
-            selectedOptionKeys.remove(optionKey(group.title, groupOption.label));
-        }
-    }
-
     static boolean isOptionSelected(FilterGroup group, FilterOption option) {
-        return selectedOptionKeys.contains(optionKey(group.title, option.label));
+        return switch (group.kind) {
+            case COST_ROWS -> isCostRowActive(option.label);
+            case ATTRIBUTE_ROWS -> isAttributeRowActive(option.label);
+            case CHIPS, MODIFIERS -> selectedOptionKeys.contains(optionKey(group.title, option.label));
+        };
     }
 
     static void applySelections() {
@@ -118,7 +196,21 @@ public final class FilterSelection {
     }
 
     static void commitInputFieldChange(String inputKey) {
-        draftInputFieldText.put(inputKey, inputFieldText.getOrDefault(inputKey, ""));
+        String value = inputFieldText.getOrDefault(inputKey, "");
+        draftInputFieldText.put(inputKey, value);
+        if (inputKey.startsWith("Modifier\0")) {
+            if (!value.trim().isEmpty()) {
+                selectedOptionKeys.add(inputKey);
+            }
+            if (selectedOptionKeys.contains(inputKey)) {
+                applySelections();
+            }
+            return;
+        }
+        if (inputKey.startsWith("Item\0") || inputKey.startsWith("Anzahl\0") || inputKey.startsWith("Att.-Anzahl\0")) {
+            applySelections();
+            return;
+        }
         if (selectedOptionKeys.contains(inputKey)) {
             applySelections();
         }
@@ -126,33 +218,57 @@ public final class FilterSelection {
 
     static void restoreInputDrafts() {
         for (Map.Entry<String, String> entry : draftInputFieldText.entrySet()) {
-            if (!selectedOptionKeys.contains(entry.getKey())) {
-                inputFieldText.put(entry.getKey(), entry.getValue());
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            if (key.startsWith("Operator\0") || key.startsWith("Att.-Operator\0")) {
+                String label = key.substring(key.indexOf('\0') + 1);
+                boolean hasAmount = key.startsWith("Operator\0")
+                        ? isCostRowHasAmount(label)
+                        : isAttributeRowHasAmount(label);
+                if (!hasAmount && "=".equals(inputFieldText.getOrDefault(key, "="))
+                        && COST_MENU_OPERATORS.contains(value)) {
+                    inputFieldText.put(key, value);
+                }
+                continue;
+            }
+            if (inputFieldText.getOrDefault(key, "").isEmpty()) {
+                if (key.startsWith("Modifier\0") || draftSelectedOptionKeys.contains(key)) {
+                    inputFieldText.put(key, value);
+                }
             }
         }
     }
 
     static void restoreSelectionDrafts() {
-        selectedOptionKeys.addAll(draftSelectedOptionKeys);
+        for (String key : draftSelectedOptionKeys) {
+            if (key.startsWith("Modifier\0") || key.startsWith("Attribute\0")) {
+                selectedOptionKeys.add(key);
+            }
+        }
     }
 
     private static boolean isPersistedSelectionKey(String key) {
-        int separator = key.indexOf('\0');
-        if (separator < 0) {
-            return false;
-        }
-        return isMultiSelectGroup(key.substring(0, separator));
+        return key.startsWith("Modifier\0") || key.startsWith("Attribute\0");
     }
 
     static void ensureInputFields() {
         for (FilterGroup group : groups) {
             for (FilterOption option : group.options) {
-                if (option.inputType != RowInputType.NONE) {
-                    String key = optionKey(group.title, option.label);
-                    if (option.inputType == RowInputType.COST_OPERATOR) {
-                        inputFieldText.putIfAbsent(key, "=");
-                    } else {
-                        inputFieldText.putIfAbsent(key, "");
+                switch (group.kind) {
+                    case MODIFIERS -> inputFieldText.putIfAbsent(optionKey("Modifier", option.label), "");
+                    case COST_ROWS -> {
+                        inputFieldText.putIfAbsent(optionKey("Item", option.label), "");
+                        inputFieldText.putIfAbsent(optionKey("Operator", option.label), "=");
+                        inputFieldText.putIfAbsent(optionKey("Anzahl", option.label), "");
+                    }
+                    case ATTRIBUTE_ROWS -> {
+                        inputFieldText.putIfAbsent(optionKey("Att.-Operator", option.label), "=");
+                        inputFieldText.putIfAbsent(optionKey("Att.-Anzahl", option.label), "");
+                    }
+                    case CHIPS -> {
                     }
                 }
             }

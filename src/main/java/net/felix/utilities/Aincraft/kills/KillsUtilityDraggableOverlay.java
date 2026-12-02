@@ -283,6 +283,20 @@ return CCLiveUtilitiesConfig.HANDLER.instance().killsUtilityEnabled &&
     }
     
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().killsUtilityScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().killsUtilityScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void resetSizeToDefault() {
         CCLiveUtilitiesConfig.HANDLER.instance().killsUtilityScale = 1.0f;
     }

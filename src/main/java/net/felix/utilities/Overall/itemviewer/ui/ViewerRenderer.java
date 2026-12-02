@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu;
+import net.felix.utilities.Overall.itemviewer.search.SortMode;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,6 +25,7 @@ import static net.felix.utilities.Overall.itemviewer.search.ItemFilterPipeline.g
 import static net.felix.utilities.Overall.itemviewer.ui.SearchFieldRenderer.renderSearchField;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.checkSymbolButtonHover;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.checkViewerSettingsButtonHover;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.drawFlatBox;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.renderFavoritesButton;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.renderFilterButton;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerButtonsRenderer.renderHelpButton;
@@ -36,25 +40,34 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.FILTER_BUTT
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.HELP_BUTTON_SIZE;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.MINIMIZE_BUTTON_SIZE;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.PAGINATION_HEIGHT;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SEARCH_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SORT_DROPDOWN_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SYMBOL_BUTTON_SIZE;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.VIEWER_PADDING;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.calculateViewerPositionForScreen;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computeMinimizedButtonBounds;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computePaginationLayout;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computeSortDropdownListBounds;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.currentGridAvailableHeight;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.currentGridAvailableWidth;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getMinimizeButtonY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getOrCalculateViewerPosition;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSearchFieldX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSideButtonX;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSymbolMenuWidth;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSymbolMenuX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsButtonY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsCostsButtonX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsMenuWidth;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsOwnedButtonX;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridAvailableHeight;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridAvailableWidth;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridY;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.paginationY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.helpScreenOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.hoveredItemForClick;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isMinimized;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isSymbolMenuOpen;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerHoverAllowed;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isViewerSettingsMenuOpen;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isVisible;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseX;
@@ -165,95 +178,71 @@ public final class ViewerRenderer {
      * Rendert den Item Viewer mit einer gegebenen ViewerPosition
      */
     public static void renderItemViewer(GuiGraphicsExtractor context, Minecraft client, ViewerPosition pos) {
-        
-        // Rendere Hintergrund (sehr transparent, damit Kisten-Hintergrund durchscheint)
-        // JEI verwendet keinen Hintergrund oder einen sehr transparenten
-        context.fill(pos.viewerX, pos.viewerY, pos.viewerX + pos.viewerWidth, pos.viewerY + pos.viewerHeight,
-                     0x40000000); // Sehr transparenter schwarzer Hintergrund (25% Transparenz)
-        
-        // Rendere Rahmen
-        context.fill(pos.viewerX, pos.viewerY, pos.viewerX + pos.viewerWidth, pos.viewerY + 1, 0xFF808080); // Oben
-        context.fill(pos.viewerX, pos.viewerY + pos.viewerHeight - 1, pos.viewerX + pos.viewerWidth, pos.viewerY + pos.viewerHeight, 0xFF808080); // Unten
-        context.fill(pos.viewerX, pos.viewerY, pos.viewerX + 1, pos.viewerY + pos.viewerHeight, 0xFF808080); // Links
-        int rightEdge = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive ? 0xFFFFFFFF : 0xFF808080;
-        context.fill(pos.viewerX + pos.viewerWidth - 1, pos.viewerY, pos.viewerX + pos.viewerWidth, pos.viewerY + pos.viewerHeight, rightEdge); // Rechts
-        
-        int currentY = pos.viewerY + VIEWER_PADDING;
-        
-        // Rendere Hilfe-Button (links)
+        int screenHeight = client.getWindow() != null ? client.getWindow().getGuiScaledHeight() : Integer.MAX_VALUE;
+        boolean allowHover = isViewerHoverAllowed();
+
+        // Flaches dunkles Panel wie in den anderen Screens
+        context.fill(pos.viewerX, pos.viewerY, pos.viewerX + pos.viewerWidth, pos.viewerY + pos.viewerHeight, UiTheme.PANEL);
+        UiPanel.drawBorder(context, pos.viewerX, pos.viewerY, pos.viewerWidth, pos.viewerHeight, UiTheme.BORDER);
+
+        // Zeile 1: Hilfe, Filter, Suchfeld, Sonderzeichen, [Kompakt]
         renderHelpButton(context, pos.helpButtonX, pos.helpButtonY);
         renderFilterButton(context, pos.filterButtonX, pos.filterButtonY);
-        
-        // Rendere Suchfeld (rechts neben Filter-Button)
-        int searchX = getSearchFieldX(pos); // 5px Abstand
-        renderSearchField(context, searchX, currentY, pos.searchWidth);
-        
-        // Prüfe Hover über Symbol-Button (für Menü-Öffnung)
+
+        int searchX = getSearchFieldX(pos);
+        renderSearchField(context, searchX, pos.helpButtonY, pos.searchWidth);
+
         checkSymbolButtonHover(pos.symbolButtonX, pos.symbolButtonY);
-        
-        // Rendere Symbol-Button (oben rechts neben der Suchleiste)
         renderSymbolButton(context, pos.symbolButtonX, pos.symbolButtonY);
-        renderKitCompactButton(context, client, pos);
-        
-        // Rendere Symbol-Menü wenn geöffnet
+        renderKitCompactButton(context, client, pos, allowHover);
+
+        // Zeile 2: Sortierungs-Dropdown, Favoriten, Kit, Anwenden
+        renderSortDropdownButton(context, pos.dropdownX, pos.dropdownY, pos.dropdownWidth);
+        renderFavoritesButton(context, pos.favoritesButtonX, pos.favoritesButtonY);
+        renderKitButton(context, pos.kitButtonX, pos.kitButtonY);
+        renderApplyButton(context, pos.applyButtonX, pos.applyButtonY, pos.applyButtonWidth);
+
+        // Item-Grid
+        int gridX = pos.viewerX + VIEWER_PADDING;
+        int gridStartY = gridY(pos);
+        int paginationTopY = paginationY(pos);
+        int availableWidth = gridAvailableWidth(pos);
+        int availableHeight = gridAvailableHeight(pos);
+        currentGridAvailableWidth = availableWidth;
+        currentGridAvailableHeight = availableHeight;
+
+        boolean coveredByPopup = isPointCoveredByOpenViewerPopup(pos, screenHeight, lastMouseX, lastMouseY);
+        boolean gridAllowHover = allowHover && !coveredByPopup;
+
+        if (!itemsLoaded) {
+            context.text(client.font, "Items werden geladen...", gridX, gridStartY, UiTheme.TEXT_MUTED, false);
+            hoveredItemForClick = null;
+        } else {
+            List<ItemData> currentPageItems = getCurrentPageItems();
+            if (currentPageItems != null && !currentPageItems.isEmpty()) {
+                ItemViewerGrid grid = new ItemViewerGrid(
+                        currentPageItems, gridX, gridStartY, lastMouseX, lastMouseY,
+                        availableWidth, availableHeight, gridAllowHover);
+                grid.render(context);
+                hoveredItemForClick = grid.getHoveredItem();
+                grid.renderTooltip(context);
+            } else {
+                hoveredItemForClick = null;
+            }
+        }
+
+        // Pagination am unteren Rand
+        renderPagination(context, gridX, paginationTopY, availableWidth, allowHover && !coveredByPopup);
+
+        // Offene Popups NACH Grid und Pagination rendern, damit sie über allem liegen
+        if (sortDropdownOpen) {
+            renderSortDropdownList(context, pos.dropdownX, pos.dropdownY, pos.dropdownWidth, screenHeight);
+        }
         if (isSymbolMenuOpen) {
             renderSymbolMenu(context, pos.symbolButtonX, pos.symbolButtonY);
         }
-        
-        currentY += SEARCH_HEIGHT + 5;
-        
-        // Rendere Sortierungs-Dropdown-Button (ohne Liste, Liste wird später gerendert)
-        renderSortDropdownButton(context, pos.dropdownX, currentY);
-        
-        // Rendere Favoriten-Button (rechts vom Dropdown)
-        renderFavoritesButton(context, pos.favoritesButtonX, pos.favoritesButtonY);
-        
-        // Rendere Kit-Button (rechts vom Favoriten-Button)
-        renderKitButton(context, pos.kitButtonX, pos.kitButtonY);
-        renderApplyButton(context, pos.applyButtonX, pos.applyButtonY, pos.applyButtonWidth);
-        
-        currentY += SORT_DROPDOWN_HEIGHT + 5;
-        
-        // Rendere Item-Grid
-        // Berechne verfügbare Breite für das Grid
-        int gridAvailableWidth = pos.viewerWidth - VIEWER_PADDING * 2;
-        currentGridAvailableWidth = gridAvailableWidth; // Speichere für Pagination etc.
-        
-        // Berechne verfügbare Höhe für das Grid (viewerHeight minus Suchfeld, Dropdown, Pagination)
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int gridAvailableHeight = paginationY - currentY; // Von currentY (nach Dropdown) bis Pagination
-        currentGridAvailableHeight = gridAvailableHeight; // Speichere für Pagination etc.
-        
-        if (!itemsLoaded) {
-            context.text(client.font, "Items werden geladen...", pos.viewerX + VIEWER_PADDING, currentY, 0xFFAAAAAA, true);
-            hoveredItemForClick = null;
-        } else {
-        List<ItemData> currentPageItems = getCurrentPageItems();
-        if (currentPageItems != null && !currentPageItems.isEmpty()) {
-            int gridX = pos.viewerX + VIEWER_PADDING;
-            int gridY = currentY;
-            ItemViewerGrid grid = new ItemViewerGrid(currentPageItems, gridX, gridY, lastMouseX, lastMouseY, gridAvailableWidth, gridAvailableHeight);
-            grid.render(context);
-            
-            // Speichere gehoveres Item für Rechtsklick-Handling
-            hoveredItemForClick = grid.getHoveredItem();
-            
-            // Rendere Tooltip
-            grid.renderTooltip(context);
-        } else {
-            hoveredItemForClick = null;
-        }
-        }
-        
-        // Rendere Dropdown-Liste NACH dem Grid (damit sie darüber liegt)
-        if (sortDropdownOpen) {
-            renderSortDropdownList(context, pos.dropdownX, pos.viewerY + VIEWER_PADDING + SEARCH_HEIGHT + 5);
-        }
-        
-        // Rendere Pagination am unteren Rand (paginationY wurde bereits oben berechnet)
-        renderPagination(context, pos.viewerX + VIEWER_PADDING, paginationY, pos.viewerWidth - VIEWER_PADDING * 2);
-        
-        // Rendere Minimierungs-Button (außerhalb des Overlays, am linken Rand) - nur wenn Item Viewer angezeigt wird
+
+        // Seiten-Buttons außerhalb links (Anzeige-Einstellungen und Einklappen)
         if (shouldShowItemViewerButtons(client)) {
             int sideButtonX = getSideButtonX(pos);
             int settingsButtonY = getViewerSettingsButtonY(pos);
@@ -264,40 +253,62 @@ public final class ViewerRenderer {
             }
             renderMinimizeButton(context, sideButtonX, getMinimizeButtonY(pos));
         }
-        
-        // Rendere Button-Tooltips (am Ende, damit sie über allem liegen)
-        renderButtonTooltips(context, pos);
-        
-        // Hilfe-Overlay wird jetzt in den Mixins (ScreenMixin/AbstractContainerScreenMixin) gerendert,
-        // nach dem ItemViewer, damit es über allen Items liegt
-        // AspectOverlay wird auch in den Mixins gerendert
+
+        // Button-Tooltips (am Ende, unterdrückt solange ein Overlay darüber liegt)
+        if (allowHover && !coveredByPopup) {
+            renderButtonTooltips(context, pos);
+        }
     }
 
-    private static void renderKitCompactButton(GuiGraphicsExtractor context, Minecraft client, ViewerPosition pos) {
+    private static boolean isPointCoveredByOpenViewerPopup(ViewerPosition pos, int screenHeight, int mouseX, int mouseY) {
+        if (sortDropdownOpen) {
+            int[] bounds = computeSortDropdownListBounds(
+                    pos.dropdownX, pos.dropdownY, pos.dropdownWidth, SortMode.values().length, screenHeight);
+            if (mouseX >= bounds[0] && mouseX < bounds[0] + bounds[2]
+                    && mouseY >= bounds[1] && mouseY < bounds[1] + bounds[3]) {
+                return true;
+            }
+        }
+        if (isSymbolMenuOpen) {
+            int menuX = getSymbolMenuX(pos);
+            int menuW = getSymbolMenuWidth();
+            if (mouseX >= menuX && mouseX < menuX + menuW
+                    && mouseY >= pos.symbolButtonY && mouseY < pos.symbolButtonY + SYMBOL_BUTTON_SIZE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void renderKitCompactButton(GuiGraphicsExtractor context, Minecraft client, ViewerPosition pos, boolean allowHover) {
         if (!net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitFilterActive) {
             return;
         }
         int size = ViewerLayout.KIT_COMPACT_BUTTON_SIZE;
         int buttonX = ViewerLayout.kitCompactButtonX(pos);
         int buttonY = ViewerLayout.kitCompactButtonY(pos);
-        boolean hovered = lastMouseX >= buttonX && lastMouseX < buttonX + size
+        boolean hovered = allowHover
+                && lastMouseX >= buttonX && lastMouseX < buttonX + size
                 && lastMouseY >= buttonY && lastMouseY < buttonY + size;
-        context.fill(buttonX, buttonY, buttonX + size, buttonY + size, hovered ? 0xFF404040 : 0xFF202020);
-        int border = hovered ? 0xFFFFFFFF : 0xFF808080;
-        context.fill(buttonX, buttonY, buttonX + size, buttonY + 1, border);
-        context.fill(buttonX, buttonY + size - 1, buttonX + size, buttonY + size, border);
-        context.fill(buttonX, buttonY, buttonX + 1, buttonY + size, border);
-        context.fill(buttonX + size - 1, buttonY, buttonX + size, buttonY + size, border);
-        String label = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitCompact ? "+" : "-";
+        boolean active = net.felix.utilities.Overall.itemviewer.kit.KitEditorMode.kitCompact;
+        int bgColor = active
+                ? (hovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT)
+                : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int borderColor = active ? UiTheme.ACCENT : UiTheme.BORDER;
+        drawFlatBox(context, buttonX, buttonY, size, size, bgColor, borderColor);
+        String label = active ? "+" : "-";
         int textX = buttonX + (size - client.font.width(label)) / 2;
-        int textY = buttonY + (size - client.font.lineHeight) / 2 + 1;
-        context.text(client.font, label, textX, textY, 0xFFFFFF55, false);
+        int textY = buttonY + (size - client.font.lineHeight) / 2;
+        context.text(client.font, label, textX, textY, UiTheme.TEXT, false);
     }
 
     /**
      * Rendert Tooltips für die Buttons (Hilfe, Symbol, Favoriten)
      */
     public static void renderButtonTooltips(GuiGraphicsExtractor context, ViewerPosition pos) {
+        if (!isViewerHoverAllowed()) {
+            return;
+        }
         Minecraft client = Minecraft.getInstance();
         if (client == null) return;
         
@@ -443,38 +454,30 @@ public final class ViewerRenderer {
     public static void renderMinimizedButton(GuiGraphicsExtractor context, Minecraft client) {
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
-        int buttonX = screenWidth - MINIMIZE_BUTTON_SIZE - 10; // 10px vom rechten Rand
-        int buttonY = screenHeight - MINIMIZE_BUTTON_SIZE - 10; // 10px vom unteren Rand
-        
-        // Prüfe ob Maus über Button ist
-        boolean isHovered = lastMouseX >= buttonX && lastMouseX < buttonX + MINIMIZE_BUTTON_SIZE &&
-                           lastMouseY >= buttonY && lastMouseY < buttonY + MINIMIZE_BUTTON_SIZE;
-        
-        // Button-Hintergrund
-        int bgColor = isHovered ? 0xFF404040 : 0x80000000;
-        context.fill(buttonX, buttonY, buttonX + MINIMIZE_BUTTON_SIZE, buttonY + MINIMIZE_BUTTON_SIZE, bgColor);
-        
-        // Button-Rahmen
-        int borderColor = isHovered ? 0xFFFFFFFF : 0xFF808080;
-        context.fill(buttonX, buttonY, buttonX + MINIMIZE_BUTTON_SIZE, buttonY + 1, borderColor); // Oben
-        context.fill(buttonX, buttonY + MINIMIZE_BUTTON_SIZE - 1, buttonX + MINIMIZE_BUTTON_SIZE, buttonY + MINIMIZE_BUTTON_SIZE, borderColor); // Unten
-        context.fill(buttonX, buttonY, buttonX + 1, buttonY + MINIMIZE_BUTTON_SIZE, borderColor); // Links
-        context.fill(buttonX + MINIMIZE_BUTTON_SIZE - 1, buttonY, buttonX + MINIMIZE_BUTTON_SIZE, buttonY + MINIMIZE_BUTTON_SIZE, borderColor); // Rechts
-        
-        // Maximierungs-Symbol (Pfeil nach links) - "◀" - mittig positioniert
+        int[] bounds = computeMinimizedButtonBounds(screenWidth, screenHeight);
+        int buttonX = bounds[0];
+        int buttonY = bounds[1];
+        int size = bounds[2];
+
+        boolean allowHover = isViewerHoverAllowed();
+        boolean isHovered = allowHover
+                && lastMouseX >= buttonX && lastMouseX < buttonX + size
+                && lastMouseY >= buttonY && lastMouseY < buttonY + size;
+
+        drawFlatBox(context, buttonX, buttonY, size, size,
+                isHovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE, UiTheme.BORDER);
+
         String maximizeSymbol = "◀";
         int textWidth = client.font.width(maximizeSymbol);
-        int textX = buttonX + (MINIMIZE_BUTTON_SIZE - textWidth) / 2; // Horizontal zentriert
-        int textY = buttonY + (MINIMIZE_BUTTON_SIZE - client.font.lineHeight) / 2 + 1; // Vertikal zentriert (+1 für bessere Zentrierung)
-        context.text(client.font, Component.literal(maximizeSymbol), textX, textY, 0xFFFFFFFF, false);
-        
-        // Rendere Tooltip für minimierten Button (wenn gehovered)
+        int textX = buttonX + (size - textWidth) / 2;
+        int textY = buttonY + (size - client.font.lineHeight) / 2 + 1;
+        context.text(client.font, Component.literal(maximizeSymbol), textX, textY, UiTheme.TEXT, false);
+
         if (isHovered) {
             List<Component> tooltip = new ArrayList<>();
             tooltip.add(Component.literal("ItemViewer ausklappen"));
             String hotkeyText = getToggleHotkeyText();
             tooltip.add(Component.literal("(Hotkey: " + hotkeyText + ")"));
-            // Minecraft's drawTooltip passt automatisch die Position an
             context.setComponentTooltipForNextFrame(client.font, tooltip, lastMouseX, lastMouseY);
         }
     }
@@ -482,53 +485,59 @@ public final class ViewerRenderer {
     /**
      * Rendert Pagination-Buttons
      */
-    private static void renderPagination(GuiGraphicsExtractor context, int x, int y, int width) {
+    private static void renderPagination(GuiGraphicsExtractor context, int x, int y, int width, boolean allowHover) {
         Minecraft client = Minecraft.getInstance();
-        
+
         int itemsPerPage = ItemViewerGrid.computeItemsPerPage(currentGridAvailableWidth, currentGridAvailableHeight);
         int totalPages = (int) Math.ceil((double) filteredItems.size() / (double) itemsPerPage);
         if (totalPages == 0) totalPages = 1;
-        
-        // Berechne Button-Breite dynamisch basierend auf Text
+
         String prevText = "< Zurück";
         String nextText = "Weiter >";
+        String pageText = (currentPage + 1) + " / " + totalPages;
         int prevTextWidth = client.font.width(prevText);
         int nextTextWidth = client.font.width(nextText);
-        int buttonWidth = Math.max(prevTextWidth, nextTextWidth) + 10; // 10px Padding
-        int buttonHeight = PAGINATION_HEIGHT;
-        
-        // Previous-Button
-        boolean canGoPrevious = currentPage > 0;
-        int prevX = x;
-        int prevBgColor = canGoPrevious ? 0xFF404040 : 0xFF202020;
-        context.fill(prevX, y, prevX + buttonWidth, y + buttonHeight, prevBgColor);
-        context.fill(prevX, y, prevX + buttonWidth, y + 1, 0xFF808080);
-        context.fill(prevX, y + buttonHeight - 1, prevX + buttonWidth, y + buttonHeight, 0xFF808080);
-        context.fill(prevX, y, prevX + 1, y + buttonHeight, 0xFF808080);
-        context.fill(prevX + buttonWidth - 1, y, prevX + buttonWidth, y + buttonHeight, 0xFF808080);
-        
-        int prevTextX = prevX + (buttonWidth - prevTextWidth) / 2;
-        int prevTextColor = canGoPrevious ? 0xFFFFFFFF : 0xFF808080;
-        context.text(client.font, Component.literal(prevText), prevTextX, y + 6, prevTextColor, false);
-        
-        // Seiten-Info
-        String pageText = (currentPage + 1) + " / " + totalPages;
         int pageTextWidth = client.font.width(pageText);
-        int pageTextX = x + (width - pageTextWidth) / 2;
-        context.text(client.font, Component.literal(pageText), pageTextX, y + 6, 0xFFFFFFFF, false);
-        
-        // Next-Button
+
+        ViewerLayout.PaginationLayout layout = computePaginationLayout(
+                x, width, prevTextWidth, nextTextWidth, pageTextWidth);
+        int buttonHeight = PAGINATION_HEIGHT;
+        int textY = y + (buttonHeight - client.font.lineHeight) / 2;
+
+        boolean canGoPrevious = currentPage > 0;
+        boolean prevHovered = allowHover && canGoPrevious
+                && lastMouseX >= layout.prevX() && lastMouseX < layout.prevX() + layout.buttonWidth()
+                && lastMouseY >= y && lastMouseY < y + buttonHeight;
+        drawPaginationButton(context, client, layout.prevX(), y, layout.buttonWidth(), buttonHeight,
+                prevText, canGoPrevious, prevHovered);
+
+        context.text(client.font, Component.literal(pageText), layout.pageLabelX(), textY, UiTheme.TEXT_MUTED, false);
+
         boolean canGoNext = currentPage < totalPages - 1;
-        int nextX = x + width - buttonWidth;
-        int nextBgColor = canGoNext ? 0xFF404040 : 0xFF202020;
-        context.fill(nextX, y, nextX + buttonWidth, y + buttonHeight, nextBgColor);
-        context.fill(nextX, y, nextX + buttonWidth, y + 1, 0xFF808080);
-        context.fill(nextX, y + buttonHeight - 1, nextX + buttonWidth, y + buttonHeight, 0xFF808080);
-        context.fill(nextX, y, nextX + 1, y + buttonHeight, 0xFF808080);
-        context.fill(nextX + buttonWidth - 1, y, nextX + buttonWidth, y + buttonHeight, 0xFF808080);
-        
-        int nextTextX = nextX + (buttonWidth - nextTextWidth) / 2;
-        int nextTextColor = canGoNext ? 0xFFFFFFFF : 0xFF808080;
-        context.text(client.font, Component.literal(nextText), nextTextX, y + 6, nextTextColor, false);
+        boolean nextHovered = allowHover && canGoNext
+                && lastMouseX >= layout.nextX() && lastMouseX < layout.nextX() + layout.buttonWidth()
+                && lastMouseY >= y && lastMouseY < y + buttonHeight;
+        drawPaginationButton(context, client, layout.nextX(), y, layout.buttonWidth(), buttonHeight,
+                nextText, canGoNext, nextHovered);
+    }
+
+    private static void drawPaginationButton(GuiGraphicsExtractor context, Minecraft client,
+                                             int x, int y, int width, int height,
+                                             String label, boolean enabled, boolean hovered) {
+        int bgColor = !enabled
+                ? UiTheme.lerpColor(UiTheme.SURFACE, UiTheme.PANEL, 0.5f)
+                : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int borderColor = enabled ? UiTheme.BORDER : 0xFF252830;
+        drawFlatBox(context, x, y, width, height, bgColor, borderColor);
+
+        int maxTextWidth = Math.max(0, width - 6);
+        String shown = label;
+        if (client.font.width(shown) > maxTextWidth && maxTextWidth > 0) {
+            shown = client.font.plainSubstrByWidth(shown, maxTextWidth);
+        }
+        int textX = x + (width - client.font.width(shown)) / 2;
+        int textY = y + (height - client.font.lineHeight) / 2;
+        int textColor = enabled ? UiTheme.TEXT : UiTheme.TEXT_MUTED;
+        context.text(client.font, Component.literal(shown), textX, textY, textColor, false);
     }
 }

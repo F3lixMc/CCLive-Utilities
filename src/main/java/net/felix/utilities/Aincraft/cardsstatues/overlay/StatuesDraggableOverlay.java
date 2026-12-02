@@ -23,9 +23,18 @@ public class StatuesDraggableOverlay implements DraggableOverlay {
         return "Statues";
     }
     
-    private float getScale() {
+    @Override
+    public float getScale() {
         float scale = CCLiveUtilitiesConfig.HANDLER.instance().statueOverlayScale;
         return scale <= 0 ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().statueOverlayScale = Math.max(0.1f, Math.min(5.0f, scale));
     }
     
     @Override

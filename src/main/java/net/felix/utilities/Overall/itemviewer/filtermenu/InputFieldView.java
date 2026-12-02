@@ -2,6 +2,7 @@ package net.felix.utilities.Overall.itemviewer.filtermenu;
 
 import net.minecraft.client.gui.Font;
 
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.FIELD_PAD_X;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.optionKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.clampCursor;
@@ -167,10 +168,36 @@ public final class InputFieldView {
     }
 
     static FieldLayout findFieldLayout(String inputKey) {
+        if (inputKey == null) {
+            return null;
+        }
         for (FilterGroup group : groups) {
             for (FilterOption option : group.options) {
-                if (inputKey.equals(optionKey(group.title, option.label))) {
-                    return new FieldLayout(option.countFieldX, option.countFieldW, option.inputType);
+                switch (group.kind) {
+                    case MODIFIERS -> {
+                        if (inputKey.equals(optionKey("Modifier", option.label))) {
+                            return new FieldLayout(option.countFieldX + 2, Math.max(4, option.countFieldW - 4),
+                                    RowInputType.MODIFIER_DIGIT);
+                        }
+                    }
+                    case COST_ROWS -> {
+                        if (inputKey.equals(optionKey("Item", option.label))) {
+                            return new FieldLayout(option.itemFieldX + FIELD_PAD_X,
+                                    Math.max(4, option.itemFieldW - FIELD_PAD_X * 2), RowInputType.COST_ITEM);
+                        }
+                        if (inputKey.equals(optionKey("Anzahl", option.label))) {
+                            return new FieldLayout(option.countFieldX + FIELD_PAD_X,
+                                    Math.max(4, option.countFieldW - FIELD_PAD_X * 2), RowInputType.COST_AMOUNT);
+                        }
+                    }
+                    case ATTRIBUTE_ROWS -> {
+                        if (inputKey.equals(optionKey("Att.-Anzahl", option.label))) {
+                            return new FieldLayout(option.countFieldX + FIELD_PAD_X,
+                                    Math.max(4, option.countFieldW - FIELD_PAD_X * 2), RowInputType.COST_AMOUNT);
+                        }
+                    }
+                    case CHIPS -> {
+                    }
                 }
             }
         }

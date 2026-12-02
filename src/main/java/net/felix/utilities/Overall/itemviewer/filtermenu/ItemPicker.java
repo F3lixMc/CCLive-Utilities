@@ -5,6 +5,9 @@ import net.felix.utilities.Overall.itemviewer.search.CostNamePickerEntry;
 import net.felix.utilities.Overall.itemviewer.search.SearchFieldState;
 import net.felix.utilities.Overall.itemviewer.search.SearchSuggestions;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -14,8 +17,6 @@ import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimens
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_OPTION_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_PADDING;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_SCROLLBAR_GAP;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_SCROLLBAR_WIDTH;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.ROW_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.openPickerKey;
@@ -24,22 +25,20 @@ import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownW;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownX;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownY;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScroll;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarDragOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarDragging;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarThumbHeight;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarThumbTop;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarTrackBottom;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarTrackTop;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarTrackX;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerScrollbarVisible;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.scrollOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.commitInputFieldChange;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.optionKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.setInputFieldText;
 
 /**
- * Dropdown zur Auswahl von Item-Namen (Rendern, Scrollbar, Klick).
+ * Dropdown zur Auswahl von Item-Namen (Rendern, Scrollbar, Klick) im Kit-Stil.
  */
 public final class ItemPicker {
 
@@ -55,6 +54,8 @@ public final class ItemPicker {
 
     static void resetPickerScrollbarState() {
         pickerScrollOffset = 0;
+        pickerScroll.setScrollOffset(0);
+        pickerScroll.mouseReleased(0);
         pickerScrollbarDragging = false;
         pickerScrollbarDragOffset = 0;
         pickerScrollbarVisible = false;
@@ -88,9 +89,20 @@ public final class ItemPicker {
     }
 
     private static FilterOption findOptionForKey(String fieldKey) {
+        if (fieldKey == null) {
+            return null;
+        }
+        int separator = fieldKey.indexOf('\0');
+        if (separator < 0) {
+            return null;
+        }
+        String label = fieldKey.substring(separator + 1);
         for (FilterGroup group : groups) {
+            if (group.kind != FilterGroup.SectionKind.COST_ROWS) {
+                continue;
+            }
             for (FilterOption option : group.options) {
-                if (fieldKey.equals(optionKey(group.title, option.label))) {
+                if (label.equals(option.label)) {
                     return option;
                 }
             }
@@ -98,13 +110,9 @@ public final class ItemPicker {
         return null;
     }
 
-    static int clampPickerScrollOffset(int offset) {
-        int maxScroll = Math.max(0, pickerDropdownEntries.size() - PICKER_MAX_VISIBLE);
-        return Math.max(0, Math.min(offset, maxScroll));
-    }
-
-    private static boolean isMouseOverItemPickerDropdown(double mouseX, double mouseY) {
-        return mouseX >= pickerDropdownX && mouseX < pickerDropdownX + pickerDropdownW
+    static boolean isMouseOverItemPickerDropdown(double mouseX, double mouseY) {
+        return openPickerKey != null
+                && mouseX >= pickerDropdownX && mouseX < pickerDropdownX + pickerDropdownW
                 && mouseY >= pickerDropdownY && mouseY < pickerDropdownY + pickerDropdownH;
     }
 
@@ -121,27 +129,34 @@ public final class ItemPicker {
 
         List<CostNamePickerEntry> entries = getPickerEntries(openPickerKey);
         pickerDropdownEntries = entries;
+        int rowY = option.y - scrollOffset;
+        int anchorX = option.itemFieldX > 0 ? option.itemFieldX : option.pickerButtonX;
+
         if (entries.isEmpty()) {
-            int rowY = option.y - scrollOffset;
-            int listX = option.pickerButtonX;
-            int listY = rowY + ROW_HEIGHT;
-            int listW = Math.max(80, tr.width("Keine Einträge") + PICKER_PADDING * 2);
-            int listH = PICKER_OPTION_HEIGHT;
+            int listW = Math.max(100, tr.width("Keine Einträge") + PICKER_PADDING * 2 + 2);
+            int listH = PICKER_OPTION_HEIGHT + 2;
+            int listX = clampDropdownX(anchorX, listW, layout);
+            int listY = resolveDropdownY(rowY, option.height, listH, layout);
             pickerDropdownX = listX;
             pickerDropdownY = listY;
             pickerDropdownW = listW;
             pickerDropdownH = listH;
-            context.fill(listX, listY, listX + listW, listY + listH, 0xFF202020);
-            context.fill(listX, listY, listX + listW, listY + 1, 0xFF808080);
-            context.fill(listX, listY + listH - 1, listX + listW, listY + listH, 0xFF808080);
-            context.fill(listX, listY, listX + 1, listY + listH, 0xFF808080);
-            context.fill(listX + listW - 1, listY, listX + listW, listY + listH, 0xFF808080);
-            context.text(tr, "Keine Einträge", listX + PICKER_PADDING, listY + 3, 0xFFAAAAAA, false);
+            context.fill(listX, listY, listX + listW, listY + listH, UiTheme.PANEL);
+            UiPanel.drawBorder(context, listX, listY, listW, listH, UiTheme.ACCENT);
+            int textY = listY + 1 + (PICKER_OPTION_HEIGHT - tr.lineHeight) / 2;
+            context.text(tr, "Keine Einträge", listX + 1 + PICKER_PADDING, textY, UiTheme.TEXT_MUTED, false);
             return;
         }
 
-        pickerScrollOffset = clampPickerScrollOffset(pickerScrollOffset);
-        boolean scrollable = entries.size() > PICKER_MAX_VISIBLE;
+        int visibleCount = Math.min(PICKER_MAX_VISIBLE, entries.size());
+        int innerH = visibleCount * PICKER_OPTION_HEIGHT;
+        int listH = innerH + 2;
+        int totalContentH = entries.size() * PICKER_OPTION_HEIGHT;
+        pickerScroll.setViewHeight(innerH);
+        pickerScroll.setContentHeight(totalContentH);
+        boolean scrollable = pickerScroll.isScrollable();
+        int trackW = scrollable ? UiScrollArea.scrollbarWidth() + PICKER_SCROLLBAR_GAP : 0;
+
         int maxRowWidth = 0;
         for (CostNamePickerEntry entry : entries) {
             int rowWidth = tr.width(entry.name());
@@ -151,133 +166,138 @@ public final class ItemPicker {
             }
             maxRowWidth = Math.max(maxRowWidth, rowWidth);
         }
-        int listW = maxRowWidth + PICKER_PADDING * 2 + (scrollable ? PICKER_SCROLLBAR_WIDTH + PICKER_SCROLLBAR_GAP : 0);
-        int visibleCount = Math.min(PICKER_MAX_VISIBLE, entries.size());
-        int listH = visibleCount * PICKER_OPTION_HEIGHT;
-
-        int rowY = option.y - scrollOffset;
-        int listX = option.pickerButtonX;
-        int listY = rowY + ROW_HEIGHT;
-        if (listY + listH > layout.boxY + layout.boxHeight - 8) {
-            listY = rowY - listH;
-        }
-        if (listX + listW > layout.boxX + layout.boxWidth - 8) {
-            listX = Math.max(layout.boxX + 8, layout.boxX + layout.boxWidth - 8 - listW);
-        }
+        int minAnchorW = option.itemFieldW + PICKER_PADDING + option.pickerButtonW;
+        int desiredW = Math.max(minAnchorW, maxRowWidth + PICKER_PADDING * 2 + 2 + trackW);
+        int maxAllowedW = Math.max(80, layout.boxWidth - 16);
+        int listW = Math.min(desiredW, maxAllowedW);
+        int listX = clampDropdownX(anchorX, listW, layout);
+        int listY = resolveDropdownY(rowY, option.height, listH, layout);
 
         pickerDropdownX = listX;
         pickerDropdownY = listY;
         pickerDropdownW = listW;
         pickerDropdownH = listH;
 
-        context.fill(listX, listY, listX + listW, listY + listH, 0xFF202020);
-        context.fill(listX, listY, listX + listW, listY + 1, 0xFF808080);
-        context.fill(listX, listY + listH - 1, listX + listW, listY + listH, 0xFF808080);
-        context.fill(listX, listY, listX + 1, listY + listH, 0xFF808080);
-        context.fill(listX + listW - 1, listY, listX + listW, listY + listH, 0xFF808080);
+        context.fill(listX, listY, listX + listW, listY + listH, UiTheme.PANEL);
+        UiPanel.drawBorder(context, listX, listY, listW, listH, UiTheme.ACCENT);
 
-        int contentRight = listX + listW - (scrollable ? PICKER_SCROLLBAR_WIDTH + PICKER_SCROLLBAR_GAP : 0);
-        context.enableScissor(listX, listY, contentRight, listY + listH);
-        for (int i = 0; i < visibleCount; i++) {
-            int entryIndex = pickerScrollOffset + i;
-            if (entryIndex >= entries.size()) {
-                break;
+        int innerX = listX + 1;
+        int innerY = listY + 1;
+        int contentRight = listX + listW - 1 - trackW;
+        int listAreaW = Math.max(1, contentRight - innerX);
+        int scroll = pickerScroll.getScrollOffset();
+        pickerScrollOffset = scroll;
+
+        context.enableScissor(innerX, innerY, contentRight, innerY + innerH);
+        double mouseX = ViewerState.getLastMouseX();
+        double mouseY = ViewerState.getLastMouseY();
+        for (int i = 0; i < entries.size(); i++) {
+            int optionY = innerY + i * PICKER_OPTION_HEIGHT - scroll;
+            if (optionY + PICKER_OPTION_HEIGHT <= innerY || optionY >= innerY + innerH) {
+                continue;
             }
-            CostNamePickerEntry entry = entries.get(entryIndex);
-            int optionY = listY + i * PICKER_OPTION_HEIGHT;
-            boolean hovered = ViewerState.getLastMouseX() >= listX
-                    && ViewerState.getLastMouseX() < contentRight
-                    && ViewerState.getLastMouseY() >= optionY
-                    && ViewerState.getLastMouseY() < optionY + PICKER_OPTION_HEIGHT;
+            CostNamePickerEntry entry = entries.get(i);
+            boolean hovered = mouseX >= innerX && mouseX < contentRight
+                    && mouseY >= Math.max(innerY, optionY)
+                    && mouseY < Math.min(innerY + innerH, optionY + PICKER_OPTION_HEIGHT);
             if (hovered) {
-                context.fill(listX + 1, optionY, contentRight - 1, optionY + PICKER_OPTION_HEIGHT, 0xFF335588);
+                context.fill(innerX, optionY, contentRight, optionY + PICKER_OPTION_HEIGHT, UiTheme.SURFACE_HOVER);
             }
-            context.text(tr, entry.name(), listX + PICKER_PADDING, optionY + 3, entry.textColor(), false);
             String floorLabel = entry.floorLabel();
+            int floorReserve = floorLabel.isEmpty() ? 0 : PICKER_FLOOR_LABEL_GAP + tr.width(floorLabel);
+            int maxNameW = Math.max(10, listAreaW - PICKER_PADDING * 2 - floorReserve);
+            String shownName = trimToWidth(tr, entry.name(), maxNameW);
+            int textY = optionY + (PICKER_OPTION_HEIGHT - tr.lineHeight) / 2;
+            context.text(tr, shownName, innerX + PICKER_PADDING, textY, entry.textColor(), false);
             if (!floorLabel.isEmpty()) {
                 int floorWidth = tr.width(floorLabel);
-                context.text(tr, floorLabel, contentRight - PICKER_PADDING - floorWidth, optionY + 3,
+                context.text(tr, floorLabel, contentRight - PICKER_PADDING - floorWidth, textY,
                         PICKER_FLOOR_LABEL_COLOR, false);
             }
         }
         context.disableScissor();
 
         if (scrollable) {
-            int trackX = listX + listW - PICKER_SCROLLBAR_WIDTH - 1;
-            int trackTop = listY + 1;
-            int trackBottom = listY + listH - 1;
-            int maxScroll = entries.size() - PICKER_MAX_VISIBLE;
-            int thumbHeight = computePickerThumbHeight(listH, entries.size());
-            int thumbTravel = listH - 2 - thumbHeight;
-            int thumbTop = trackTop + (maxScroll == 0 ? 0 : thumbTravel * pickerScrollOffset / maxScroll);
-
+            int trackX = listX + listW - 1 - UiScrollArea.scrollbarWidth();
             pickerScrollbarVisible = true;
             pickerScrollbarTrackX = trackX;
-            pickerScrollbarTrackTop = trackTop;
-            pickerScrollbarTrackBottom = trackBottom;
-            pickerScrollbarThumbTop = thumbTop;
-            pickerScrollbarThumbHeight = thumbHeight;
-
-            context.fill(trackX, trackTop, trackX + PICKER_SCROLLBAR_WIDTH, trackBottom, 0xFF2A2A2A);
-            context.fill(trackX, trackTop, trackX + PICKER_SCROLLBAR_WIDTH, trackTop + 1, 0xFF606060);
-            context.fill(trackX, trackBottom - 1, trackX + PICKER_SCROLLBAR_WIDTH, trackBottom, 0xFF606060);
-            boolean thumbHovered = !pickerScrollbarDragging
-                    && ViewerState.getLastMouseX() >= trackX
-                    && ViewerState.getLastMouseX() < trackX + PICKER_SCROLLBAR_WIDTH
-                    && ViewerState.getLastMouseY() >= thumbTop
-                    && ViewerState.getLastMouseY() < thumbTop + thumbHeight;
-            int thumbColor = pickerScrollbarDragging ? 0xFFB0B0B0 : (thumbHovered ? 0xFFA0A0A0 : 0xFF909090);
-            context.fill(trackX + 1, thumbTop, trackX + PICKER_SCROLLBAR_WIDTH - 1, thumbTop + thumbHeight, thumbColor);
+            pickerScrollbarTrackTop = innerY;
+            pickerScrollbarTrackBottom = innerY + innerH;
+            pickerScroll.drawScrollbar(context, trackX, innerY, innerH);
         }
     }
 
-    private static int computePickerThumbHeight(int listH, int entryCount) {
-        return Math.max(8, (listH - 2) * PICKER_MAX_VISIBLE / entryCount);
+    private static int clampDropdownX(int desiredX, int listW, PanelLayout layout) {
+        int minX = layout.boxX + 4;
+        int maxX = Math.max(minX, layout.boxX + layout.boxWidth - 4 - listW);
+        return Math.max(minX, Math.min(desiredX, maxX));
     }
 
-    static void setPickerScrollFromThumbTop(int thumbTop) {
-        if (!pickerScrollbarVisible) {
-            return;
+    private static int resolveDropdownY(int rowY, int rowH, int listH, PanelLayout layout) {
+        int belowY = rowY + rowH + 1;
+        int panelBottomLimit = layout.boxY + layout.boxHeight - 4;
+        if (belowY + listH <= panelBottomLimit) {
+            return belowY;
         }
-        int trackHeight = pickerScrollbarTrackBottom - pickerScrollbarTrackTop;
-        int thumbHeight = pickerScrollbarThumbHeight;
-        int thumbTravel = trackHeight - thumbHeight;
-        int maxScroll = Math.max(0, pickerDropdownEntries.size() - PICKER_MAX_VISIBLE);
-        if (thumbTravel <= 0 || maxScroll <= 0) {
-            pickerScrollOffset = 0;
-            return;
+        int aboveY = rowY - listH - 1;
+        int minY = layout.boxY + UiPanel.TITLE_BAR_HEIGHT + 2;
+        return Math.max(minY, aboveY);
+    }
+
+    private static String trimToWidth(Font tr, String value, int maxWidth) {
+        if (value == null || maxWidth <= 0) {
+            return "";
         }
-        int target = thumbTop - pickerScrollbarTrackTop;
-        target = Math.max(0, Math.min(target, thumbTravel));
-        pickerScrollOffset = (int) ((long) target * maxScroll / thumbTravel);
-        pickerScrollOffset = clampPickerScrollOffset(pickerScrollOffset);
+        if (tr.width(value) <= maxWidth) {
+            return value;
+        }
+        String ellipsis = "...";
+        int ellipsisW = tr.width(ellipsis);
+        if (maxWidth <= ellipsisW) {
+            return tr.plainSubstrByWidth(value, maxWidth);
+        }
+        return tr.plainSubstrByWidth(value, maxWidth - ellipsisW) + ellipsis;
+    }
+
+    static boolean handlePickerScroll(double vertical) {
+        if (openPickerKey == null || !pickerScroll.isScrollable()) {
+            return false;
+        }
+        int delta = vertical > 0 ? -PICKER_OPTION_HEIGHT : PICKER_OPTION_HEIGHT;
+        pickerScroll.setScrollOffset(pickerScroll.getScrollOffset() + delta);
+        pickerScrollOffset = pickerScroll.getScrollOffset();
+        return true;
     }
 
     static boolean handlePickerScrollbarClick(double mouseX, double mouseY) {
         if (!pickerScrollbarVisible || openPickerKey == null) {
             return false;
         }
-        if (mouseX < pickerScrollbarTrackX || mouseX >= pickerScrollbarTrackX + PICKER_SCROLLBAR_WIDTH
-                || mouseY < pickerScrollbarTrackTop || mouseY >= pickerScrollbarTrackBottom) {
+        int trackH = pickerScrollbarTrackBottom - pickerScrollbarTrackTop;
+        if (pickerScroll.mouseClicked(mouseX, mouseY, 0, pickerScrollbarTrackX, pickerScrollbarTrackTop, trackH)) {
+            pickerScrollbarDragging = true;
+            pickerScrollOffset = pickerScroll.getScrollOffset();
+            return true;
+        }
+        return false;
+    }
+
+    static boolean handlePickerScrollbarDrag(double mouseX, double mouseY, int button) {
+        if (!pickerScrollbarDragging || button != 0) {
             return false;
         }
-        int maxScroll = Math.max(0, pickerDropdownEntries.size() - PICKER_MAX_VISIBLE);
-        if (maxScroll <= 0) {
-            return true;
-        }
+        int trackH = pickerScrollbarTrackBottom - pickerScrollbarTrackTop;
+        boolean handled = pickerScroll.mouseDragged(mouseX, mouseY, button, pickerScrollbarTrackTop, trackH);
+        pickerScrollOffset = pickerScroll.getScrollOffset();
+        return handled;
+    }
 
-        int thumbTop = pickerScrollbarThumbTop;
-        int thumbHeight = pickerScrollbarThumbHeight;
-        if (mouseY >= thumbTop && mouseY < thumbTop + thumbHeight) {
-            pickerScrollbarDragging = true;
-            pickerScrollbarDragOffset = (int) mouseY - thumbTop;
-            return true;
+    static boolean handlePickerScrollbarRelease(int button) {
+        if (!pickerScrollbarDragging || button != 0) {
+            return false;
         }
-
-        setPickerScrollFromThumbTop((int) mouseY - thumbHeight / 2);
-        pickerScrollbarDragging = true;
-        pickerScrollbarDragOffset = (int) mouseY - pickerScrollbarThumbTop;
-        return true;
+        pickerScrollbarDragging = false;
+        return pickerScroll.mouseReleased(button);
     }
 
     static boolean handleItemPickerDropdownClick(double mouseX, double mouseY) {
@@ -286,14 +306,15 @@ public final class ItemPicker {
         }
         if (pickerScrollbarVisible
                 && mouseX >= pickerScrollbarTrackX
-                && mouseX < pickerScrollbarTrackX + PICKER_SCROLLBAR_WIDTH) {
+                && mouseX < pickerScrollbarTrackX + UiScrollArea.scrollbarWidth()) {
             return true;
         }
         if (pickerDropdownEntries.isEmpty()) {
             return true;
         }
-        int relativeY = (int) mouseY - pickerDropdownY;
-        int clickedIndex = pickerScrollOffset + relativeY / PICKER_OPTION_HEIGHT;
+        int innerY = pickerDropdownY + 1;
+        int relativeY = (int) mouseY - innerY + pickerScroll.getScrollOffset();
+        int clickedIndex = relativeY / PICKER_OPTION_HEIGHT;
         if (clickedIndex < 0 || clickedIndex >= pickerDropdownEntries.size()) {
             return true;
         }
