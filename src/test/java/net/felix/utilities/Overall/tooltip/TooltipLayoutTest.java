@@ -148,6 +148,9 @@ class TooltipLayoutTest {
 		assertEquals(new Mouse(0, false), TooltipLayout.inlines(line("Linksklick: Nach Kit Suchen").runs()).getFirst());
 		assertEquals(new Mouse(1, false), TooltipLayout.inlines(line("Rechtsklick", " ", "zum vorherigen Filter.").runs()).getFirst());
 		assertEquals(3, TooltipLayout.inlines(line("Mit Shift+Linksklick öffnen").runs()).size());
+		List<Inline> shiftClick = TooltipLayout.inlines(line("[", "Shift-Klick", "] ", "Alles entfernen").runs());
+		assertEquals(new Mouse(0, true), shiftClick.getFirst());
+		assertEquals("Alles entfernen", TooltipLayout.text(((Text) shiftClick.get(1)).runs()));
 		assertEquals(1, TooltipLayout.inlines(line("Linksklicken").runs()).size());
 		assertEquals(new Key("I"), TooltipLayout.inlines(line("(Hotkey: I)").runs()).getFirst());
 	}

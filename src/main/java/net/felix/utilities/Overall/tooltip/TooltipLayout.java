@@ -114,7 +114,7 @@ public final class TooltipLayout {
 	}
 
 	private static final Pattern MOUSE = Pattern.compile(
-			"\\[\\s*(Shift\\s*\\+\\s*)?(Links|Rechts|Mittel|Maus)?klick\\s*](\\s*:)?\\s*"
+			"\\[\\s*(Shift\\s*[+-]?\\s*)?(Links|Rechts|Mittel|Maus)?klick\\s*](\\s*:)?\\s*"
 					+ "|(?<!\\p{L})(Shift\\s*[+-]?\\s*)?(Links|Rechts|Mittel)klick(?!\\p{L})(\\s*:)?\\s*",
 			Pattern.CASE_INSENSITIVE);
 	private static final Pattern HOTKEY = Pattern.compile("^\\s*\\(?(.*?)\\s*(?:mit )?Hotkey:\\s*([^)]+?)\\)?\\s*$");
@@ -248,7 +248,9 @@ public final class TooltipLayout {
 			addText(result, sub(runs, position, mouse.start()));
 			boolean shift = mouse.group(1) != null || mouse.group(4) != null;
 			String button = mouse.group(2) != null ? mouse.group(2) : mouse.group(5);
-			result.add(new Mouse(buttonIndex(button), shift));
+			// "[Shift-Klick]" without a button name means Shift + left click.
+			int index = button == null && shift ? 0 : buttonIndex(button);
+			result.add(new Mouse(index, shift));
 			position = mouse.end();
 		}
 		List<Run> rest = sub(runs, position, text.length());
