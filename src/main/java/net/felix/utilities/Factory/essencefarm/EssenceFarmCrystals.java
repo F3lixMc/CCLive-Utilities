@@ -97,19 +97,29 @@ public final class EssenceFarmCrystals {
 		return true;
 	}
 
-	/** Stores the target level the player typed. {@link Crystal#effectiveTarget()} ignores targets that are not above the current level. */
+	/**
+	 * Stores the target level the player typed and saves the file right away, because the main config screen only
+	 * saves its own config, not this file. {@link Crystal#effectiveTarget()} ignores targets that are not above the
+	 * current level.
+	 */
 	public static synchronized void setTarget(String name, int target) {
+		if (changeTarget(name, target)) {
+			save();
+		}
+	}
+
+	/** Changes the target in memory only; returns true if it changed. */
+	static synchronized boolean changeTarget(String name, int target) {
 		if (name == null || name.isBlank()) {
-			return;
+			return false;
 		}
 		Crystal crystal = get(name);
 		int clamped = Math.max(0, target);
 		if (crystal.target == clamped) {
-			return;
+			return false;
 		}
 		crystal.target = clamped;
-		// Save right away: the main config screen only saves its own config, not this file.
-		save();
+		return true;
 	}
 
 	public static synchronized void save() {
