@@ -81,7 +81,6 @@ public abstract class HandledScreenMixin {
         if (isSmithingInventory()) {
             renderSmithingFrames(context);
         }
-        renderMkUpgradeFrames(context);
         
         // Render the Hide Uncraftable button ONLY in blueprint inventories
         if (isBlueprintInventory()) {
@@ -207,6 +206,11 @@ public abstract class HandledScreenMixin {
             net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls.isOverlayOpen()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void cclive$drawItemMarkers(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        net.felix.utilities.Overall.ItemMarkers.draw(context, (AbstractContainerScreen<?>) (Object) this);
     }
     
     
@@ -703,16 +707,6 @@ public abstract class HandledScreenMixin {
         }
     }
     
-    /** Gleicher 1px-Rahmen wie die Schmiedegrade, in der Farbe von Titangeschmiedet. */
-    private void renderMkUpgradeFrames(GuiGraphicsExtractor context) {
-        try {
-            AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
-            net.felix.utilities.Factory.mklevel.MkUpgradeFrames.render(context, screen, leftPos, topPos);
-        } catch (Exception e) {
-            // Ignore rendering errors
-        }
-    }
-
     /**
      * Checks if the current screen is a smithing-related inventory that should show colored frames
      */
