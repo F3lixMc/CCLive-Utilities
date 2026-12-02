@@ -39,7 +39,7 @@ public final class ItemMarkers {
 		FULL_EXPERIENCE(config -> config.markFullExperienceItems, lore(ItemMarkers::hasFullExperience),
 				ItemMarkers::paintUpgrade, "Ausrüstung [Auswählen]", "Aufwerten"),
 		UPGRADABLE_CRYSTAL(config -> config.markUpgradableCrystals, lore(MkUpgradeCosts::costsFulfilled),
-				ItemMarkers::paintUpgrade, "Machtkristalle Verbessern");
+				ItemMarkers::paintUpgradeLeft, "Machtkristalle Verbessern");
 
 		private final Predicate<CCLiveUtilitiesConfig> enabled;
 		private final Predicate<ItemStack> condition;
@@ -125,11 +125,21 @@ public final class ItemMarkers {
 		drawEquippedBadge(graphics, slotX + 9, slotY - 3);
 	}
 
+	/** Bobbing arrow in the bottom right corner. */
 	private static void paintUpgrade(GuiGraphicsExtractor graphics, int slotX, int slotY) {
+		paintArrow(graphics, slotX + 8, slotY + 8);
+	}
+
+	/** Bobbing arrow in the bottom left corner (power crystal upgrade menu). */
+	private static void paintUpgradeLeft(GuiGraphicsExtractor graphics, int slotX, int slotY) {
+		paintArrow(graphics, slotX - 1, slotY + 8);
+	}
+
+	private static void paintArrow(GuiGraphicsExtractor graphics, int x, int y) {
 		double bob = Math.sin(Util.getMillis() / 1000.0 * 4);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(0, (float) bob);
-		drawBadge(graphics, ARROW, GOLD, slotX + 8, slotY + 8);
+		drawBadge(graphics, ARROW, GOLD, x, y);
 		graphics.pose().popMatrix();
 	}
 
