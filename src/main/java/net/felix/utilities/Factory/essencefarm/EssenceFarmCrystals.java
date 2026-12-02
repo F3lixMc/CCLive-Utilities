@@ -102,7 +102,14 @@ public final class EssenceFarmCrystals {
 		if (name == null || name.isBlank()) {
 			return;
 		}
-		get(name).target = Math.max(0, target);
+		Crystal crystal = get(name);
+		int clamped = Math.max(0, target);
+		if (crystal.target == clamped) {
+			return;
+		}
+		crystal.target = clamped;
+		// Save right away: the main config screen only saves its own config, not this file.
+		save();
 	}
 
 	public static synchronized void save() {

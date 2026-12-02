@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Settings of the essence farm planner: target level per power crystal, drop chance, auto detection.
- * Opened from the F6 detail menu; the groups are also part of the "Fabrik" category of the main config screen.
+ * Opened from the F6 detail menu; the same category is also the "Essenzen-Farmplan" tab of the main config screen.
  */
 public final class EssenceFarmSettingsScreen {
 
@@ -33,8 +33,8 @@ public final class EssenceFarmSettingsScreen {
 				.generateScreen(parent);
 	}
 
-	/** Built fresh on every open so each label shows the crystal level from the current session. */
-	private static ConfigCategory category() {
+	/** Built fresh on every open so each label shows the crystal level from the current session. Also a tab of the main config screen. */
+	public static ConfigCategory category() {
 		return ConfigCategory.createBuilder()
 				.name(Component.literal("Essenzen-Farmplan"))
 				.groups(groups())
