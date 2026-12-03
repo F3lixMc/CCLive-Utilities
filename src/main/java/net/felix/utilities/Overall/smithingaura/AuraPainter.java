@@ -7,6 +7,8 @@ package net.felix.utilities.Overall.smithingaura;
 final class AuraPainter {
 	private static final float TAU = (float) (Math.PI * 2);
 	private static final int WHITE = 0xFFFFFF;
+	/** Half of the 18x18 slot. Shimmer is clipped to this square. */
+	private static final float SLOT_HALF = 9f;
 
 	/** Receives triangles that are always wound counterclockwise on screen. */
 	interface Sink {
@@ -21,9 +23,20 @@ final class AuraPainter {
 	private final int seed;
 	private final float x;
 	private final float y;
+	/** 0..1 factors from the two config sliders. */
+	private final float auraIntensity;
+	private final float slotIntensity;
+	/** While set, triangles are clamped to the slot square. Used by shimmer only. */
+	private boolean clipToSlot;
+
+	/** Full intensity. */
+	AuraPainter(Sink sink, ItemSmithingState state, int color, boolean rainbow, float time, int seed, float x, float y) {
+		this(sink, state, color, rainbow, time, seed, x, y, 1, 1);
+	}
 
 	/** {@code x}/{@code y}: center of the effect. {@code time} in seconds. */
-	AuraPainter(Sink sink, ItemSmithingState state, int color, boolean rainbow, float time, int seed, float x, float y) {
+	AuraPainter(Sink sink, ItemSmithingState state, int color, boolean rainbow, float time, int seed, float x, float y,
+			float auraIntensity, float slotIntensity) {
 		this.sink = sink;
 		this.state = state;
 		this.color = color;
@@ -33,64 +46,58 @@ final class AuraPainter {
 		this.seed = seed;
 		this.x = x;
 		this.y = y;
+		this.auraIntensity = Math.clamp(auraIntensity, 0, 1);
+		this.slotIntensity = Math.clamp(slotIntensity, 0, 1);
 	}
 
 	// ---- Slot decoration (normal blending) ----
 
 	void slotPlate() {
+		float k = slotIntensity;
 		int dark = mix(0x08080C, color, 0.22f);
 		int bright = mix(0x101018, color, state == ItemSmithingState.TITAN ? 0.45f : 0.6f);
 		boolean fromTop = state == ItemSmithingState.FROST || state == ItemSmithingState.LIGHTNING;
-		int top = argb(fromTop ? bright : dark, 0.85f);
-		int bottom = argb(fromTop ? dark : bright, 0.85f);
+		int top = argb(fromTop ? bright : dark, 0.85f * k);
+		int bottom = argb(fromTop ? dark : bright, 0.85f * k);
 		if (state == ItemSmithingState.STAR) {
-			top = argb(0x070317, 0.94f);
-			bottom = argb(0x240A48, 0.94f);
+			top = argb(0x070317, 0.94f * k);
+			bottom = argb(0x240A48, 0.94f * k);
 		}
 		quad(-8, -8, top, -8, 8, bottom, 8, 8, bottom, 8, -8, top);
 		for (int i = 0; i < 4; i++) {
-			edge(i, argb(edgeColor(i / 4f), 1), argb(edgeColor((i + 1) / 4f), 1), 8, 1);
+			edge(i, argb(edgeColor(i / 4f), k), argb(edgeColor((i + 1) / 4f), k), 8, 1);
 		}
+		// Lava, dragon and titan only have their flame/shimmer animation here: no spikes, claws or plates.
 		switch (state) {
 			case FROST -> {
 				// Ice shards growing in from the corners.
-				int tip = argb(mix(color, WHITE, 0.75f), 0.95f);
-				int base = argb(mix(color, WHITE, 0.3f), 0.95f);
+				int tip = argb(mix(color, WHITE, 0.75f), 0.95f * k);
+				int base = argb(mix(color, WHITE, 0.3f), 0.95f * k);
 				for (int i = 0; i < 4; i++) {
 					corner(i, 8, 8, base, 2, 8, base, 7, 6, tip);
 					corner(i, 8, 8, base, 8, 1, base, 6, 6, tip);
 				}
 			}
-			case TITAN -> {
-				// Steel corner plates with rivets.
-				int steel = argb(mix(color, 0xD8E2E8, 0.55f), 1);
-				int shade = argb(mix(color, 0x20282C, 0.5f), 1);
-				for (int i = 0; i < 4; i++) {
-					corner(i, 9, 9, steel, 3, 9, shade, 9, 3, shade);
-					diamond(cornerX(i) * 7, cornerY(i) * 7, 1, argb(WHITE, 0.95f));
-				}
-			}
 			case DEMON -> {
 				// Fangs at the bottom.
 				for (int i = 2; i < 4; i++) {
-					corner(i, 9, 8, argb(mix(color, WHITE, 0.35f), 1),
-							9, 6, argb(color, 1), 4, 8, argb(mix(color, 0, 0.5f), 1));
+					corner(i, 9, 8, argb(mix(color, WHITE, 0.35f), k),
+							9, 6, argb(color, k), 4, 8, argb(mix(color, 0, 0.5f), k));
 				}
 			}
 			case LIGHTNING -> {
 				for (int i = 0; i < 4; i++) {
-					corner(i, 9, 9, argb(WHITE, 1), 4, 9, argb(color, 1), 9, 4, argb(color, 1));
+					corner(i, 9, 9, argb(WHITE, k), 4, 9, argb(color, k), 9, 4, argb(color, k));
 				}
 			}
 			case STAR -> {
 				for (int i = 0; i < 4; i++) {
 					int tint = edgeColor(i / 4f);
-					edge(i, argb(tint, 0.55f), argb(edgeColor((i + 1) / 4f), 0.55f), 9, 1);
-					star(cornerX(i) * 8, cornerY(i) * 8, 2.8f + 0.6f * wave(1.1f, i), 0, mix(tint, WHITE, 0.6f), 1);
+					edge(i, argb(tint, 0.55f * k), argb(edgeColor((i + 1) / 4f), 0.55f * k), 9, 1);
+					star(cornerX(i) * 8, cornerY(i) * 8, 2.8f + 0.6f * wave(1.1f, i), 0, mix(tint, WHITE, 0.6f), k);
 				}
 			}
-			case LAVA, DRAGON -> {
-				// Plate and frame only.
+			default -> {
 			}
 		}
 	}
@@ -98,72 +105,68 @@ final class AuraPainter {
 	// ---- Aura behind the item (additive blending) ----
 
 	void auraBack(float strength) {
+		float aura = strength * auraIntensity;
+		float slot = strength * slotIntensity;
 		float pulse = 0.5f + 0.5f * wave(0.5f, 0);
 		if (state == ItemSmithingState.STAR) {
 			starBack(strength, pulse);
 			return;
 		}
-		glow(0, 0, 9, color, (0.22f + 0.1f * pulse) * strength);
+		glow(0, 0, 9, color, (0.22f + 0.1f * pulse) * aura);
 		switch (state) {
-			case LAVA -> glow(0, 5, 7, 0xFF7A18, 0.4f * strength);
-			case DRAGON -> rays(6, 8, 0.25f, 0.28f * strength);
+			case LAVA -> glow(0, 5, 7, 0xFF7A18, 0.4f * aura);
+			case DRAGON -> rays(6, 8, 0.25f, 0.28f * slot);
 			case DEMON -> {
 				for (int i = 0; i < 6; i++) {
 					float angle = -time * 1.3f + i * TAU / 6;
 					float radius = 4 + 1.5f * wave(0.4f, i);
-					glow(cos(angle) * radius, sin(angle) * radius, 5, i % 2 == 0 ? color : 0x5A00FF, 0.36f * strength);
+					glow(cos(angle) * radius, sin(angle) * radius, 5, i % 2 == 0 ? color : 0x5A00FF, 0.36f * aura);
 				}
 			}
 			case LIGHTNING -> {
 				float flash = Math.max(0, wave(1.7f, 1) * wave(2.9f, 2));
-				glow(0, 0, 9, WHITE, 0.45f * flash * strength);
+				glow(0, 0, 9, WHITE, 0.45f * flash * aura);
 			}
-			case TITAN -> rays(4, 8, 0.35f, 0.3f * strength);
-			case FROST -> rays(6, 8, 0.12f, 0.25f * strength);
+			case TITAN -> rays(4, 8, 0.35f, 0.3f * slot);
+			case FROST -> rays(6, 8, 0.12f, 0.25f * slot);
 			default -> {
 			}
 		}
 	}
 
 	private void starBack(float strength, float pulse) {
-		glow(0, 0, 11, edgeColor(0), (0.3f + 0.12f * pulse) * strength);
-		rays(9, 10.5f, 0.55f, 0.6f * strength);
-		rays(7, 8, -0.8f, 0.4f * strength);
+		float aura = strength * auraIntensity;
+		float slot = strength * slotIntensity;
+		glow(0, 0, 11, edgeColor(0), (0.3f + 0.12f * pulse) * aura);
+		rays(9, 10.5f, 0.55f, 0.6f * slot);
+		rays(7, 8, -0.8f, 0.4f * slot);
 		float phase = fract(time * 0.65f);
-		ring(2 + 8 * phase, 1.2f, edgeColor(phase), (1 - phase) * 0.8f * strength);
+		ring(2 + 8 * phase, 1.2f, edgeColor(phase), (1 - phase) * 0.8f * slot);
 	}
 
 	// ---- Particles in front of the item (additive blending) ----
 
 	void auraFront(float strength) {
+		float s = strength * slotIntensity;
 		switch (state) {
 			case FROST -> {
 				for (int i = 0; i < 6; i++) {
 					float phase = fract(time * 0.28f + random(seed, i));
 					float px = -10 + 20 * random(seed, i + 10) + 1.5f * wave(0.5f, i);
-					star(px, -11 + 22 * phase, 1.9f, time * 0.6f + i, mix(color, WHITE, 0.7f), fade(phase) * 0.9f * strength);
+					star(px, -11 + 22 * phase, 1.9f, time * 0.6f + i, mix(color, WHITE, 0.7f), fade(phase) * 0.9f * s);
 				}
-				glimmer(3, 0.45f, strength);
 			}
-			case LAVA -> embers(7, 0xFFB040, strength);
-			case TITAN -> {
-				// Sheen sweeping diagonally across the item.
-				float phase = fract(time * 0.4f);
-				if (phase < 0.5f) {
-					sheen(-7 + 28 * phase, 0.5f * fade(phase * 2) * strength);
-				}
-				glimmer(4, 0.6f, strength);
-			}
+			case LAVA -> embers(7, 0xFFB040, s);
 			case DRAGON -> {
-				embers(9, mix(color, 0xFFE060, 0.4f), strength);
-				orbit(2, 10.5f, 1.6f, 2.6f, strength);
+				embers(9, mix(color, 0xFFE060, 0.4f), s);
+				orbit(2, 10.5f, 1.6f, 2.6f, s);
 			}
 			case DEMON -> {
 				for (int i = 0; i < 7; i++) {
 					float phase = fract(time * 0.45f + random(seed, i));
 					float angle = TAU * random(seed, i + 20) + phase * 2.5f;
 					float radius = 12 * (1 - phase);
-					glow(cos(angle) * radius, sin(angle) * radius, 1.6f, mix(color, WHITE, 0.3f), fade(phase) * strength);
+					glow(cos(angle) * radius, sin(angle) * radius, 1.6f, mix(color, WHITE, 0.3f), fade(phase) * s);
 				}
 			}
 			case LIGHTNING -> {
@@ -171,24 +174,43 @@ final class AuraPainter {
 				for (int i = 0; i < 3; i++) {
 					// Every bolt is lit about half of the time and jumps to a new place per frame.
 					if (random(seed + frame, i) < 0.5f) {
-						bolt(frame * 7 + i, strength);
+						bolt(frame * 7 + i, s);
 					}
 				}
-				glimmer(3, 1.1f, strength);
 			}
 			case STAR -> {
-				orbit(4, 9, 1.5f, 2.6f, strength);
-				orbit(3, 10.5f, -1.1f, 2, strength * 0.9f);
-				glimmer(9, 0.8f, strength);
+				orbit(4, 9, 1.5f, 2.6f, s);
+				orbit(3, 10.5f, -1.1f, 2, s * 0.9f);
 				for (int i = 0; i < 8; i++) {
 					float phase = fract(time * 0.55f + random(seed, i + 30));
 					float angle = TAU * random(seed, i + 40);
 					float radius = 4 + 7 * phase;
 					line(cos(angle) * radius, sin(angle) * radius, cos(angle) * (radius - 2), sin(angle) * (radius - 2),
-							0.7f, mix(edgeColor(phase), WHITE, 0.4f), fade(phase) * strength, 0);
+							0.7f, mix(edgeColor(phase), WHITE, 0.4f), fade(phase) * s, 0);
 				}
 				float flare = Math.max(0, wave(0.35f, 3));
-				star(0, 0, 6 + 4 * flare, 0.2f * wave(0.2f, 0), WHITE, 0.4f * flare * strength);
+				star(0, 0, 6 + 4 * flare, 0.2f * wave(0.2f, 0), WHITE, 0.4f * flare * s);
+			}
+		}
+		auraShimmer(strength);
+	}
+
+	/** Sparkles (and Titan's sheen). Clipped to the slot, unlike embers that may rise above it. */
+	void auraShimmer(float strength) {
+		float s = strength * slotIntensity;
+		switch (state) {
+			case FROST -> glimmer(3, 0.45f, s);
+			case TITAN -> {
+				// Sheen sweeping diagonally across the item.
+				float phase = fract(time * 0.4f);
+				if (phase < 0.5f) {
+					sheen(-7 + 28 * phase, 0.5f * fade(phase * 2) * s);
+				}
+				glimmer(4, 0.6f, s);
+			}
+			case LIGHTNING -> glimmer(3, 1.1f, s);
+			case STAR -> glimmer(9, 0.8f, s);
+			default -> {
 			}
 		}
 	}
@@ -204,13 +226,14 @@ final class AuraPainter {
 
 	/** Soft spot for models without an outline (shield, trident). */
 	void surfaceGlow(float radius, int index, float strength) {
-		glow(0, 0, radius, contourColor(index / 12f), strength * (0.75f + 0.25f * wave(0.7f, index)));
+		glow(0, 0, radius, contourColor(index / 12f),
+				strength * auraIntensity * (0.75f + 0.25f * wave(0.7f, index)));
 	}
 
 	/** Particle that starts at a point on the outline of the item in the hand. */
 	void contourParticle(int index, float strength) {
 		float phase = fract(time * (0.35f + 0.3f * random(seed, index + 5)) + random(seed, index));
-		float alpha = fade(phase) * strength;
+		float alpha = fade(phase) * strength * auraIntensity;
 		int bright = mix(contourColor(index / 12f), WHITE, 0.5f);
 		switch (state) {
 			case FROST -> star(1.5f * wave(0.4f, index), 5 * phase, 1.3f, time + index, bright, alpha);
@@ -281,21 +304,37 @@ final class AuraPainter {
 	}
 
 	private void glimmer(int count, float speed, float strength) {
-		for (int i = 0; i < count; i++) {
-			float cycle = time * speed + random(seed, i + 60);
-			int round = (int) Math.floor(cycle);
-			float phase = cycle - round;
-			float px = -10 + 20 * random(seed + round * 31, i + 70);
-			float py = -10 + 20 * random(seed + round * 31, i + 80);
-			star(px, py, 3.2f * fade(phase), 0, mix(edgeColor(i / (float) count), WHITE, 0.6f), fade(phase) * strength);
-		}
+		clipToSlot(() -> {
+			for (int i = 0; i < count; i++) {
+				float cycle = time * speed + random(seed, i + 60);
+				int round = (int) Math.floor(cycle);
+				float phase = cycle - round;
+				float px = -10 + 20 * random(seed + round * 31, i + 70);
+				float py = -10 + 20 * random(seed + round * 31, i + 80);
+				star(px, py, 3.2f * fade(phase), 0, mix(edgeColor(i / (float) count), WHITE, 0.6f),
+						fade(phase) * strength);
+			}
+		});
 	}
 
 	private void sheen(float center, float alpha) {
-		int light = argb(WHITE, alpha);
-		int clear = argb(WHITE, 0);
-		quad(center - 5, 8, clear, center - 3, 8, light, center + 5, -8, light, center + 3, -8, clear);
-		quad(center - 3, 8, light, center - 1, 8, clear, center + 7, -8, clear, center + 5, -8, light);
+		clipToSlot(() -> {
+			int light = argb(WHITE, alpha);
+			int clear = argb(WHITE, 0);
+			quad(center - 5, 8, clear, center - 3, 8, light, center + 5, -8, light, center + 3, -8, clear);
+			quad(center - 3, 8, light, center - 1, 8, clear, center + 7, -8, clear, center + 5, -8, light);
+		});
+	}
+
+	/** Runs drawing with every triangle clamped to the 18x18 slot, so shimmer cannot spill over. */
+	private void clipToSlot(Runnable body) {
+		boolean previous = clipToSlot;
+		clipToSlot = true;
+		try {
+			body.run();
+		} finally {
+			clipToSlot = previous;
+		}
 	}
 
 	private void bolt(int variant, float strength) {
@@ -388,10 +427,6 @@ final class AuraPainter {
 		quad(x1 + nx, y1 + ny, c1, x1 - nx, y1 - ny, c1, x2 - nx, y2 - ny, c2, x2 + nx, y2 + ny, c2);
 	}
 
-	private void diamond(float px, float py, float size, int argb) {
-		quad(px - size, py, argb, px, py + size, argb, px + size, py, argb, px, py - size, argb);
-	}
-
 	/** Side 0 = top, then clockwise. {@code inset} is the distance of the inner border from the center. */
 	private void edge(int side, int from, int to, float inset, float width) {
 		float outer = inset + width;
@@ -428,12 +463,120 @@ final class AuraPainter {
 		if (((c1 | c2 | c3) >>> 24) == 0) {
 			return;
 		}
+		if (clipToSlot) {
+			clipAndEmit(x1, y1, c1, x2, y2, c2, x3, y3, c3);
+			return;
+		}
+		emit(x1, y1, c1, x2, y2, c2, x3, y3, c3);
+	}
+
+	/** Clips a shimmer triangle to the slot and fans the resulting polygon out as triangles. */
+	private void clipAndEmit(float x1, float y1, int c1, float x2, float y2, int c2, float x3, float y3, int c3) {
+		// Keep the input winding consistent, so the clipped polygon can be fanned from its first vertex.
+		float cross = (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
+		if (cross > 0) {
+			float swapX = x2;
+			float swapY = y2;
+			int swapColor = c2;
+			x2 = x3;
+			y2 = y3;
+			c2 = c3;
+			x3 = swapX;
+			y3 = swapY;
+			c3 = swapColor;
+		}
+		float[] xs = new float[MAX_CLIP_VERTICES];
+		float[] ys = new float[MAX_CLIP_VERTICES];
+		int[] colors = new int[MAX_CLIP_VERTICES];
+		int count = clipTriangle(xs, ys, colors, SLOT_HALF, x1, y1, c1, x2, y2, c2, x3, y3, c3);
+		for (int i = 1; i + 1 < count; i++) {
+			emit(xs[0], ys[0], colors[0], xs[i], ys[i], colors[i], xs[i + 1], ys[i + 1], colors[i + 1]);
+		}
+	}
+
+	/** Emits a triangle with the winding the GUI pipeline expects. */
+	private void emit(float x1, float y1, int c1, float x2, float y2, int c2, float x3, float y3, int c3) {
 		float cross = (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
 		if (cross > 0) {
 			sink.triangle(x + x1, y + y1, c1, x + x3, y + y3, c3, x + x2, y + y2, c2);
 		} else {
 			sink.triangle(x + x1, y + y1, c1, x + x2, y + y2, c2, x + x3, y + y3, c3);
 		}
+	}
+
+	/** A triangle clipped by a square gains at most one vertex per side. */
+	private static final int MAX_CLIP_VERTICES = 7;
+
+	/**
+	 * Sutherland-Hodgman clip of one triangle against {@code [-half, half]^2}. Writes the resulting
+	 * polygon (0 to 7 vertices) clockwise into the arrays and interpolates colors along cut edges.
+	 * The arrays must hold at least {@link #MAX_CLIP_VERTICES} entries.
+	 */
+	static int clipTriangle(float[] outX, float[] outY, int[] outColor, float half,
+			float x1, float y1, int c1, float x2, float y2, int c2, float x3, float y3, int c3) {
+		outX[0] = x1;
+		outY[0] = y1;
+		outColor[0] = c1;
+		outX[1] = x2;
+		outY[1] = y2;
+		outColor[1] = c2;
+		outX[2] = x3;
+		outY[2] = y3;
+		outColor[2] = c3;
+		float[] tx = new float[MAX_CLIP_VERTICES];
+		float[] ty = new float[MAX_CLIP_VERTICES];
+		int[] tc = new int[MAX_CLIP_VERTICES];
+		int count = 3;
+		count = clipEdge(outX, outY, outColor, count, true, -half, true, tx, ty, tc);
+		count = clipEdge(tx, ty, tc, count, true, half, false, outX, outY, outColor);
+		count = clipEdge(outX, outY, outColor, count, false, -half, true, tx, ty, tc);
+		return clipEdge(tx, ty, tc, count, false, half, false, outX, outY, outColor);
+	}
+
+	/** Clips one polygon edge pair against a single axis-aligned plane. */
+	private static int clipEdge(float[] srcX, float[] srcY, int[] srcColor, int count, boolean xAxis, float limit,
+			boolean keepGreater, float[] outX, float[] outY, int[] outColor) {
+		int written = 0;
+		for (int i = 0; i < count; i++) {
+			int previous = (i + count - 1) % count;
+			float prevX = srcX[previous];
+			float prevY = srcY[previous];
+			int prevColor = srcColor[previous];
+			float curX = srcX[i];
+			float curY = srcY[i];
+			int curColor = srcColor[i];
+			float prevValue = xAxis ? prevX : prevY;
+			float curValue = xAxis ? curX : curY;
+			boolean prevInside = keepGreater ? prevValue >= limit : prevValue <= limit;
+			boolean curInside = keepGreater ? curValue >= limit : curValue <= limit;
+			if (prevInside != curInside) {
+				float t = (limit - prevValue) / (curValue - prevValue);
+				outX[written] = prevX + (curX - prevX) * t;
+				outY[written] = prevY + (curY - prevY) * t;
+				outColor[written] = lerpColor(prevColor, curColor, t);
+				written++;
+			}
+			if (curInside) {
+				outX[written] = curX;
+				outY[written] = curY;
+				outColor[written] = curColor;
+				written++;
+			}
+		}
+		return written;
+	}
+
+	/** Linear ARGB interpolation, including alpha. */
+	static int lerpColor(int from, int to, float t) {
+		int a = lerpChannel(from >>> 24, to >>> 24, t);
+		int r = lerpChannel(from >> 16 & 255, to >> 16 & 255, t);
+		int g = lerpChannel(from >> 8 & 255, to >> 8 & 255, t);
+		int b = lerpChannel(from & 255, to & 255, t);
+		return a << 24 | r << 16 | g << 8 | b;
+	}
+
+	private static int lerpChannel(int from, int to, float t) {
+		return Math.clamp(Math.round(from + (to - from) * t), 0, 255);
 	}
 
 	private int edgeColor(float position) {

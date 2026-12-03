@@ -955,6 +955,12 @@ public class CCLiveUtilitiesConfig {
     public boolean smithingAuraEnabled = true; // Slot decoration and item aura by smithing state
 
     @SerialEntry
+    public int smithingAuraIntensity = 100; // Percent: item contour and aura
+
+    @SerialEntry
+    public int smithingSlotIntensity = 100; // Percent: slot decoration and particles
+
+    @SerialEntry
     public boolean smithingAuraArmorEnabled = true; // Aura around worn armor
 
     @SerialEntry
@@ -2264,6 +2270,18 @@ public class CCLiveUtilitiesConfig {
                                         .description(OptionDescription.of(Component.literal("Dekoriert Slots und Items in jedem Inventar, in der Hotbar und am Mauszeiger passend zum Schmiedezustand. Ersetzt die Schmiedezustand-Rahmen und nutzt deren Farben")))
                                         .binding(true, () -> HANDLER.instance().smithingAuraEnabled, newVal -> HANDLER.instance().smithingAuraEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Aura-Intensität"))
+                                        .description(OptionDescription.of(Component.literal("Stärke der Item-Kontur und Aura in Prozent. 0 blendet sie aus")))
+                                        .binding(100, () -> HANDLER.instance().smithingAuraIntensity, newVal -> HANDLER.instance().smithingAuraIntensity = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Slot-Effekt-Intensität"))
+                                        .description(OptionDescription.of(Component.literal("Stärke der Slot-Deko, Flammen, Glut, Strahlen und Sterne in Prozent. 0 blendet sie aus")))
+                                        .binding(100, () -> HANDLER.instance().smithingSlotIntensity, newVal -> HANDLER.instance().smithingSlotIntensity = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
                                         .build())
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Aura in der Hand"))

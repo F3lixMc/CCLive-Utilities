@@ -152,6 +152,15 @@ public final class SmithingAura {
 		if (entries.isEmpty()) {
 			return;
 		}
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		float auraIntensity = Math.clamp(config.smithingAuraIntensity / 100f, 0, 1);
+		float slotIntensity = Math.clamp(config.smithingSlotIntensity / 100f, 0, 1);
+		// Nothing to draw at zero intensity; an element with no vertices would be an invalid mesh.
+		boolean usesAura = layer == Layer.BACK || layer == Layer.CONTOUR;
+		boolean usesSlot = layer == Layer.PLATE || layer == Layer.BACK || layer == Layer.FRONT;
+		if ((!usesAura || auraIntensity <= 0) && (!usesSlot || slotIntensity <= 0)) {
+			return;
+		}
 		int x1 = Integer.MAX_VALUE;
 		int y1 = Integer.MAX_VALUE;
 		int x2 = Integer.MIN_VALUE;
@@ -164,15 +173,16 @@ public final class SmithingAura {
 		}
 		Matrix3x2f pose = new Matrix3x2f(graphics.pose());
 		ScreenRectangle bounds = new ScreenRectangle(x1, y1, x2 - x1, y2 - y1).transformMaxBounds(pose);
-		graphics.guiRenderState.addGuiElement(new Element(List.copyOf(entries), layer, pose, bounds, seconds(), new HashMap<>()));
+		graphics.guiRenderState.addGuiElement(new Element(List.copyOf(entries), layer, pose, bounds, seconds(),
+				auraIntensity, slotIntensity, new HashMap<>()));
 	}
 
 	/**
 	 * {@code atlasItems}: last known places in the item atlas. LabyMod draws some frames again from the elements of an
-	 * earlier one, without handing in the items again.
+	 * earlier one, without handing in the items again. Intensities are captured with the frame, so a replay keeps them.
 	 */
 	private record Element(List<Entry> entries, Layer layer, Matrix3x2f pose, ScreenRectangle bounds, float time,
-			Map<Entry, ItemContour.AtlasItem> atlasItems)
+			float auraIntensity, float slotIntensity, Map<Entry, ItemContour.AtlasItem> atlasItems)
 			implements GuiElementRenderState {
 
 		@Override
@@ -181,7 +191,9 @@ public final class SmithingAura {
 				buildContour(consumer);
 				return;
 			}
+			int[] triangles = {0};
 			AuraPainter.Sink sink = (x1, y1, c1, x2, y2, c2, x3, y3, c3) -> {
+				triangles[0]++;
 				// The GUI pipelines draw quads, so a triangle repeats its last corner.
 				consumer.addVertexWith2DPose(pose, x1, y1).setColor(c1);
 				consumer.addVertexWith2DPose(pose, x2, y2).setColor(c2);
@@ -191,13 +203,19 @@ public final class SmithingAura {
 			boolean rainbow = CCLiveUtilitiesConfig.HANDLER.instance().sternengeschmiedetRainbow;
 			for (Entry entry : entries) {
 				AuraPainter painter = new AuraPainter(sink, entry.state, entry.state.color(), rainbow, time,
-						entry.seed, entry.x, entry.y);
+						entry.seed, entry.x, entry.y, auraIntensity, slotIntensity);
 				switch (layer) {
 					case PLATE -> painter.slotPlate();
 					case BACK -> painter.auraBack(0.8f);
 					case FRONT -> painter.auraFront(0.9f);
 					default -> {
 					}
+				}
+			}
+			if (triangles[0] == 0) {
+				// At 0 % a layer can be empty. An empty mesh is not allowed, so add an invisible quad.
+				for (int i = 0; i < 4; i++) {
+					consumer.addVertexWith2DPose(pose, 0, 0).setColor(0);
 				}
 			}
 		}
@@ -214,9 +232,10 @@ public final class SmithingAura {
 			for (Entry entry : entries) {
 				ItemContour.AtlasItem item = atlasItem(entry);
 				if (item != null) {
-					AuraPainter painter = new AuraPainter(null, entry.state, entry.state.color(), rainbow, time, entry.seed, 0, 0);
+					AuraPainter painter = new AuraPainter(null, entry.state, entry.state.color(), rainbow, time, entry.seed,
+							0, 0, auraIntensity, slotIntensity);
 					ItemContour.drawGui(consumer, item, entry.x - 8, entry.y - 8, entry.state == ItemSmithingState.STAR,
-							painter.contourPulse(), painter::contourColor);
+							painter.contourPulse() * auraIntensity, painter::contourColor);
 				}
 			}
 		}
@@ -332,19 +351,32 @@ public final class SmithingAura {
 			return;
 		}
 		boolean star = state == ItemSmithingState.STAR;
-		boolean rainbow = CCLiveUtilitiesConfig.HANDLER.instance().sternengeschmiedetRainbow;
-		AuraPainter contour = new AuraPainter(null, state, state.color(), rainbow, seconds(), 300, 0, 0);
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		boolean rainbow = config.sternengeschmiedetRainbow;
+		float auraIntensity = Math.clamp(config.smithingAuraIntensity / 100f, 0, 1);
+		float slotIntensity = Math.clamp(config.smithingSlotIntensity / 100f, 0, 1);
+		if (auraIntensity <= 0) {
+			return;
+		}
+		AuraPainter contour = new AuraPainter(null, state, state.color(), rainbow, seconds(), 300, 0, 0,
+				auraIntensity, slotIntensity);
 		boolean outlined = ItemContour.submitHeld(renderState, poseStack, collector, star, radius, view,
-				contour.contourPulse() * (context.firstPerson() ? 0.6f : 1), contour::contourColor);
+				contour.contourPulse() * (context.firstPerson() ? 0.6f : 1) * auraIntensity, contour::contourColor);
 		WorldParticles particles = new WorldParticles(state, state.color(), rainbow, seconds(), context.firstPerson(),
-				outlined, radius / 10, surface, view, 300, HELD_BOLTS);
+				outlined, radius / 10, surface, view, 300, HELD_BOLTS, auraIntensity, slotIntensity);
 		collector.submitCustomGeometry(poseStack, ItemContour.particles(), (ignored, consumer) -> particles.draw(consumer));
 	}
 
 	/** Called for every texture layer of a worn armor piece. */
 	public static <S> void submitArmor(Identifier texture, Model<? super S> model, S modelState, ItemStack stack,
 			PoseStack poseStack, SubmitNodeCollector collector) {
-		if (!CCLiveUtilitiesConfig.HANDLER.instance().smithingAuraArmorEnabled || !isEnabled()) {
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		if (!config.smithingAuraArmorEnabled || !isEnabled()) {
+			return;
+		}
+		float auraIntensity = Math.clamp(config.smithingAuraIntensity / 100f, 0, 1);
+		float slotIntensity = Math.clamp(config.smithingSlotIntensity / 100f, 0, 1);
+		if (auraIntensity <= 0) {
 			return;
 		}
 		Player self = Minecraft.getInstance().player;
@@ -388,18 +420,19 @@ public final class SmithingAura {
 		}
 		// Size of one block, so the outline fits small entities and the GUI preview as well.
 		float block = poseStack.last().pose().transformDirection(new Vector3f(0, 1, 0)).length();
-		boolean rainbow = CCLiveUtilitiesConfig.HANDLER.instance().sternengeschmiedetRainbow;
+		boolean rainbow = config.sternengeschmiedetRainbow;
 		int seed = 400 + quads.size() * 7 + texture.hashCode() % 97;
-		AuraPainter contour = new AuraPainter(null, state, state.color(), rainbow, seconds(), 300, 0, 0);
+		AuraPainter contour = new AuraPainter(null, state, state.color(), rainbow, seconds(), 300, 0, 0,
+				auraIntensity, slotIntensity);
 		ItemContour.submitQuads(texture, quads, poseStack, collector, state == ItemSmithingState.STAR, block * 0.35f,
-				block * 0.35f, view, contour.contourPulse(), contour::contourColor);
+				block * 0.35f, view, contour.contourPulse() * auraIntensity, contour::contourColor);
 		List<Vector3f> surface = new ArrayList<>();
 		int step = Math.max(1, (points.size() + MAX_ARMOR_POINTS - 1) / MAX_ARMOR_POINTS);
 		for (int i = 0; i < points.size(); i += step) {
 			surface.add(points.get(i));
 		}
 		WorldParticles particles = new WorldParticles(state, state.color(), rainbow, seconds(), false, true, block * 0.04f,
-				surface, view, seed, ARMOR_BOLTS);
+				surface, view, seed, ARMOR_BOLTS, auraIntensity, slotIntensity);
 		collector.submitCustomGeometry(poseStack, ItemContour.particles(), (ignored, consumer) -> particles.draw(consumer));
 	}
 
@@ -428,7 +461,8 @@ public final class SmithingAura {
 	private static final int HELD_BOLTS = 7;
 
 	private record WorldParticles(ItemSmithingState state, int color, boolean rainbow, float time, boolean firstPerson,
-			boolean outlined, float scale, List<Vector3f> surface, View view, int seed, int bolts) {
+			boolean outlined, float scale, List<Vector3f> surface, View view, int seed, int bolts, float auraIntensity,
+			float slotIntensity) {
 
 		void draw(VertexConsumer consumer) {
 			for (int i = 0; i < surface.size(); i++) {
@@ -472,7 +506,7 @@ public final class SmithingAura {
 				}
 				Vector3f origin = new Vector3f(view.toCamera).mul(view.preview ? 0 : scale).add(from);
 				painter(consumer, origin, size).lightningBolt(offset.dot(view.right) / size, -offset.dot(view.up) / size, variant,
-						Math.min(1, (0.55f - age) / 0.3f));
+						Math.min(1, (0.55f - age) / 0.3f) * auraIntensity);
 			}
 		}
 
@@ -488,7 +522,7 @@ public final class SmithingAura {
 					vertex(consumer, origin, scale, x1, y1, c1);
 				}
 			};
-			return new AuraPainter(sink, state, color, rainbow, time, seed, 0, 0);
+			return new AuraPainter(sink, state, color, rainbow, time, seed, 0, 0, auraIntensity, slotIntensity);
 		}
 
 		private void vertex(VertexConsumer consumer, Vector3f origin, float scale, float x, float y, int color) {
