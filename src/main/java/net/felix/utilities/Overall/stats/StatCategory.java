@@ -12,11 +12,16 @@ public record StatCategory(
 		List<Section> sections
 ) {
 
-	/** Named section header with its stat cards. */
-	public record Section(String title, List<StatEntry> entries) {
+	/** Named section header with an optional sub-line and its stat cards. */
+	public record Section(String title, String subTitle, List<StatEntry> entries) {
 		public Section {
 			title = title == null ? "" : title;
+			subTitle = subTitle == null ? "" : subTitle;
 			entries = entries == null ? List.of() : List.copyOf(entries);
+		}
+
+		public Section(String title, List<StatEntry> entries) {
+			this(title, "", entries);
 		}
 	}
 

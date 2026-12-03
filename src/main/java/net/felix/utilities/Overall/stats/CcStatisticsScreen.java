@@ -2,18 +2,19 @@ package net.felix.utilities.Overall.stats;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.itemviewer.data.ItemCatalog;
 import net.felix.utilities.Overall.ui.UiButton;
 import net.felix.utilities.Overall.ui.UiPanel;
 import net.felix.utilities.Overall.ui.UiScrollArea;
 import net.felix.utilities.Overall.ui.UiSearchField;
 import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.achievement.StatsScreen;
@@ -22,6 +23,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.joml.Matrix3x2fStack;
 
 /**
  * Own CactusClicker statistics screen using the flat dark UI kit.
@@ -30,9 +32,12 @@ public final class CcStatisticsScreen extends Screen {
 
 	private static final long REFRESH_INTERVAL_MS = 1000L;
 	private static final int ICON_SIZE = 16;
+	private static final int CARD_ICON_SIZE = 24;
 	private static final int CARD_PADDING_X = 7;
 	private static final int CARD_PADDING_Y = 5;
 	private static final int ERROR_BG = 0xFF28191C;
+	private static final int CONFIRM_MODAL_W = 280;
+	private static final int CONFIRM_MODAL_H = 92;
 
 	private static String lastSelectedCategoryId = "overview";
 
@@ -41,10 +46,15 @@ public final class CcStatisticsScreen extends Screen {
 	private final UiScrollArea sidebarScroll = new UiScrollArea();
 	private final UiScrollArea contentScroll = new UiScrollArea();
 	private final Map<StatIcon, ItemStack> iconCache = new EnumMap<>(StatIcon.class);
+	private final Map<String, ItemStack> itemIconCache = new HashMap<>();
 
 	private UiSearchField searchField;
 	private UiButton vanillaStatsButton;
+	private UiButton resetSeasonButton;
 	private UiButton backButton;
+	private UiButton confirmResetYesButton;
+	private UiButton confirmResetNoButton;
+	private boolean confirmResetOpen;
 
 	private List<StatisticsLayout.ResolvedCategory> categories = List.of();
 	private List<StatisticsLayout.ResolvedSection> visibleSections = List.of();
@@ -94,12 +104,20 @@ public final class CcStatisticsScreen extends Screen {
 		}
 		addRenderableWidget(searchField);
 
-		vanillaStatsButton = new UiButton(0, 0, 140, UiTheme.BUTTON_HEIGHT,
+		vanillaStatsButton = new UiButton(0, 0, 136, UiTheme.BUTTON_HEIGHT,
 				Component.literal("Minecraft-Statistiken"), UiButton.Variant.NORMAL, this::openVanillaStats);
+		resetSeasonButton = new UiButton(0, 0, 184, UiTheme.BUTTON_HEIGHT,
+				Component.literal("Saison-Statistiken zurücksetzen"), UiButton.Variant.NORMAL, this::openConfirmReset);
 		backButton = new UiButton(0, 0, 84, UiTheme.BUTTON_HEIGHT,
 				Component.literal("Zurück"), UiButton.Variant.PRIMARY, this::onClose);
 		addRenderableWidget(vanillaStatsButton);
+		addRenderableWidget(resetSeasonButton);
 		addRenderableWidget(backButton);
+
+		confirmResetYesButton = new UiButton(0, 0, 104, UiTheme.BUTTON_HEIGHT,
+				Component.literal("Zurücksetzen"), UiButton.Variant.DANGER, this::performSeasonReset);
+		confirmResetNoButton = new UiButton(0, 0, 104, UiTheme.BUTTON_HEIGHT,
+				Component.literal("Abbrechen"), UiButton.Variant.NORMAL, this::closeConfirmReset);
 
 		refreshData();
 		layoutChrome();
@@ -151,20 +169,67 @@ public final class CcStatisticsScreen extends Screen {
 		searchField.setHeight(StatisticsLayout.SEARCH_HEIGHT);
 
 		int bottomY = py + ph - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
-		int backW = Math.min(92, Math.max(64, cw / 4));
-		int vanillaMaxW = Math.max(80, cw - backW - UiTheme.GAP);
-		int vanillaW = Math.min(148, vanillaMaxW);
+		int backW = Math.min(84, Math.max(54, cw / 5));
+		int remaining = Math.max(80, cw - backW - UiTheme.GAP * 2);
+		int vanillaW = Math.min(136, Math.max(60, (remaining * 2) / 5));
+		int resetW = Math.min(184, Math.max(60, remaining - vanillaW));
 
 		vanillaStatsButton.setX(cx);
 		vanillaStatsButton.setY(bottomY);
 		vanillaStatsButton.setWidth(vanillaW);
 		vanillaStatsButton.setHeight(UiTheme.BUTTON_HEIGHT);
-		vanillaStatsButton.active = this.minecraft != null && this.minecraft.player != null;
+		vanillaStatsButton.active = !confirmResetOpen && this.minecraft != null && this.minecraft.player != null;
+
+		resetSeasonButton.setX(cx + vanillaW + UiTheme.GAP);
+		resetSeasonButton.setY(bottomY);
+		resetSeasonButton.setWidth(resetW);
+		resetSeasonButton.setHeight(UiTheme.BUTTON_HEIGHT);
+		resetSeasonButton.active = !confirmResetOpen;
 
 		backButton.setX(px + pw - UiTheme.PADDING - backW);
 		backButton.setY(bottomY);
 		backButton.setWidth(backW);
 		backButton.setHeight(UiTheme.BUTTON_HEIGHT);
+		backButton.active = !confirmResetOpen;
+
+		searchField.active = !confirmResetOpen;
+
+		int modalW = Math.min(CONFIRM_MODAL_W, Math.max(180, pw - UiTheme.PADDING * 2));
+		int modalX = px + (pw - modalW) / 2;
+		int modalY = py + (ph - CONFIRM_MODAL_H) / 2;
+		int modalBtnW = Math.max(70, (modalW - UiTheme.PADDING * 2 - UiTheme.GAP) / 2);
+		int modalBtnY = modalY + CONFIRM_MODAL_H - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+		confirmResetYesButton.setX(modalX + UiTheme.PADDING);
+		confirmResetYesButton.setY(modalBtnY);
+		confirmResetYesButton.setWidth(modalBtnW);
+		confirmResetYesButton.setHeight(UiTheme.BUTTON_HEIGHT);
+
+		confirmResetNoButton.setX(modalX + modalW - UiTheme.PADDING - modalBtnW);
+		confirmResetNoButton.setY(modalBtnY);
+		confirmResetNoButton.setWidth(modalBtnW);
+		confirmResetNoButton.setHeight(UiTheme.BUTTON_HEIGHT);
+	}
+
+	private void openConfirmReset() {
+		confirmResetOpen = true;
+		if (searchField != null) {
+			searchField.setFocused(false);
+		}
+		layoutChrome();
+	}
+
+	private void closeConfirmReset() {
+		confirmResetOpen = false;
+		layoutChrome();
+	}
+
+	private void performSeasonReset() {
+		StatRecords.get().resetSeason();
+		confirmResetOpen = false;
+		contentScroll.setScrollOffset(0);
+		refreshData();
+		layoutChrome();
+		rebuildVisibleContent();
 	}
 
 	private void openVanillaStats() {
@@ -175,6 +240,10 @@ public final class CcStatisticsScreen extends Screen {
 
 	@Override
 	public void onClose() {
+		if (confirmResetOpen) {
+			closeConfirmReset();
+			return;
+		}
 		if (this.minecraft != null) {
 			this.minecraft.gui.setScreen(parent);
 		}
@@ -182,6 +251,16 @@ public final class CcStatisticsScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (confirmResetOpen) {
+			if (event.key() == InputConstants.KEY_ESCAPE) {
+				closeConfirmReset();
+				return true;
+			}
+			if (confirmResetYesButton.keyPressed(event) || confirmResetNoButton.keyPressed(event)) {
+				return true;
+			}
+			return true;
+		}
 		if (event.key() == InputConstants.KEY_ESCAPE) {
 			if (searchField != null && searchField.isFocused() && !searchQuery.isEmpty()) {
 				searchField.setValue("");
@@ -201,23 +280,55 @@ public final class CcStatisticsScreen extends Screen {
 
 		UiPanel.drawBackdrop(context, this.width, this.height);
 		UiPanel.drawPanel(context, this.font, this.title.getString(),
-				panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+				panelX(), panelY(), panelWidth(), panelHeight(),
+				confirmResetOpen ? -1 : mouseX, confirmResetOpen ? -1 : mouseY);
 
-		super.extractRenderState(context, mouseX, mouseY, delta);
+		int effectiveMouseX = confirmResetOpen ? -1 : mouseX;
+		int effectiveMouseY = confirmResetOpen ? -1 : mouseY;
+		super.extractRenderState(context, effectiveMouseX, effectiveMouseY, delta);
 
 		String tooltip = null;
 		if (sidebarWidth() > 0) {
-			tooltip = renderSidebar(context, mouseX, mouseY);
+			tooltip = renderSidebar(context, effectiveMouseX, effectiveMouseY);
 		}
-		String cardTooltip = renderCards(context, mouseX, mouseY);
+		String cardTooltip = renderCards(context, effectiveMouseX, effectiveMouseY);
 		if (tooltip == null) {
 			tooltip = cardTooltip;
 		}
+
+		if (confirmResetOpen) {
+			renderConfirmModal(context, mouseX, mouseY, delta);
+			return;
+		}
+
 		if (tooltip != null && !tooltip.isBlank()) {
 			int maxTipW = Math.min(240, Math.max(120, this.width - 24));
 			context.setTooltipForNextFrame(this.font, this.font.split(Component.literal(tooltip), maxTipW),
 					mouseX, mouseY);
 		}
+	}
+
+	private void renderConfirmModal(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+		UiPanel.drawBackdrop(context, this.width, this.height);
+		int pw = panelWidth();
+		int modalW = Math.min(CONFIRM_MODAL_W, Math.max(180, pw - UiTheme.PADDING * 2));
+		int modalX = panelX() + (pw - modalW) / 2;
+		int modalY = panelY() + (panelHeight() - CONFIRM_MODAL_H) / 2;
+
+		context.fill(modalX, modalY, modalX + modalW, modalY + CONFIRM_MODAL_H, UiTheme.PANEL);
+		UiPanel.drawBorder(context, modalX, modalY, modalW, CONFIRM_MODAL_H, UiTheme.ACCENT);
+
+		int titleBarBottom = modalY + UiPanel.TITLE_BAR_HEIGHT;
+		context.fill(modalX + 1, modalY + 1, modalX + modalW - 1, titleBarBottom, UiTheme.SURFACE);
+		context.fill(modalX + 1, titleBarBottom - 1, modalX + modalW - 1, titleBarBottom, UiTheme.BORDER);
+		context.text(this.font, Component.literal("Saison zurücksetzen").withStyle(ChatFormatting.BOLD),
+				modalX + UiTheme.PADDING, modalY + 8, UiTheme.TEXT, false);
+
+		String msg = trim("Saison-Materialien auf 0 setzen?", modalW - UiTheme.PADDING * 2);
+		context.text(this.font, msg, modalX + UiTheme.PADDING, titleBarBottom + 10, UiTheme.TEXT_MUTED, false);
+
+		confirmResetYesButton.extractRenderState(context, mouseX, mouseY, delta);
+		confirmResetNoButton.extractRenderState(context, mouseX, mouseY, delta);
 	}
 
 	private String renderSidebar(GuiGraphicsExtractor context, int mouseX, int mouseY) {
@@ -303,9 +414,14 @@ public final class CcStatisticsScreen extends Screen {
 			if (hy + header.height() <= ry || hy >= viewBottom) {
 				continue;
 			}
-			int textY = hy + (header.height() - this.font.lineHeight) / 2 - 1;
+			boolean hasSub = header.subTitle() != null && !header.subTitle().isBlank();
+			int titleY = hasSub ? hy + 2 : hy + (header.height() - this.font.lineHeight) / 2 - 1;
 			context.text(this.font, Component.literal(header.title()).withStyle(ChatFormatting.BOLD),
-					rx, textY, UiTheme.ACCENT, false);
+					rx, titleY, UiTheme.ACCENT, false);
+			if (hasSub) {
+				int subY = titleY + this.font.lineHeight + 1;
+				context.text(this.font, header.subTitle(), rx, subY, UiTheme.TEXT_MUTED, false);
+			}
 			context.fill(rx, hy + header.height() - 2, rx + viewW, hy + header.height() - 1, UiTheme.BORDER);
 		}
 
@@ -327,10 +443,10 @@ public final class CcStatisticsScreen extends Screen {
 			UiPanel.drawBorder(context, cx, cy, cw, ch, border);
 
 			int iconX = cx + CARD_PADDING_X;
-			int iconY = cy + (ch - ICON_SIZE) / 2;
-			context.item(iconStack(entry.icon()), iconX, iconY, 0);
+			int iconY = cy + (ch - CARD_ICON_SIZE) / 2;
+			drawScaledItem(context, resolveCardIcon(entry), iconX, iconY, CARD_ICON_SIZE);
 
-			int textX = iconX + ICON_SIZE + 6;
+			int textX = iconX + CARD_ICON_SIZE + 6;
 			int textMaxW = Math.max(10, cx + cw - CARD_PADDING_X - textX);
 			boolean hasSub = entry.subLine() != null && !entry.subLine().isBlank();
 
@@ -371,6 +487,24 @@ public final class CcStatisticsScreen extends Screen {
 		double mouseX = event.x();
 		double mouseY = event.y();
 		int button = KeyBindingUtility.legacyMouseButton(event.button());
+
+		if (confirmResetOpen) {
+			if (confirmResetYesButton.mouseClicked(event, doubled)
+					|| confirmResetNoButton.mouseClicked(event, doubled)) {
+				return true;
+			}
+			if (button == 0) {
+				int pw = panelWidth();
+				int modalW = Math.min(CONFIRM_MODAL_W, Math.max(180, pw - UiTheme.PADDING * 2));
+				int modalX = panelX() + (pw - modalW) / 2;
+				int modalY = panelY() + (panelHeight() - CONFIRM_MODAL_H) / 2;
+				if (!inside(mouseX, mouseY, modalX, modalY, modalW, CONFIRM_MODAL_H)) {
+					closeConfirmReset();
+				}
+			}
+			return true;
+		}
+
 		if (button == 0) {
 			if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
 				onClose();
@@ -422,6 +556,9 @@ public final class CcStatisticsScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+		if (confirmResetOpen) {
+			return true;
+		}
 		int button = KeyBindingUtility.legacyMouseButton(event.button());
 		if (sidebarScroll.mouseDragged(event.x(), event.y(), button, bodyTop(), bodyHeight())) {
 			return true;
@@ -434,6 +571,9 @@ public final class CcStatisticsScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		if (confirmResetOpen) {
+			return true;
+		}
 		int button = KeyBindingUtility.legacyMouseButton(event.button());
 		boolean handled = sidebarScroll.mouseReleased(button);
 		handled |= contentScroll.mouseReleased(button);
@@ -442,6 +582,9 @@ public final class CcStatisticsScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		if (confirmResetOpen) {
+			return true;
+		}
 		if (sidebarWidth() > 0 && sidebarScroll.mouseScrolled(
 				mouseX, mouseY, vertical, sidebarX(), bodyTop(), sidebarWidth(), bodyHeight())) {
 			return true;
@@ -522,6 +665,35 @@ public final class CcStatisticsScreen extends Screen {
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
 		return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+	}
+
+	private void drawScaledItem(GuiGraphicsExtractor context, ItemStack stack, int x, int y, int targetSize) {
+		if (targetSize == ICON_SIZE) {
+			context.item(stack, x, y, 0);
+			return;
+		}
+		float scale = targetSize / (float) ICON_SIZE;
+		Matrix3x2fStack pose = context.pose();
+		pose.pushMatrix();
+		pose.translate(x, y);
+		pose.scale(scale, scale);
+		context.item(stack, 0, 0, 0);
+		pose.popMatrix();
+	}
+
+	private ItemStack resolveCardIcon(StatEntry.Resolved entry) {
+		String itemName = entry.itemIconName();
+		if (itemName != null && !itemName.isBlank()) {
+			if (!ItemCatalog.areItemsLoaded()) {
+				ItemCatalog.loadItemsAsync();
+			} else {
+				ItemStack resolved = itemIconCache.computeIfAbsent(itemName, ItemCatalog::createDisplayStackForItemName);
+				if (resolved != null && !resolved.isEmpty()) {
+					return resolved;
+				}
+			}
+		}
+		return iconStack(entry.icon());
 	}
 
 	private ItemStack iconStack(StatIcon icon) {

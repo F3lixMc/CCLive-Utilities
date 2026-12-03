@@ -17,6 +17,7 @@ public final class StatisticsLayout {
 	public static final int NARROW_BREAKPOINT = 420;
 	public static final int SIDEBAR_ROW_HEIGHT = 22;
 	public static final int SECTION_HEADER_HEIGHT = 18;
+	public static final int SECTION_HEADER_SUB_HEIGHT = 28;
 	public static final int CARD_HEIGHT = 44;
 	public static final int CARD_GAP = 6;
 	public static final int SECTION_GAP = 8;
@@ -24,13 +25,19 @@ public final class StatisticsLayout {
 	public static final int MAX_COLUMNS = 3;
 	public static final int SEARCH_HEIGHT = 20;
 
-	public record ResolvedSection(String title, List<StatEntry.Resolved> entries) {
+	public record ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries) {
+		public ResolvedSection(String title, List<StatEntry.Resolved> entries) {
+			this(title, "", entries);
+		}
 	}
 
 	public record ResolvedCategory(String id, String title, StatIcon icon, List<ResolvedSection> sections) {
 	}
 
-	public record HeaderPlacement(String title, int y, int height) {
+	public record HeaderPlacement(String title, String subTitle, int y, int height) {
+		public HeaderPlacement(String title, int y, int height) {
+			this(title, "", y, height);
+		}
 	}
 
 	public record CardPlacement(StatEntry.Resolved entry, int x, int y, int width, int height) {
@@ -86,7 +93,7 @@ public final class StatisticsLayout {
 				for (StatEntry entry : section.entries()) {
 					resolvedEntries.add(entry.resolve());
 				}
-				resolvedSections.add(new ResolvedSection(section.title(), List.copyOf(resolvedEntries)));
+				resolvedSections.add(new ResolvedSection(section.title(), section.subTitle(), List.copyOf(resolvedEntries)));
 			}
 			out.add(new ResolvedCategory(category.id(), category.title(), category.icon(), List.copyOf(resolvedSections)));
 		}
@@ -113,7 +120,7 @@ public final class StatisticsLayout {
 			for (ResolvedSection section : category.sections()) {
 				List<StatEntry.Resolved> matchedEntries = new ArrayList<>();
 				for (StatEntry.Resolved entry : section.entries()) {
-					String candidate = category.title() + " " + section.title() + " "
+					String candidate = category.title() + " " + section.title() + " " + section.subTitle() + " "
 							+ entry.label() + " " + entry.value() + " " + entry.subLine();
 					if (UiSearchField.matches(query, candidate)) {
 						matchedEntries.add(entry);
@@ -123,7 +130,7 @@ public final class StatisticsLayout {
 					String headerTitle = section.title().isBlank() || section.title().equals(category.title())
 							? category.title()
 							: category.title() + " · " + section.title();
-					matches.add(new ResolvedSection(headerTitle, List.copyOf(matchedEntries)));
+					matches.add(new ResolvedSection(headerTitle, section.subTitle(), List.copyOf(matchedEntries)));
 				}
 			}
 		}
@@ -148,8 +155,10 @@ public final class StatisticsLayout {
 				y += SECTION_GAP;
 			}
 			if (section.title() != null && !section.title().isBlank()) {
-				headers.add(new HeaderPlacement(section.title(), y, SECTION_HEADER_HEIGHT));
-				y += SECTION_HEADER_HEIGHT;
+				boolean hasSub = section.subTitle() != null && !section.subTitle().isBlank();
+				int headerHeight = hasSub ? SECTION_HEADER_SUB_HEIGHT : SECTION_HEADER_HEIGHT;
+				headers.add(new HeaderPlacement(section.title(), section.subTitle(), y, headerHeight));
+				y += headerHeight;
 			}
 			List<StatEntry.Resolved> entries = section.entries();
 			if (entries.isEmpty()) {

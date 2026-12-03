@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.felix.utilities.Aincraft.iteminfo.ItemInfoUtility;
 import net.felix.utilities.Aincraft.materials.data.MaterialDatabase;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 
 /**
  * Liest Fisch-Belohnungen aus Server-Chatnachrichten und addiert Materialien
@@ -66,6 +67,7 @@ public final class FishingRewardChatCollector {
 
         if (!materialDeltas.isEmpty()) {
             CollectedMaterialsResourcesStorage.addMaterials(materialDeltas);
+            StatRecords.addSeasonMaterials(materialDeltas);
         }
     }
 

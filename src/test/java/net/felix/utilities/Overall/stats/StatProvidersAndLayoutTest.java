@@ -5,17 +5,18 @@ import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import net.felix.utilities.Other.hud.RateDisplayUnit;
 import net.felix.utilities.Overall.crafting.CraftStats;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatProvidersAndLayoutTest {
 
 	@Test
-	void buildsCraftSectionAndSortedItemsFromCraftStats() throws Exception {
+	void buildsCraftSectionAndSortedItemsWithItemIconsFromCraftStats() throws Exception {
 		Method fromJson = CraftStats.class.getDeclaredMethod("fromJson", com.google.gson.JsonObject.class);
 		fromJson.setAccessible(true);
 		CraftStats stats = (CraftStats) fromJson.invoke(null, JsonParser.parseString("""
@@ -53,49 +54,40 @@ class StatProvidersAndLayoutTest {
 				.toList();
 		assertEquals(2, items.size());
 		assertEquals("Frostaxt", items.get(0).label());
+		assertEquals("Frostaxt", items.get(0).itemIconName());
 		assertEquals("20", items.get(0).value());
 		assertTrue(items.get(0).subLine().contains("80,0 %"));
 		assertEquals("Schattenklinge", items.get(1).label());
+		assertEquals("Schattenklinge", items.get(1).itemIconName());
 		assertEquals("5", items.get(1).value());
 	}
 
 	@Test
-	void buildsShredAndFloorKillEntriesInNumericOrder() {
-		List<StatEntry.Resolved> shreds = StatProviders.buildShredEntries(
-				4200L, 1200L, 180L, 3L, 12.5, 1_700_000_000_000L, RateDisplayUnit.PER_MINUTE).stream()
-				.map(StatEntry::resolve)
-				.toList();
-		assertEquals(3, shreds.size());
-		assertEquals("4.200", shreds.get(0).value());
-		assertEquals("Gesamt (Chat)", shreds.get(0).subLine());
-		assertEquals("1.200", shreds.get(1).value());
-		assertEquals("Gespeichert", shreds.get(1).subLine());
-		assertEquals("180", shreds.get(2).value());
-		assertTrue(shreds.get(2).subLine().contains("Sitzung"));
-		assertTrue(shreds.get(2).subLine().contains("12,5/min"));
-		assertTrue(shreds.get(2).subLine().contains("3 Baupläne"));
-		assertTrue(shreds.get(2).subLine().contains("seit "));
-
-		List<StatEntry.Resolved> floors = StatProviders.buildFloorKillEntries(Map.of(
+	void buildsFloorKillEntriesInNumericOrderAndFindsMaxFloor() {
+		Map<String, Long> floorKills = Map.of(
 				"floor_100", 500L,
 				"floor_2", 120L,
 				"floor_10", 300L
-		)).stream().map(StatEntry::resolve).toList();
+		);
+		List<StatEntry.Resolved> floors = StatProviders.buildFloorKillEntries(floorKills).stream()
+				.map(StatEntry::resolve)
+				.toList();
 		assertEquals(List.of("Ebene 2", "Ebene 10", "Ebene 100"),
 				floors.stream().map(StatEntry.Resolved::label).toList());
+		assertTrue(floors.stream().allMatch(e -> e.scope() == StatScope.SEASON));
+		assertEquals(100, StatProviders.maxFloorFromMap(floorKills));
 	}
 
 	@Test
-	void formatsNumbersRatesDurationsAndParsesPersistedJson() {
+	void formatsNumbersDurationsAndParsesPersistedJson() {
 		assertEquals("12.345", StatProviders.formatCount(12345L));
 		assertEquals("1.5M", StatProviders.formatBigNumber(BigDecimal.valueOf(1_500_000L)));
 		assertEquals("750", StatProviders.formatBigNumber(BigDecimal.valueOf(750L)));
-		assertEquals("12,5/min", StatProviders.formatRate(12.5, RateDisplayUnit.PER_MINUTE));
-		assertEquals("750,0/min", StatProviders.formatRate(12.5, RateDisplayUnit.PER_MINUTE)
-				.replace("12,5", "750,0"));
-		assertEquals("750,0/h", StatProviders.formatRate(12.5, RateDisplayUnit.PER_HOUR));
+		assertEquals("-", StatProviders.formatRecordValue(0L));
+		assertEquals("1.5M", StatProviders.formatRecordValue(1_500_000L));
 		assertEquals("1 Std 5 Min", StatProviders.formatDurationSeconds(3900L));
 		assertEquals("2 Min 5 Sek", StatProviders.formatPlaytimeTicks(2500L));
+		assertTrue(StatProviders.sinceDateTag(1_700_000_000_000L).startsWith("seit "));
 
 		String playtimeJson = """
 				{
@@ -118,10 +110,36 @@ class StatProvidersAndLayoutTest {
 		int[] counts = StatProviders.parseCardsStatuesCountsFromJson(cardsJson);
 		assertEquals(2, counts[0]);
 		assertEquals(1, counts[1]);
+
+		String farmworldJson = """
+				{
+				  "[Eichenwald]": 1200,
+				  "[Diamantmine]": 450,
+				  "[Kohle Mine]": 0
+				}
+				""";
+		Map<String, Long> zones = StatProviders.parseFarmworldCollectionsFromJson(farmworldJson);
+		assertEquals(2, zones.size());
+		assertEquals(1200L, zones.get("Eichenwald"));
+		assertEquals(450L, zones.get("Diamantmine"));
+
+		String obsJson = """
+				{
+				  "version": 2,
+				  "waves": [
+				    { "wave": 12, "recent": [{}], "recentCycles": [5000, 5100] },
+				    { "wave": 34, "recent": [{}, {}, {}], "recentCycles": [6000] }
+				  ]
+				}
+				""";
+		StatProviders.EssenceObservationSummary summary = StatProviders.parseEssenceObservationsFromJson(obsJson);
+		assertEquals(2, summary.observedWaves());
+		assertEquals(34, summary.highestWave());
+		assertEquals(5, summary.recordedRuns());
 	}
 
 	@Test
-	void computesResponsiveColumnsCardsAndSearchFiltering() {
+	void computesResponsiveColumnsCardsHeaderSubLinesAndSearchFiltering() {
 		assertEquals(1, StatisticsLayout.columnCount(180));
 		assertEquals(2, StatisticsLayout.columnCount(315));
 		assertEquals(2, StatisticsLayout.columnCount(450));
@@ -132,9 +150,9 @@ class StatProvidersAndLayoutTest {
 
 		List<StatisticsLayout.ResolvedCategory> cats = List.of(
 				new StatisticsLayout.ResolvedCategory("smith", "Schmied", StatIcon.SMITH, List.of(
-						new StatisticsLayout.ResolvedSection("Übersicht", List.of(
-								new StatEntry.Resolved(StatIcon.SMITH, "Crafts", "50", "Gesamt", false),
-								new StatEntry.Resolved(StatIcon.STAR, "Sternengeschmiedet", "4", "Gesamt", false),
+						new StatisticsLayout.ResolvedSection("Übersicht", "seit 03.12.2026", List.of(
+								new StatEntry.Resolved(StatIcon.SMITH, "Crafts", "50", "Alle Crafts", false),
+								new StatEntry.Resolved(StatIcon.STAR, "Sternengeschmiedet", "4", "Sterne", false),
 								new StatEntry.Resolved(StatIcon.STAR, "Sternquote", "8,00 %", "4 / 50", false)
 						))
 				)),
@@ -148,6 +166,7 @@ class StatProvidersAndLayoutTest {
 		List<StatisticsLayout.ResolvedSection> selected = StatisticsLayout.visibleSections(cats, "smith", "");
 		assertEquals(1, selected.size());
 		assertEquals(3, selected.get(0).entries().size());
+		assertEquals("seit 03.12.2026", selected.get(0).subTitle());
 
 		List<StatisticsLayout.ResolvedSection> filtered = StatisticsLayout.visibleSections(cats, "smith", "stern");
 		assertEquals(1, filtered.size());
@@ -156,6 +175,8 @@ class StatProvidersAndLayoutTest {
 
 		StatisticsLayout.ContentPlan twoColPlan = StatisticsLayout.planContent(selected, 320);
 		assertEquals(1, twoColPlan.headers().size());
+		assertEquals(StatisticsLayout.SECTION_HEADER_SUB_HEIGHT, twoColPlan.headers().get(0).height());
+		assertEquals("seit 03.12.2026", twoColPlan.headers().get(0).subTitle());
 		assertEquals(3, twoColPlan.cards().size());
 		assertEquals(0, twoColPlan.cards().get(0).x());
 		assertTrue(twoColPlan.cards().get(1).x() > 0);
@@ -164,6 +185,51 @@ class StatProvidersAndLayoutTest {
 
 		StatisticsLayout.ContentPlan errorPlan = StatisticsLayout.planContent(
 				StatisticsLayout.visibleSections(cats, "err", ""), 320);
+		assertEquals(StatisticsLayout.SECTION_HEADER_HEIGHT, errorPlan.headers().get(0).height());
 		assertEquals(320, errorPlan.cards().get(0).width());
+	}
+
+	@Test
+	void defaultProvidersContainOnlyAllTimeAndSeasonEntriesAndNoSessionOrRateText() {
+		List<StatisticsLayout.ResolvedCategory> categories =
+				StatisticsLayout.resolveAll(StatCategoryRegistry.defaults().buildAll());
+
+		boolean foundMaxCoinsInOverview = false;
+		boolean foundMaxCoinsInAincraft = false;
+		boolean foundMaterialsSinceDate = false;
+
+		for (StatisticsLayout.ResolvedCategory category : categories) {
+			for (StatisticsLayout.ResolvedSection section : category.sections()) {
+				assertFalse(section.title().contains("Sitzung"), "Session section found: " + section.title());
+				assertFalse(section.title().contains("Live"), "Live section found: " + section.title());
+				if ("materials".equals(category.id()) && section.subTitle().startsWith("seit ")) {
+					foundMaterialsSinceDate = true;
+				}
+				for (StatEntry.Resolved entry : section.entries()) {
+					assertNotEquals(StatScope.SESSION, entry.scope(),
+							"Session scope entry found in " + category.id() + ": " + entry.label());
+					String combined = (entry.label() + " " + entry.value() + " " + entry.subLine()).toLowerCase();
+					assertFalse(combined.contains("sitzung"),
+							"Session text found in " + category.id() + ": " + entry);
+					assertFalse(combined.contains("/min") || combined.contains("/h") || combined.contains("/s"),
+							"Rate text found in " + category.id() + ": " + entry);
+					assertFalse(combined.contains("im lager"),
+							"Bag stock text found in " + category.id() + ": " + entry);
+					assertFalse(entry.label().equals("Aktuelle Coins"),
+							"Current coins should not appear in " + category.id());
+
+					if ("overview".equals(category.id()) && "Höchster Coins-Stand".equals(entry.label())) {
+						foundMaxCoinsInOverview = true;
+					}
+					if ("aincraft".equals(category.id()) && "Höchster Coins-Stand".equals(entry.label())) {
+						foundMaxCoinsInAincraft = true;
+					}
+				}
+			}
+		}
+
+		assertTrue(foundMaxCoinsInOverview, "Expected Höchster Coins-Stand in overview");
+		assertTrue(foundMaxCoinsInAincraft, "Expected Höchster Coins-Stand in aincraft");
+		assertTrue(foundMaterialsSinceDate, "Expected 'seit <Datum>' sub-line in materials category");
 	}
 }

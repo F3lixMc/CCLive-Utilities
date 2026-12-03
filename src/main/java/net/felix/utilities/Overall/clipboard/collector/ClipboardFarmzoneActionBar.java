@@ -6,6 +6,7 @@ import net.felix.utilities.Farmworld.farmzone.FarmzoneResourceRateUtility;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Farmworld.farmzone.hud.FarmzoneHud;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -76,7 +77,9 @@ public final class ClipboardFarmzoneActionBar {
         net.felix.utilities.Overall.clipboard.overlay.ClipboardTimeEstimate.recordCount(resourceName, total);
         FarmzoneResourceRateUtility.update(resourceName, total);
         String gained = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
-        FarmzoneHud.onResource(resourceName, Math.max(0, parseAmount(gained)), total);
+        long gainedAmount = Math.max(0L, parseAmount(gained));
+        StatRecords.observeFarmzoneResourceActionBar(resourceName, gainedAmount, total);
+        FarmzoneHud.onResource(resourceName, gainedAmount, total);
         return true;
     }
 
