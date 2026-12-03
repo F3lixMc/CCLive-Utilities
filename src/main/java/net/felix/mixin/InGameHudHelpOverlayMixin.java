@@ -2,9 +2,12 @@ package net.felix.mixin;
 
 import net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls;
 import net.felix.utilities.Overall.itemviewer.ui.HelpOverlay;
+import net.felix.utilities.Overall.smithingaura.SmithingAura;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -35,6 +38,17 @@ public abstract class InGameHudHelpOverlayMixin {
         }
         HelpOverlay.renderHelpOverlay(context);
         FilterOverlayControls.renderFilterOverlay(context);
+    }
+
+    @Inject(method = "extractSlot", at = @At("HEAD"))
+    private void cclive$smithingAuraBack(GuiGraphicsExtractor context, int x, int y, DeltaTracker tickCounter, Player player,
+            ItemStack stack, int number, CallbackInfo ci) {
+        SmithingAura.drawHotbarSlotBack(context, x, y, player, stack, number);
+    }
+
+    @Inject(method = "extractItemHotbar", at = @At("RETURN"))
+    private void cclive$smithingAuraFront(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+        SmithingAura.drawHotbarFront(context);
     }
 }
 
