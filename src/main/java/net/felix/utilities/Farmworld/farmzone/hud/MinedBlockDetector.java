@@ -165,6 +165,11 @@ final class MinedBlockDetector<B> {
 
 		// Store old (attack.block if client predicted air) so air never enters resources as a mined block.
 		Change<B> change = new Change<>(cell, old, after, now);
+		if (attack != null && continuesBurstAfterNewerAttack(cell)) {
+			// The player swept over this block earlier but already mines another one: the module broke it.
+			attacks.remove(cell);
+			attack = null;
+		}
 		if (attack != null) {
 			attacks.remove(cell);
 			chainIndex = 0;
@@ -178,6 +183,19 @@ final class MinedBlockDetector<B> {
 			decided(cell, before, after, mined.isEmpty() ? "pending" : "chain", mined, now);
 		}
 		return mined;
+	}
+
+	/** An older attack must not restart a running chain once the player attacks another block. */
+	private boolean continuesBurstAfterNewerAttack(Cell cell) {
+		if (lastAttackCell == null || lastAttackCell.equals(cell)) {
+			return false;
+		}
+		for (Change<B> other : burst) {
+			if (other.cell.near(cell)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private void queue(Change<B> change, List<Mined<B>> mined) {

@@ -35,7 +35,7 @@ final class ModuleSoundFilter {
 		lastChain = -AFTER_MS;
 	}
 
-	/** A module broke a block. */
+	/** A mined block or a block of the module chain was recognized. */
 	void chain(long now) {
 		lastChain = now;
 		List<Held> taken = held.stream().filter(sound -> now - sound.time < HOLD_MS).toList();

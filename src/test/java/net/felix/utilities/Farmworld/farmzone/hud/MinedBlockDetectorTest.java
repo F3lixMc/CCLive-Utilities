@@ -46,6 +46,25 @@ class MinedBlockDetectorTest {
 	}
 
 	@Test
+	void olderAttackDoesNotRestartTheChain() {
+		// Log 2026-12-03: the player swept over at(1), then mined at(0); the module then broke at(1).
+		detector.attacked(at(1), "obsidian", 0);
+		detector.attacked(at(0), "obsidian", 300);
+		detector.changed(at(0), "air", "stone", 320);
+		Mined<String> next = detector.changed(at(1), "obsidian", "stone", 420).get(0);
+		assertEquals(1, next.chainIndex());
+		assertEquals(at(0), next.origin());
+	}
+
+	@Test
+	void latestAttackStillStartsANewChain() {
+		detector.attacked(at(0), "obsidian", 0);
+		detector.changed(at(0), "obsidian", "stone", 20);
+		detector.attacked(at(1), "obsidian", 200);
+		assertEquals(0, detector.changed(at(1), "obsidian", "stone", 220).get(0).chainIndex());
+	}
+
+	@Test
 	void chainFollowsTheMinedBlock() {
 		detector.attacked(at(0), "stem", 0);
 		detector.changed(at(0), "stem", "stripped", 0);

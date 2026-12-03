@@ -180,9 +180,8 @@ public final class FarmzoneHud {
 
 	private static void animate(MinedBlockDetector.Mined<Block> mined, long now) {
 		COMBO.add(now);
-		if (mined.chainIndex() > 0) {
-			SOUND_FILTER.chain(now);
-		}
+		// The module plays its orb sound for the mined block too, also when it breaks no further block.
+		SOUND_FILTER.chain(now);
 		Vec3 center = center(mined.cell());
 		long start = now + Math.min(mined.chainIndex(), MAX_DELAYED_BLOCKS) * MultiBreakEffect.STEP_MS;
 		if (config().farmzoneBlockFlightEnabled) {
