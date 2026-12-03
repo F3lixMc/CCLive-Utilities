@@ -128,6 +128,11 @@ public record WorldBrush(HudMesh mesh, HudGeometry.Projector projector, int colo
 		return center.add(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
 	}
 
+	/** Number of pieces of an effect at a strength from 0 to 1. Never below one, so a shape stays visible. */
+	public static int scaled(int count, float strength) {
+		return Math.max(1, Math.round(count * Math.max(0, strength)));
+	}
+
 	/** Flash from 1 to 0. */
 	public static float pulse(float age, float duration) {
 		float rest = 1 - age / duration;

@@ -82,6 +82,16 @@ public final class SacrificeVictims {
 		COPIES.clear();
 	}
 
+	/** Discards any active client-only copies from the current level when combat effects are turned off. */
+	static void clear(ClientLevel level) {
+		if (level != null && !COPIES.isEmpty()) {
+			for (Integer id : COPIES.keySet()) {
+				level.removeEntity(id, Entity.RemovalReason.DISCARDED);
+			}
+		}
+		COPIES.clear();
+	}
+
 	/** Runs after the entities of the tick, their old position is still the one of the last tick. */
 	static void tick(ClientLevel level, Consumer<Vec3> onGone) {
 		for (Iterator<Map.Entry<Integer, Victim>> it = COPIES.entrySet().iterator(); it.hasNext();) {

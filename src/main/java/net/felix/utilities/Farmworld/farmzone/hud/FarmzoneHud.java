@@ -2,6 +2,7 @@ package net.felix.utilities.Farmworld.farmzone.hud;
 
 import java.util.Objects;
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
@@ -12,6 +13,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -56,12 +58,23 @@ public final class FarmzoneHud {
 	public static void initialize() {
 		// Instantly mined blocks never show up as the target of a tick.
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> attacked(pos, state));
+		// Fast clicks or server-driven breaks can finish before AFTER or END_CLIENT_TICK runs.
+		AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
+			if (level.isClientSide() && zone != null) {
+				attacked(pos, level.getBlockState(pos));
+			}
+			return InteractionResult.PASS;
+		});
+		DETECTOR.listener(FarmzoneDebugTracker::decided);
+		SOUND_FILTER.observer((state, reason, now) -> FarmzoneDebugTracker.sound(state, reason,
+				DETECTOR.msSinceLastAttack(now)));
 	}
 
 	public static void onClientTick(Minecraft client) {
 		guarded(() -> {
 			updateZone(client);
 			long now = System.currentTimeMillis();
+			DETECTOR.isActive(now);
 			SOUND_FILTER.update(now);
 			FLIGHTS.update(now, flight -> {
 				LEDGER.arrived(flight);
@@ -87,7 +100,11 @@ public final class FarmzoneHud {
 		long now = System.currentTimeMillis();
 		if (replayingSound || !sound.location().equals(SoundEvents.EXPERIENCE_ORB_PICKUP.location())
 				|| !config().farmzoneMultiBreakEffectEnabled || !config().farmzoneMultiBreakSoundEnabled
-				|| !isMining(now)) {
+				|| zone == null || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
+			return false;
+		}
+		if (!DETECTOR.isActive(now)) {
+			FarmzoneDebugTracker.soundBypassed(DETECTOR.msSinceLastAttack(now));
 			return false;
 		}
 		SOUND_FILTER.hold(() -> {
@@ -98,15 +115,16 @@ public final class FarmzoneHud {
 				replayingSound = false;
 			}
 		}, now);
+		// Held sounds are replayed later, dropped sounds belong to a module and stay silent.
 		return true;
 	}
 
 	/** Block change of the server, called before it is applied to the level. */
 	public static void onServerBlockChange(ClientLevel level, BlockPos pos, BlockState after) {
-		long now = System.currentTimeMillis();
-		if (!isMining(now)) {
+		if (zone == null || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return;
 		}
+		long now = System.currentTimeMillis();
 		guarded(() -> {
 			for (MinedBlockDetector.Mined<Block> mined : DETECTOR.changed(
 					cell(pos), level.getBlockState(pos).getBlock(), after.getBlock(), now)) {
@@ -149,7 +167,8 @@ public final class FarmzoneHud {
 			updateMultiBreak(now);
 			HudGeometry.Projector projector = new HudGeometry.Projector(client);
 			// One failing part must not hide the others.
-			guarded(() -> MULTI_BREAK.render(context, projector, config().farmzoneShockwavesEnabled, now));
+			guarded(() -> MULTI_BREAK.render(context, projector, config().farmzoneShockwavesEnabled,
+					multiBreakStrength(), now));
 			if (config().farmzoneResourceBarEnabled) {
 				guarded(() -> BAR.render(context, value, icon, style(),
 						config().farmzoneComboEnabled ? COMBO : null, now));
@@ -182,11 +201,6 @@ public final class FarmzoneHud {
 		MULTI_BREAK.update(now, config().farmzoneMultiBreakSoundEnabled, config().farmzoneShockwavesEnabled);
 	}
 
-	/** The zone stays set when the player leaves the server, because the tick stops there. */
-	private static boolean isMining(long now) {
-		return zone != null && DETECTOR.isActive(now) && CCLiveUtilitiesConfig.isModRuntimeEnabled();
-	}
-
 	private static void updateZone(Minecraft client) {
 		String current = FarmzoneScoreboard.isInFarmzone(client) ? CollectionTracker.getDetectedFarmzoneName() : null;
 		if (Objects.equals(current, zone)) {
@@ -202,13 +216,22 @@ public final class FarmzoneHud {
 		BAR.reset();
 		COMBO.reset();
 		SOUND_FILTER.reset();
+		FarmzoneDebugTracker.reset();
 		LEDGER.reset(resource != null ? resource.knownTotal() : -1);
 	}
 
 	private static void attacked(BlockPos pos, BlockState state) {
 		if (zone != null) {
-			DETECTOR.attacked(cell(pos), state.getBlock(), System.currentTimeMillis());
+			long now = System.currentTimeMillis();
+			FarmzoneDebugTracker.attacked(cell(pos), state.getBlock());
+			for (MinedBlockDetector.Mined<Block> mined : DETECTOR.attacked(cell(pos), state.getBlock(), now)) {
+				animate(mined, now);
+			}
 		}
+	}
+
+	private static float multiBreakStrength() {
+		return config().farmzoneMultiBreakStrength / 100f;
 	}
 
 	private static MultiBreakEffect.Style style() {

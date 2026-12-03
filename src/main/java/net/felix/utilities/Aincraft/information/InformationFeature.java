@@ -52,6 +52,7 @@ public final class InformationFeature {
 		// Register collection hotkeys
 		CollectionTracker.registerCollectionHotkeys();
 		FarmzoneHud.initialize();
+		CombatFeature.initialize();
 
 		// Initialize aspect overlay and renderer
 		AspectOverlay.initialize();

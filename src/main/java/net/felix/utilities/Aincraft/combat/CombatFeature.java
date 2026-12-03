@@ -1,5 +1,6 @@
 package net.felix.utilities.Aincraft.combat;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,14 +10,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.DragOverlay.keybind.ModHotkeyGate;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.felix.utilities.Other.hud.DamageNumbers;
 import net.felix.utilities.Other.hud.EffectSounds;
 import net.felix.utilities.Other.hud.HudGeometry;
 import net.felix.utilities.Other.hud.WorldEffect;
+import net.felix.utilities.Other.keybinding.KeyCategories;
 import net.felix.utilities.Overall.moblexicon.OpferungMkDamageData;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -73,9 +78,23 @@ public final class CombatFeature {
 	private static int ticks;
 	private static ClientLevel level;
 	private static boolean onFloor;
+	private static boolean wasEnabled = true;
 	private static int victimsThisTick;
+	private static KeyMapping effectsKey;
 
 	private CombatFeature() {
+	}
+
+	/** Registers the optional toggle key; must run before the game options exist. */
+	public static void initialize() {
+		if (effectsKey != null) {
+			return;
+		}
+		effectsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.cclive-utilities.combat-effects",
+				InputConstants.Type.KEYBOARD,
+				InputConstants.UNKNOWN.getValue(),
+				KeyCategories.of("cclive-utilities", "overall")));
 	}
 
 	public static boolean onSpawn(ClientboundAddEntityPacket packet) {
@@ -162,7 +181,7 @@ public final class CombatFeature {
 
 	/** Whether the mod shows the name of this entity in another way. */
 	public static boolean replacesName(Entity entity) {
-		if (!onFloor || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
+		if (!onFloor || !config().combatEffectsEnabled || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return false;
 		}
 		if (entity instanceof ArmorStand) {
@@ -174,7 +193,8 @@ public final class CombatFeature {
 
 	/** Particles that are neither drawn nor used by the mod. Those of the aspects never get this far. */
 	public static boolean hidesParticles() {
-		return onFloor && config().combatHideParticles && CCLiveUtilitiesConfig.isModRuntimeEnabled();
+		return onFloor && config().combatEffectsEnabled && config().combatHideParticles
+				&& CCLiveUtilitiesConfig.isModRuntimeEnabled();
 	}
 
 	private static void standNamed(ArmorStand stand, SynchedEntityData.DataValue<?> item) {
@@ -262,11 +282,21 @@ public final class CombatFeature {
 	}
 
 	public static void onClientTick(Minecraft client) {
+		handleEffectsKey(client);
 		if (client.level != level) {
 			level = client.level;
 			onFloor = level != null && level.dimension().identifier().getPath().startsWith("floor_");
 			reset();
 		}
+		boolean enabled = config().combatEffectsEnabled;
+		if (!enabled) {
+			if (wasEnabled) {
+				wasEnabled = false;
+				reset();
+			}
+			return;
+		}
+		wasEnabled = true;
 		for (AspectEffects.Aspect aspect : ASPECTS) {
 			run(aspect.getClass().getSimpleName(), () -> aspect.tick(now()));
 		}
@@ -284,6 +314,25 @@ public final class CombatFeature {
 			readBonus(client);
 			LEDGER.update(now());
 		});
+	}
+
+	private static void handleEffectsKey(Minecraft client) {
+		if (effectsKey == null) {
+			return;
+		}
+		if (!CCLiveUtilitiesConfig.isModRuntimeEnabled() || ModHotkeyGate.blocks()) {
+			ModHotkeyGate.discard(effectsKey);
+		} else if (effectsKey.consumeClick()) {
+			CCLiveUtilitiesConfig config = config();
+			config.combatEffectsEnabled = !config.combatEffectsEnabled;
+			CCLiveUtilitiesConfig.HANDLER.save();
+			if (!config.combatEffectsEnabled) {
+				wasEnabled = false;
+				reset();
+			}
+			client.gui.hud.setOverlayMessage(Component.literal(
+					"Kampf-Animationen: " + (config.combatEffectsEnabled ? "an" : "aus")), false);
+		}
 	}
 
 	/** A sacrifice that does not kill hurts many mobs equally, without a number and without a damage event. */
@@ -359,7 +408,7 @@ public final class CombatFeature {
 		WOUNDED.clear();
 		HURT.clear();
 		SACRIFICED.clear();
-		SacrificeVictims.clear();
+		SacrificeVictims.clear(level);
 		hitAt = 0;
 		victimsThisTick = 0;
 	}
@@ -396,7 +445,7 @@ public final class CombatFeature {
 		Minecraft client = Minecraft.getInstance();
 		// The network thread hands the packet over to the client thread, which calls again.
 		if (!client.isSameThread() || !onFloor || client.level != level || client.player == null
-				|| !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
+				|| !config().combatEffectsEnabled || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return false;
 		}
 		try {

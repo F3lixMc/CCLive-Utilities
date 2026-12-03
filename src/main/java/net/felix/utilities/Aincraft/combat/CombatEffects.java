@@ -13,7 +13,7 @@ final class CombatEffects {
 	}
 
 	private static int scaled(int count, float strength) {
-		return Math.max(1, Math.round(count * strength));
+		return WorldBrush.scaled(count, strength);
 	}
 
 	/** Falling fireball with a tail. */

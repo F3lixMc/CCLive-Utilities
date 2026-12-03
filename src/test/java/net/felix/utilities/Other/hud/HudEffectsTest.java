@@ -41,6 +41,14 @@ class HudEffectsTest {
 	}
 
 	@Test
+	void effectStrengthScalesTheNumberOfPieces() {
+		assertEquals(1, WorldBrush.scaled(0, 0f));
+		assertEquals(1, WorldBrush.scaled(12, 0f));
+		assertEquals(3, WorldBrush.scaled(12, 0.25f));
+		assertEquals(24, WorldBrush.scaled(12, 2f));
+	}
+
+	@Test
 	void effectsEndByTimeOrByHand() {
 		WorldEffect effect = new WorldEffect(1000, 500, 0, 0) {
 			@Override

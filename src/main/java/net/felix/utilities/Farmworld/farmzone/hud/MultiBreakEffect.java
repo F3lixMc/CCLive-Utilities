@@ -145,7 +145,8 @@ final class MultiBreakEffect {
 		last = strike;
 	}
 
-	void render(GuiGraphicsExtractor context, HudGeometry.Projector projector, boolean shockwaves, long now) {
+	void render(GuiGraphicsExtractor context, HudGeometry.Projector projector, boolean shockwaves, float strength,
+			long now) {
 		if (running.isEmpty() && accents.isEmpty()) {
 			return;
 		}
@@ -153,14 +154,14 @@ final class MultiBreakEffect {
 		for (Accent accent : accents) {
 			WorldBrush brush = brush(mesh, projector, accent.style, shockwaves);
 			if (accent.opening) {
-				accent.style.look.opening(brush, accent.center, now - accent.start);
+				accent.style.look.opening(brush, accent.center, now - accent.start, strength);
 			} else {
-				accent.style.look.finale(brush, accent.center, now - accent.start, accent.power);
+				accent.style.look.finale(brush, accent.center, now - accent.start, accent.power, strength);
 			}
 		}
 		for (Strike strike : running) {
 			strike.style.look.strike(brush(mesh, projector, strike.style, shockwaves), strike.from, strike.to,
-					now - strike.start, power(strike), strike.to.hashCode() + strike.index);
+					now - strike.start, power(strike), strength, strike.to.hashCode() + strike.index);
 		}
 		mesh.submit(context);
 	}

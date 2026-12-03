@@ -1,7 +1,10 @@
 package net.felix.utilities.Farmworld.farmzone.hud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ModuleSoundFilterTest {
@@ -33,5 +36,20 @@ class ModuleSoundFilterTest {
 		filter.update(ModuleSoundFilter.HOLD_MS);
 		filter.update(1000);
 		assertEquals(1, played);
+	}
+
+	@Test
+	void observerReceivesReasonsForHeldDroppedAndPassedSounds() {
+		List<String> events = new ArrayList<>();
+		filter.observer((state, reason, now) -> {
+			assertFalse(reason.isBlank());
+			events.add(state);
+		});
+		filter.hold(() -> played++, 0);
+		filter.update(ModuleSoundFilter.HOLD_MS);
+		filter.hold(() -> played++, 500);
+		filter.chain(520);
+		filter.hold(() -> played++, 600);
+		assertEquals(List.of("held", "passed", "held", "dropped (claimed)", "dropped"), events);
 	}
 }

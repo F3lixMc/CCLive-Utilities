@@ -537,6 +537,9 @@ public class CCLiveUtilitiesConfig {
     
     @SerialEntry
     public boolean debugFunctionsEnabled = false; // Debug Funktionen aktivieren/deaktivieren
+
+    @SerialEntry
+    public boolean farmzoneDebugTracker = false; // Logs block changes and module sounds of the farm zone
     
     // Player Hover Stats Settings
     @SerialEntry
@@ -1036,6 +1039,9 @@ public class CCLiveUtilitiesConfig {
 
     // Combat effects
     @SerialEntry
+    public boolean combatEffectsEnabled = true;
+
+    @SerialEntry
     public boolean combatPyrolysisEnabled = true;
 
     @SerialEntry
@@ -1119,6 +1125,9 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public int farmzoneMultiBreakVolume = 100; // Percent
+
+    @SerialEntry
+    public int farmzoneMultiBreakStrength = 100; // Percent, 0 = minimal
 
     @SerialEntry
     public boolean farmzoneShockwavesEnabled = false;
@@ -2748,6 +2757,12 @@ public class CCLiveUtilitiesConfig {
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Kampf"))
                                 .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Alle Kampf-Animationen"))
+                                        .description(OptionDescription.of(Component.literal("Schaltet alle Kampf-Animationen und -Töne aus, ohne die einzelnen Einstellungen zu ändern")))
+                                        .binding(true, () -> HANDLER.instance().combatEffectsEnabled, newVal -> HANDLER.instance().combatEffectsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("HP-Leisten"))
                                         .description(OptionDescription.of(Component.literal("Ersetzt die Namen der Gegner durch eine HP-Leiste mit Name, Stack und HP")))
                                         .binding(true, () -> HANDLER.instance().combatMobBarsEnabled, newVal -> HANDLER.instance().combatMobBarsEnabled = newVal)
@@ -3154,6 +3169,12 @@ public class CCLiveUtilitiesConfig {
                                         .binding(100, () -> HANDLER.instance().farmzoneMultiBreakVolume, newVal -> HANDLER.instance().farmzoneMultiBreakVolume = newVal)
                                         .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
                                         .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Effektstärke für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Menge der Details, Helligkeit und Größe des Moduleffekts in Prozent. 0 zeichnet nur einen minimalen Effekt")))
+                                        .binding(100, () -> HANDLER.instance().farmzoneMultiBreakStrength, newVal -> HANDLER.instance().farmzoneMultiBreakStrength = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 200).step(5))
+                                        .build())
                                 .build())
                         .build())
                 .category(ConfigCategory.createBuilder()
@@ -3223,6 +3244,12 @@ public class CCLiveUtilitiesConfig {
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
 
+                        .option(Option.<Boolean>createBuilder()
+                                .name(Component.literal("Farmzone Debug Tracker"))
+                                .description(OptionDescription.of(Component.literal("Loggt in der Farmzone jeden Blockwechsel und jeden Modul-Ton mit der Entscheidung des Detektors. Standardmäßig aus")))
+                                .binding(false, () -> HANDLER.instance().farmzoneDebugTracker, newVal -> HANDLER.instance().farmzoneDebugTracker = newVal)
+                                .controller(TickBoxControllerBuilder::create)
+                                .build())
                         .option(Option.<Boolean>createBuilder()
                                 .name(Component.literal("Debug Funktionen"))
                                 .description(OptionDescription.of(Component.literal("Debug Funktionen\n-ItemHoverLogger (F8)\n-InventoryNameLogger (F9)\n-ScoreboardLogger (F10)\n-BossBarLogger (F12)")))
