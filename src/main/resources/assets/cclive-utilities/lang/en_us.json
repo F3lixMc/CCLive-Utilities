@@ -2,6 +2,7 @@
     "key.cclive-utilities.kills-toggle": "Toggle Kill Tracker",
     "key.cclive-utilities.kills-reset": "Reset Kill Tracker",
     "key.cclive-utilities.coin-tracker-reset": "Reset Coin Tracker",
+    "key.cclive-utilities.combat-effects": "Toggle combat animations",
     "key.cclive-utilities.material-toggle": "Toggle Material Tracker",
     "key.cclive-utilities.material-rate-reset": "Reset Materials/Min",
     "key.cclive-utilities.cards-toggle": "Toggle Cards & Statues",
