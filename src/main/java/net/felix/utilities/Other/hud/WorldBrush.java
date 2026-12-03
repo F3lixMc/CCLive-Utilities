@@ -76,10 +76,15 @@ public record WorldBrush(HudMesh mesh, HudGeometry.Projector projector, int colo
 
 	/** All faces of a block, slightly larger than the block. */
 	public void cube(Vec3 center, double half, int rgb, float alpha) {
+		cube(center, half, half, half, rgb, alpha);
+	}
+
+	/** All faces of a box with per-axis half extents. */
+	public void cube(Vec3 center, double halfX, double halfY, double halfZ, int rgb, float alpha) {
 		Vec3[] corners = new Vec3[8];
 		for (int i = 0; i < corners.length; i++) {
 			corners[i] = center.add(
-					(i & 1) == 0 ? -half : half, (i & 2) == 0 ? -half : half, (i & 4) == 0 ? -half : half);
+					(i & 1) == 0 ? -halfX : halfX, (i & 2) == 0 ? -halfY : halfY, (i & 4) == 0 ? -halfZ : halfZ);
 		}
 		int fill = HudGeometry.alpha(rgb, alpha * 0.45f);
 		for (int[] face : CUBE_FACES) {

@@ -3,6 +3,7 @@ package net.felix.utilities.Farmworld.farmzone.hud;
 import java.util.ArrayList;
 import java.util.List;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Other.hud.BlockBounds;
 import net.felix.utilities.Other.hud.EffectSounds;
 import net.felix.utilities.Other.hud.HudGeometry;
 import net.felix.utilities.Other.hud.HudMesh;
@@ -10,7 +11,6 @@ import net.felix.utilities.Other.hud.WorldBrush;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.phys.Vec3;
 
 /** Timing and sounds of the effect when a module (Erzbrecher, Holzhacker) breaks several blocks. */
 final class MultiBreakEffect {
@@ -83,11 +83,11 @@ final class MultiBreakEffect {
 	private static final EffectSounds SOUNDS =
 			new EffectSounds(() -> CCLiveUtilitiesConfig.HANDLER.instance().farmzoneMultiBreakVolume / 100.0);
 
-	private record Strike(Vec3 from, Vec3 to, Style style, int index, long start) {
+	private record Strike(BlockBounds from, BlockBounds to, Style style, int index, long start) {
 	}
 
 	/** Opening or finale. */
-	private record Accent(Vec3 center, Style style, float power, boolean opening, long start) {
+	private record Accent(BlockBounds center, Style style, float power, boolean opening, long start) {
 	}
 
 	private final List<Strike> waiting = new ArrayList<>();
@@ -96,7 +96,7 @@ final class MultiBreakEffect {
 	private Strike last;
 
 	/** @param index position in the chain, 1 for the first block the module broke */
-	void add(Vec3 from, Vec3 to, Style style, int index, long start) {
+	void add(BlockBounds from, BlockBounds to, Style style, int index, long start) {
 		if (waiting.size() + running.size() < MAX_STRIKES) {
 			waiting.add(new Strike(from, to, style, index, start));
 		}
@@ -161,7 +161,7 @@ final class MultiBreakEffect {
 		}
 		for (Strike strike : running) {
 			strike.style.look.strike(brush(mesh, projector, strike.style, shockwaves), strike.from, strike.to,
-					now - strike.start, power(strike), strength, strike.to.hashCode() + strike.index);
+					now - strike.start, power(strike), strength, strike.to.center().hashCode() + strike.index);
 		}
 		mesh.submit(context);
 	}
