@@ -17,6 +17,8 @@ import java.util.Objects;
 public final class OverlayDockSnap {
 	static final int MIN_EDGE_OVERLAP = 4;
 	static final int HYSTERESIS_PX = 2;
+	/** Reach in which a docking widget lines up with a corner of its anchor. */
+	static final int CORNER_DISTANCE = 6;
 
 	private OverlayDockSnap() {
 	}
@@ -181,6 +183,15 @@ public final class OverlayDockSnap {
 		if (!fitsScreen(snapped, screenW, screenH) || !edgesOverlap(snapped, anchor, side)) {
 			return;
 		}
+		int corner = cornerAligned(bestFree,
+				freeAxisIsX ? anchor.x() : anchor.y(),
+				freeAxisIsX ? anchor.right() - dragged.w() : anchor.bottom() - dragged.h());
+		OverlayDockRect aligned = makeRect(corner, fixedCoord, dragged, freeAxisIsX);
+		if (corner != bestFree && fitsScreen(aligned, screenW, screenH)
+				&& !overlapsAny(aligned, draggedId, anchorId, others)) {
+			bestFree = corner;
+			snapped = aligned;
+		}
 		if (overlapsAny(snapped, draggedId, anchorId, others)) {
 			Integer slid = findClearFreeCoord(
 					dragged, fixedCoord, freeAxisIsX, preferredFree, minFree, maxFree,
@@ -207,6 +218,11 @@ public final class OverlayDockSnap {
 				draggedId, anchorId, side,
 				snapped.x(), snapped.y(), alignOffset, alignFromRight, correction,
 				icons[0], icons[1], icons[2], icons[3]));
+	}
+
+	private static int cornerAligned(int free, int start, int end) {
+		int nearest = Math.abs(free - start) <= Math.abs(free - end) ? start : end;
+		return Math.abs(free - nearest) <= CORNER_DISTANCE ? nearest : free;
 	}
 
 	private static OverlayDockRect makeRect(int free, int fixed, OverlayDockRect dragged, boolean freeAxisIsX) {

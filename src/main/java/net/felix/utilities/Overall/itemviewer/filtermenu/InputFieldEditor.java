@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.ROW_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.draftInputFieldText;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
@@ -26,11 +25,7 @@ public final class InputFieldEditor {
     private InputFieldEditor() {
     }
 
-    static final int COST_AMOUNT_FIELD_CHARS = 7;
-
     static final List<String> COST_MENU_OPERATORS = List.of("=", ">=", "<=");
-
-    static final int COST_ITEM_FIELD_CHARS = 12;
 
     private static final int COST_ITEM_MAX_LENGTH = 32;
 
@@ -213,12 +208,20 @@ public final class InputFieldEditor {
     }
 
     static RowInputType getInputTypeForKey(String inputKey) {
-        for (FilterGroup group : groups) {
-            for (FilterOption option : group.options) {
-                if (inputKey.equals(optionKey(group.title, option.label))) {
-                    return option.inputType;
-                }
-            }
+        if (inputKey == null) {
+            return RowInputType.NONE;
+        }
+        if (inputKey.startsWith("Modifier\0")) {
+            return RowInputType.MODIFIER_DIGIT;
+        }
+        if (inputKey.startsWith("Item\0")) {
+            return RowInputType.COST_ITEM;
+        }
+        if (inputKey.startsWith("Anzahl\0") || inputKey.startsWith("Att.-Anzahl\0")) {
+            return RowInputType.COST_AMOUNT;
+        }
+        if (inputKey.startsWith("Operator\0") || inputKey.startsWith("Att.-Operator\0")) {
+            return RowInputType.COST_OPERATOR;
         }
         return RowInputType.NONE;
     }
@@ -295,13 +298,31 @@ public final class InputFieldEditor {
     static String findInputFieldAt(double mouseX, double mouseY) {
         for (FilterGroup group : groups) {
             for (FilterOption option : group.options) {
-                if (option.inputType == RowInputType.NONE || option.inputType == RowInputType.COST_OPERATOR) {
+                int rowY = option.y - scrollOffset;
+                if (mouseY < rowY || mouseY >= rowY + option.height) {
                     continue;
                 }
-                int rowY = option.y - scrollOffset;
-                if (mouseX >= option.countFieldX && mouseX < option.countFieldX + option.countFieldW
-                        && mouseY >= rowY && mouseY < rowY + ROW_HEIGHT) {
-                    return optionKey(group.title, option.label);
+                switch (group.kind) {
+                    case MODIFIERS -> {
+                        if (mouseX >= option.countFieldX && mouseX < option.countFieldX + option.countFieldW) {
+                            return optionKey("Modifier", option.label);
+                        }
+                    }
+                    case COST_ROWS -> {
+                        if (mouseX >= option.itemFieldX && mouseX < option.itemFieldX + option.itemFieldW) {
+                            return optionKey("Item", option.label);
+                        }
+                        if (mouseX >= option.countFieldX && mouseX < option.countFieldX + option.countFieldW) {
+                            return optionKey("Anzahl", option.label);
+                        }
+                    }
+                    case ATTRIBUTE_ROWS -> {
+                        if (mouseX >= option.countFieldX && mouseX < option.countFieldX + option.countFieldW) {
+                            return optionKey("Att.-Anzahl", option.label);
+                        }
+                    }
+                    case CHIPS -> {
+                    }
                 }
             }
         }

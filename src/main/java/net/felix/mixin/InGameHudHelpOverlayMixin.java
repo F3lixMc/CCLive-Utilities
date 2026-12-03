@@ -17,6 +17,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @SuppressWarnings("unused")
 @Mixin(Hud.class)
 public abstract class InGameHudHelpOverlayMixin {
+
+    /** Hides the HUD (and thereby the chat) like F1 while an animation runs. */
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void cclive$updateHudVisibility(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+        net.felix.utilities.Overall.animation.AnimationControl.updateHudVisibility();
+    }
+
+    /** Drawn here instead of as HUD elements, because those are skipped while the HUD is hidden. */
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void cclive$renderAnimations(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+        net.felix.utilities.Overall.animation.AnimationControl.renderHud(context);
+    }
     
     /**
      * Injiziert am RETURN-Punkt der render-Methode, um sicherzustellen, dass das Hilfe-Overlay

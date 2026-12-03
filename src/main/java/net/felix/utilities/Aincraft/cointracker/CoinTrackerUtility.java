@@ -16,6 +16,8 @@ import net.felix.utilities.Other.hud.SessionRateUtility;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Other.keybinding.KeyCategories;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatProviders;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.felix.utilities.Town.equipment.EquipmentDisplayUtility;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
@@ -105,6 +107,7 @@ public class CoinTrackerUtility {
 
             if (stats.souls != null && stats.souls.signum() >= 0) {
                 currentSouls = HudNumberSuffixUtility.toLongOrMax(stats.souls);
+                StatRecords.observeSouls(currentSouls);
                 if (stats.soulsDisplay != null && !stats.soulsDisplay.isEmpty()) {
                     currentSoulsDisplay = BossBarHudValueDecoder.normalizeHudDisplayLowercase(stats.soulsDisplay);
                 }
@@ -113,6 +116,7 @@ public class CoinTrackerUtility {
             }
             if (stats.cactus != null && stats.cactus.signum() >= 0) {
                 currentCactus = HudNumberSuffixUtility.toLongOrMax(stats.cactus);
+                StatRecords.observeCactus(currentCactus);
                 if (stats.cactusDisplay != null && !stats.cactusDisplay.isEmpty()) {
                     currentCactusDisplay = BossBarHudValueDecoder.normalizeHudDisplayLowercase(stats.cactusDisplay);
                 }
@@ -124,6 +128,7 @@ public class CoinTrackerUtility {
             }
 
             BigDecimal coins = stats.coins;
+            StatRecords.observeCoins(HudNumberSuffixUtility.toLongOrMax(coins));
             if (firstUpdate) {
                 initialCoins = coins;
                 currentCoins = coins;
@@ -196,6 +201,12 @@ public class CoinTrackerUtility {
             String newDimension = client.level.dimension().identifier().toString();
             if (currentDimension != null && !currentDimension.equals(newDimension)) {
                 resetSession();
+            }
+            if (!newDimension.equals(currentDimension) && newDimension.contains("floor_")) {
+                int floor = StatProviders.floorNumberOrder(newDimension);
+                if (floor != Integer.MAX_VALUE) {
+                    StatRecords.observeFloor(floor);
+                }
             }
             currentDimension = newDimension;
         } catch (Exception e) {
@@ -449,6 +460,22 @@ public class CoinTrackerUtility {
 
     public static long getGainedCoins() {
         return HudNumberSuffixUtility.toLongOrMax(gainedCoins);
+    }
+
+    public static BigDecimal getCurrentCoinsExact() {
+        return currentCoins;
+    }
+
+    public static BigDecimal getGainedCoinsExact() {
+        return gainedCoins;
+    }
+
+    public static String getCurrentCoinsDisplay() {
+        return currentCoinsDisplay;
+    }
+
+    public static long getSessionStartTime() {
+        return sessionStartTime;
     }
 
     public static double getCoinsPerMinute() {

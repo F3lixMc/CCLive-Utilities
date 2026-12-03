@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.DragOverlay.DraggableOverlay;
 import net.felix.utilities.DragOverlay.OverlayType;
@@ -12,6 +13,7 @@ import net.felix.utilities.Aincraft.cardsstatues.overlay.CardsDraggableOverlay;
 import net.felix.utilities.Aincraft.cardsstatues.overlay.StatuesDraggableOverlay;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDisplayMode;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDraggableOverlay;
+import net.felix.utilities.Aincraft.shreds.ShredTracker;
 import net.felix.utilities.Factory.bosshp.BossHPDraggableOverlay;
 import net.felix.utilities.Factory.essencefarm.EssenceFarmDraggableOverlay;
 import net.felix.utilities.Factory.essencefarm.EssenceFarmSettingsScreen;
@@ -31,9 +33,18 @@ public final class TrackerDetailSettings {
     private TrackerDetailSettings() {
     }
 
-    public record Button(String label, boolean enabled, Runnable onClick, Runnable onRightClick) {
+    public record Button(String label, boolean enabled, Runnable onClick, Runnable onRightClick,
+                         BooleanSupplier toggleState) {
         public Button(String label, boolean enabled, Runnable onClick) {
-            this(label, enabled, onClick, null);
+            this(label, enabled, onClick, null, null);
+        }
+
+        public Button(String label, boolean enabled, Runnable onClick, Runnable onRightClick) {
+            this(label, enabled, onClick, onRightClick, null);
+        }
+
+        public boolean isToggle() {
+            return toggleState != null;
         }
     }
 
@@ -44,6 +55,9 @@ public final class TrackerDetailSettings {
     public static String title(DraggableOverlay overlay) {
         if (overlay instanceof CoinTrackerDraggableOverlay) {
             return "Coin Tracker";
+        }
+        if (overlay instanceof ShredTracker.Overlay) {
+            return "Fetzen Tracker";
         }
         if (overlay instanceof CardsDraggableOverlay) {
             return "Cards";
@@ -79,66 +93,77 @@ public final class TrackerDetailSettings {
             buttons.add(rateUnitToggle(
                     () -> config.coinTrackerRateUnit,
                     value -> config.coinTrackerRateUnit = value));
-            buttons.add(toggle("Ansichtsort: " + (config.coinTrackerDisplayMode == CoinTrackerDisplayMode.SCOREBOARD
+            buttons.add(action("Ansichtsort: " + (config.coinTrackerDisplayMode == CoinTrackerDisplayMode.SCOREBOARD
                     ? "Scoreboard" : "Overlay"), () -> config.coinTrackerDisplayMode =
                     config.coinTrackerDisplayMode == CoinTrackerDisplayMode.SCOREBOARD
                             ? CoinTrackerDisplayMode.OVERLAY
                             : CoinTrackerDisplayMode.SCOREBOARD));
-            buttons.add(toggle("Hintergrund: " + onOff(config.coinTrackerShowBackground),
+            buttons.add(toggle("Hintergrund", () -> config.coinTrackerShowBackground,
                     () -> config.coinTrackerShowBackground = !config.coinTrackerShowBackground));
             buttons.add(colors(returnTo, "Coin Tracker Farben", List.of(
                     color("Überschriftenfarbe", "Farbe für die Überschrift im Coin Tracker", new Color(0xFFFFFF00),
                             () -> config.coinTrackerHeaderColor, value -> config.coinTrackerHeaderColor = value),
                     color("Textfarbe", "Farbe für den Text im Coin Tracker", new Color(0xE6FFFFFF),
                             () -> config.coinTrackerTextColor, value -> config.coinTrackerTextColor = value))));
+        } else if (overlay instanceof ShredTracker.Overlay) {
+            buttons.add(rateUnitToggle(
+                    () -> config.shredTrackerRateUnit,
+                    value -> config.shredTrackerRateUnit = value));
+            buttons.add(toggle("Hintergrund", () -> config.shredTrackerShowBackground,
+                    () -> config.shredTrackerShowBackground = !config.shredTrackerShowBackground));
+            buttons.add(colors(returnTo, "Fetzen Tracker Farben", List.of(
+                    color("Überschriftenfarbe", "Farbe für die Überschrift im Fetzen Tracker", new Color(0xFFFFFF00),
+                            () -> config.shredTrackerHeaderColor, value -> config.shredTrackerHeaderColor = value),
+                    color("Textfarbe", "Farbe für den Text im Fetzen Tracker", new Color(0xE6FFFFFF),
+                            () -> config.shredTrackerTextColor, value -> config.shredTrackerTextColor = value))));
         } else if (overlay instanceof CardsDraggableOverlay) {
-            buttons.add(toggle("Overlay-Typ: " + overlayTypeLabel(config.cardOverlayType),
+            buttons.add(action("Overlay-Typ: " + overlayTypeLabel(config.cardOverlayType),
                     () -> config.cardOverlayType = nextOverlayType(config.cardOverlayType)));
             buttons.add(textScale(scaleLabel(config.cardTextScale), config.cardTextScale,
                     value -> config.cardTextScale = value));
         } else if (overlay instanceof StatuesDraggableOverlay) {
-            buttons.add(toggle("Overlay-Typ: " + overlayTypeLabel(config.statueOverlayType),
+            buttons.add(action("Overlay-Typ: " + overlayTypeLabel(config.statueOverlayType),
                     () -> config.statueOverlayType = nextOverlayType(config.statueOverlayType)));
             buttons.add(textScale(scaleLabel(config.statueTextScale), config.statueTextScale,
                     value -> config.statueTextScale = value));
         } else if (overlay instanceof BlueprintViewerDraggableOverlay) {
-            buttons.add(toggle("Aktivieren: " + onOff(config.blueprintViewerEnabled),
+            buttons.add(toggle("Aktivieren", () -> config.blueprintViewerEnabled,
                     () -> {
                         config.blueprintViewerEnabled = !config.blueprintViewerEnabled;
                         net.felix.utilities.Aincraft.blueprints.viewer.BPViewerUtility.resetHotkeyVisibility();
                     }));
-            buttons.add(toggle("Overlay-Typ: " + overlayTypeLabel(config.blueprintViewerOverlayType),
+            buttons.add(action("Overlay-Typ: " + overlayTypeLabel(config.blueprintViewerOverlayType),
                     () -> config.blueprintViewerOverlayType = nextOverlayType(config.blueprintViewerOverlayType)));
-            buttons.add(toggle("Missing Mode: " + onOff(config.blueprintViewerMissingMode),
+            buttons.add(toggle("Missing Mode", () -> config.blueprintViewerMissingMode,
                     () -> config.blueprintViewerMissingMode = !config.blueprintViewerMissingMode));
-            buttons.add(toggle("Haken im Moblexicon: " + onOff(config.moblexiconBlueprintCheckmarksEnabled),
+            buttons.add(toggle("Haken im Moblexicon", () -> config.moblexiconBlueprintCheckmarksEnabled,
                     () -> config.moblexiconBlueprintCheckmarksEnabled = !config.moblexiconBlueprintCheckmarksEnabled));
-            buttons.add(toggle("Kitfilterung: " + (config.blueprintViewerKitFilterEnabled ? "AN" : "AUS"),
+            buttons.add(toggle("Kitfilterung", () -> config.blueprintViewerKitFilterEnabled,
                     () -> {
                         config.blueprintViewerKitFilterEnabled = !config.blueprintViewerKitFilterEnabled;
                         net.felix.utilities.Aincraft.blueprints.viewer.BPViewerUtility.notifyKitFilterChanged();
                     }));
         } else if (overlay instanceof BossHPDraggableOverlay) {
-            buttons.add(toggle("Hintergrund: " + onOff(config.bossHPShowBackground),
+            buttons.add(toggle("Hintergrund", () -> config.bossHPShowBackground,
                     () -> config.bossHPShowBackground = !config.bossHPShowBackground));
-            buttons.add(toggle("DPM: " + onOff(config.bossHPShowDPM),
+            buttons.add(toggle("DPM", () -> config.bossHPShowDPM,
                     () -> config.bossHPShowDPM = !config.bossHPShowDPM));
-            buttons.add(toggle("Last Dmg: " + onOff(config.bossHPShowLastDmg),
+            buttons.add(toggle("Last Dmg", () -> config.bossHPShowLastDmg,
                     () -> config.bossHPShowLastDmg = !config.bossHPShowLastDmg));
-            buttons.add(toggle("Gesamtschaden: " + onOff(config.bossHPShowOverallDmg),
+            buttons.add(toggle("Gesamtschaden", () -> config.bossHPShowOverallDmg,
                     () -> config.bossHPShowOverallDmg = !config.bossHPShowOverallDmg));
-            buttons.add(toggle("Restzeit: " + onOff(config.bossHPShowEta),
+            buttons.add(toggle("Restzeit", () -> config.bossHPShowEta,
                     () -> config.bossHPShowEta = !config.bossHPShowEta));
             buttons.add(colors(returnTo, "BossHP Farben", List.of(
                     color("Textfarbe", "Farbe für den Text in der Boss-HP Anzeige", new Color(0xFFFFFFFF),
                             () -> config.bossHPTextColor, value -> config.bossHPTextColor = value))));
         } else if (overlay instanceof FactoryLevelDraggableOverlay) {
-            buttons.add(toggle("Hintergrund: " + onOff(config.factoryLevelShowBackground),
+            buttons.add(toggle("Hintergrund", () -> config.factoryLevelShowBackground,
                     () -> config.factoryLevelShowBackground = !config.factoryLevelShowBackground));
         } else if (overlay instanceof EssenceFarmDraggableOverlay) {
-            buttons.add(toggle("Hintergrund: " + onOff(config.essenceFarmShowBackground),
+            buttons.add(toggle("Hintergrund", () -> config.essenceFarmShowBackground,
                     () -> config.essenceFarmShowBackground = !config.essenceFarmShowBackground));
-            buttons.add(toggle("Debug-Infos: " + onOff(config.essenceFarmDebug),
+            buttons.add(toggle("Debug-Infos", () -> config.essenceFarmDebug,
                     () -> config.essenceFarmDebug = !config.essenceFarmDebug));
             // Target level per power crystal and drop chance are typed into a YACL screen.
             buttons.add(new Button("Ziellevel & Dropchance", true, () -> {
@@ -163,11 +188,11 @@ public final class TrackerDetailSettings {
             buttons.add(rateUnitToggle(
                     () -> config.resourceTrackerRateUnit,
                     value -> config.resourceTrackerRateUnit = value));
-            buttons.add(toggle("Benötigte Blöcke: " + onOff(config.collectionOverlayShowBlocksNeeded),
+            buttons.add(toggle("Benötigte Blöcke", () -> config.collectionOverlayShowBlocksNeeded,
                     () -> config.collectionOverlayShowBlocksNeeded = !config.collectionOverlayShowBlocksNeeded));
-            buttons.add(toggle("Benötigte Zeit: " + onOff(config.collectionOverlayShowTimeToNext),
+            buttons.add(toggle("Benötigte Zeit", () -> config.collectionOverlayShowTimeToNext,
                     () -> config.collectionOverlayShowTimeToNext = !config.collectionOverlayShowTimeToNext));
-            buttons.add(toggle(resourceUnit.withBase("Ressourcen") + ": " + onOff(config.resourceTrackerRateEnabled),
+            buttons.add(toggle(resourceUnit.withBase("Ressourcen"), () -> config.resourceTrackerRateEnabled,
                     () -> config.resourceTrackerRateEnabled = !config.resourceTrackerRateEnabled));
             buttons.add(new Button(
                     "Anzeige: " + (config.resourceTrackerDisplayMode == ResourceTrackerDisplayMode.SCOREBOARD
@@ -191,11 +216,18 @@ public final class TrackerDetailSettings {
         return buttons;
     }
 
-    private static Button toggle(String label, Runnable change) {
+    private static Button action(String label, Runnable change) {
         return new Button(label, true, () -> {
             change.run();
             CCLiveUtilitiesConfig.HANDLER.save();
         });
+    }
+
+    private static Button toggle(String label, BooleanSupplier state, Runnable change) {
+        return new Button(label, true, () -> {
+            change.run();
+            CCLiveUtilitiesConfig.HANDLER.save();
+        }, null, state);
     }
 
     private static Button rateUnitToggle(
@@ -220,10 +252,6 @@ public final class TrackerDetailSettings {
     private static TrackerColorScreen.ColorOption color(String name, String description, Color defaultValue,
             java.util.function.Supplier<Color> getter, java.util.function.Consumer<Color> setter) {
         return new TrackerColorScreen.ColorOption(name, description, defaultValue, getter, setter);
-    }
-
-    private static String onOff(boolean enabled) {
-        return enabled ? "An" : "Aus";
     }
 
     private static String overlayTypeLabel(OverlayType type) {

@@ -9,6 +9,7 @@ import net.felix.utilities.Aincraft.iteminfo.ItemInfoUtility;
 import net.felix.utilities.Aincraft.materials.data.MaterialDatabase;
 import net.felix.utilities.Aincraft.materials.data.PrismarinMaterials;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 
 /**
  * Liest Schatz-Funde aus Server-Chatnachrichten und addiert Materialien
@@ -68,6 +69,7 @@ public final class TreasureFoundChatCollector {
         Map<String, Long> materialDeltas = new HashMap<>();
         materialDeltas.put(materialName, amount);
         CollectedMaterialsResourcesStorage.addMaterials(materialDeltas);
+        StatRecords.addSeasonMaterials(materialDeltas);
     }
 
     /**
