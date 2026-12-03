@@ -1,12 +1,16 @@
 package net.felix.utilities.DragOverlay.editor;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Overall.language.ModTexts;
-import net.felix.utilities.Aincraft.materials.tracker.MaterialTrackerDisplayMode;
-import net.felix.utilities.Other.keybinding.NumericFieldInput;
 import net.felix.Community.buildshare.BuildShareDraggableOverlay;
 import net.felix.Community.leaderboards.panel.LeaderboardDraggableOverlay;
 import net.felix.utilities.Aincraft.blueprints.viewer.BPViewerUtility;
@@ -15,7 +19,6 @@ import net.felix.utilities.Aincraft.cardsstatues.overlay.CardsDraggableOverlay;
 import net.felix.utilities.Aincraft.cardsstatues.overlay.StatuesDraggableOverlay;
 import net.felix.utilities.Aincraft.cointracker.CoinTrackerDraggableOverlay;
 import net.felix.utilities.Aincraft.shreds.ShredTracker;
-import net.felix.utilities.Aincraft.kills.KillTrackerColors;
 import net.felix.utilities.Aincraft.kills.KillsUtilityDraggableOverlay;
 import net.felix.utilities.Aincraft.materials.tracker.MaterialTrackerDraggableOverlay;
 import net.felix.utilities.Factory.bosshp.BossHPDraggableOverlay;
@@ -29,33 +32,36 @@ import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Farmworld.miningxp.overlay.MiningLumberjackDraggableOverlay;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.felix.utilities.DragOverlay.DraggableOverlay;
-import net.felix.utilities.DragOverlay.OverlayType;
-import net.felix.utilities.DragOverlay.detail.DetailSettingsFrame;
+import net.felix.utilities.DragOverlay.detail.ClipboardSettingsPanel;
+import net.felix.utilities.DragOverlay.detail.DetailSettingsPanel;
 import net.felix.utilities.DragOverlay.detail.TrackerDetailSettings;
+import net.felix.utilities.DragOverlay.detail.TrackerSettingsPanel;
 import net.felix.utilities.DragOverlay.dock.OverlayDockLayout;
 import net.felix.utilities.DragOverlay.keybind.DetailKeybindActions;
-import net.felix.utilities.DragOverlay.keybind.DetailKeybindBindings;
 import net.felix.utilities.DragOverlay.keybind.DetailKeybindCapture;
-import net.felix.utilities.DragOverlay.keybind.DetailKeybindCatalog;
 import net.felix.utilities.DragOverlay.dock.model.OverlayDockLink;
 import net.felix.utilities.DragOverlay.dock.model.OverlayDockRect;
+import net.felix.utilities.DragOverlay.dock.resolve.OverlayDockEngine;
+import net.felix.utilities.DragOverlay.dock.model.OverlayDockSide;
 import net.felix.utilities.DragOverlay.dock.resolve.OverlayDockSnap;
 import net.felix.utilities.DragOverlay.dock.OverlayDockStore;
-import net.felix.utilities.Other.hud.RateDisplayUnit;
 import net.felix.utilities.Overall.aspekte.overlay.ChatAspectOverlayDraggableOverlay;
-import net.felix.utilities.Overall.clipboard.ClipboardTargetTime;
 import net.felix.utilities.Overall.clipboard.overlay.ClipboardDraggableOverlay;
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.AspectDraggableOverlay;
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.NpcAlertsMainDraggableOverlay;
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.NpcAlertsSeparateDraggableOverlay;
 import net.felix.utilities.Overall.npcalerts.overlay.draggable.StarAspectDraggableOverlay;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
+import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiTheme;
+import net.felix.utilities.Overall.ui.UiToggle;
 import net.felix.utilities.Town.kits.filter.KitFilterButtonDraggableOverlay;
 import net.felix.utilities.Town.schmied.HideUncraftableButtonDraggableOverlay;
 import net.felix.utilities.Town.schmied.HideWrongClassButtonDraggableOverlay;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -70,7 +76,17 @@ public class OverlayEditorScreen extends Screen {
     private static final Identifier DOCK_MAGNET_ICON = Identifier.fromNamespaceAndPath("cclive-utilities", "textures/gui/magnet.png");
     private static final int MIN_OVERLAY_RESIZE_WIDTH = 20;
     private static final int MIN_OVERLAY_RESIZE_HEIGHT = 6;
-    
+    private static final int GUIDE_COLOR = UiTheme.ACCENT;
+    private static final int GROUP_FILL_COLOR = 0x304C8DFF;
+    private static final long ARROW_BURST_GAP_MS = 500L;
+    private static final int INSTRUCTIONS_HEADER_HEIGHT = 20;
+    private static final int INSTRUCTIONS_LINE_HEIGHT = 11;
+
+    private static boolean instructionsExpanded = false;
+
+    private record GroupMember(DraggableOverlay overlay, OverlayGroupGeometry.Member geometry) {
+    }
+
     private final List<DraggableOverlay> overlays = new ArrayList<>();
     private DraggableOverlay draggingOverlay = null;
     private DraggableOverlay resizingOverlay = null;
@@ -85,10 +101,35 @@ public class OverlayEditorScreen extends Screen {
     private int dragStartY = 0;
     private boolean dragDetached = false;
     private OverlayDockSnap.Candidate snapOffer;
+    private int dragRawX = 0;
+    private int dragRawY = 0;
+    private OverlayGroupGeometry.Snap dragGuideSnap = null;
+
+    private final OverlayUndoStack undoStack = new OverlayUndoStack();
+    private OverlayUndoStack.Snapshot gestureBefore = null;
+    private DraggableOverlay selectedOverlay = null;
+
+    private boolean groupDragging = false;
+    private List<GroupMember> dragGroupMembers = List.of();
+    private OverlayGroupGeometry.Bounds dragGroupStartBounds = null;
+
+    private boolean groupResizing = false;
+    private List<GroupMember> resizeGroupMembers = List.of();
+    private GroupMember resizeGroupRoot = null;
+
+    private boolean arrowBurstOpen = false;
+    private long arrowBurstLastTime = 0L;
+    private OverlayUndoStack.Snapshot arrowBurstBefore = null;
+    private DraggableOverlay arrowBurstOverlay = null;
+    private boolean arrowBurstGroup = false;
+    private int arrowBurstDx = 0;
+    private int arrowBurstDy = 0;
+    private List<GroupMember> arrowBurstMembers = List.of();
+    private OverlayGroupGeometry.Bounds arrowBurstStartBounds = null;
     
-    private Button doneButton;
-    private Button resetButton;
-    private Button overlayButton;
+    private UiButton doneButton;
+    private UiButton resetButton;
+    private UiButton overlayButton;
     private StringWidget titleWidget;
     private F6TransparencySlider transparencySlider;
     private boolean editorButtonsVisible = true;
@@ -96,33 +137,47 @@ public class OverlayEditorScreen extends Screen {
     // Store the previous screen so we can restore it
     private Screen previousScreen;
     
-    // Overlay settings overlay
-    private boolean overlaySettingsOpen = false;
-    
-    // Clipboard settings overlay
-    private static final int CLIPBOARD_SETTINGS_WIDTH = 300;
-    private static final int CLIPBOARD_SETTINGS_TOP_MARGIN = 48;
-    private static final int CLIPBOARD_SETTINGS_BOTTOM_MARGIN = 44;
-    private static final int CLIPBOARD_BUTTON_HEIGHT = 20;
-    private static final int CLIPBOARD_BUTTON_SPACING = 30;
-    private static final int CLIPBOARD_FIELD_HEIGHT = 16;
-    private static final int DETAIL_BORDER_COLOR = 0xFF55FFFF;
-    private boolean clipboardSettingsOpen = false;
-    private boolean materialTrackerSettingsOpen = false;
-    private boolean killTrackerSettingsOpen = false;
-    private DraggableOverlay openTrackerDetail = null;
-    private int detailScroll;
-    private boolean clipboardMaxLinesFocused = false;
-    private final NumericFieldInput.State clipboardMaxLinesField = new NumericFieldInput.State();
-    
+    // Overlay settings & detail panels
+    private final OverlayListPanel overlayListPanel = new OverlayListPanel();
+    private DetailSettingsPanel activeDetailPanel = null;
+    private String pendingDetailOverlayKey = null;
+
     public OverlayEditorScreen() {
+        this(currentGuiScreen());
+    }
+
+    public OverlayEditorScreen(Screen previousScreen) {
         super(ModTexts.text("cclive.f6.screen"));
-        // Store the current screen before opening the overlay editor
-        this.previousScreen = Minecraft.getInstance().gui.screen();
+        this.previousScreen = previousScreen;
         initializeOverlays();
+    }
+
+    private static Screen currentGuiScreen() {
+        Minecraft client = Minecraft.getInstance();
+        return client != null ? client.gui.screen() : null;
+    }
+
+    /**
+     * Opens the F6 editor with the overlay list open and, when {@code overlayKey} has detail
+     * settings, its detail panel open on top.
+     */
+    public static void openFor(Screen previous, String overlayKey) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null) {
+            return;
+        }
+        OverlayEditorScreen editor = new OverlayEditorScreen(previous);
+        editor.overlayListPanel.setOpen(true);
+        editor.pendingDetailOverlayKey = overlayKey;
+        OverlayEditorUtility.setOverlayEditorOpen(true);
+        client.gui.setScreen(editor);
     }
     
     public void refreshOverlays() {
+        finishArrowBurst();
+        clearGestureState();
+        String selectedKey = selectedOverlay != null ? overlayKey(selectedOverlay) : null;
+
         // Entferne alle npcAlerts-Overlays aus der Liste
         overlays.removeIf(overlay -> overlay instanceof NpcAlertsMainDraggableOverlay || overlay instanceof NpcAlertsSeparateDraggableOverlay);
         
@@ -185,6 +240,11 @@ public class OverlayEditorScreen extends Screen {
                 overlays.add(new NpcAlertsSeparateDraggableOverlay("recyclerSlot3", "recyclerSlot3", "Recycler Slot 3"));
             }
         }
+        if (selectedKey != null) {
+            selectedOverlay = findOverlayByKey(selectedKey);
+        }
+        overlayListPanel.refreshEntries(buildOverlayListEntries(), this::onToggleOverlayEntry, this::addWidget, this::removeWidget);
+        overlayListPanel.syncLayout(width, height, detailPanelOpen());
     }
     
     private void initializeOverlays() {
@@ -508,17 +568,22 @@ public class OverlayEditorScreen extends Screen {
         clearWidgets();
         super.init();
         transparencySlider = null;
-        
+        doneButton = null;
+        resetButton = null;
+        overlayButton = null;
+
         // Title
         titleWidget = new StringWidget(
             ModTexts.text("cclive.f6.title"),
             font
         );
-        int buttonHeight = 20;
+        int buttonHeight = UiTheme.BUTTON_HEIGHT;
         int buttonWidth = 80;
         int buttonSpacing = 10;
         int magnetSize = 20;
-        int totalButtonsWidth = 4 * buttonWidth + 4 * buttonSpacing + magnetSize;
+        int resetTextW = font.width(ModTexts.text("cclive.f6.reset_all")) + 14;
+        int resetWidth = width >= 520 ? Math.max(buttonWidth, Math.min(112, resetTextW)) : buttonWidth;
+        int totalButtonsWidth = 3 * buttonWidth + resetWidth + 4 * buttonSpacing + magnetSize;
         int startX = Math.max(0, (width - totalButtonsWidth) / 2);
         boolean buttonsOnTop = CCLiveUtilitiesConfig.HANDLER.instance().f6ButtonPlace != F6ButtonPlace.BOTTOM;
         int buttonY = buttonsOnTop ? 5 : Math.max(5, height - 30);
@@ -538,6 +603,7 @@ public class OverlayEditorScreen extends Screen {
                     buttonSpacing = 4;
                     int available = Math.max(0, width - 2 - needed);
                     buttonWidth = Math.max(32, (available - 4 * buttonSpacing - magnetSize) / 4);
+                    resetWidth = buttonWidth;
                     totalButtonsWidth = 4 * buttonWidth + 4 * buttonSpacing + magnetSize;
                     startX = needed;
                 }
@@ -552,52 +618,70 @@ public class OverlayEditorScreen extends Screen {
         titleWidget.setPosition(width / 2 - titleWidget.getWidth() / 2, titleY);
         addRenderableWidget(titleWidget);
 
-        if (!editorButtonsVisible) {
-            return;
+        if (editorButtonsVisible) {
+            // Done Button
+            doneButton = new UiButton(startX, buttonY, buttonWidth, buttonHeight,
+                ModTexts.text("cclive.f6.done"), UiButton.Variant.PRIMARY, this::onClose);
+            addRenderableWidget(doneButton);
+
+            // NPC Alerts Button
+            UiButton npcAlertsButton = new UiButton(
+                startX + buttonWidth + buttonSpacing, buttonY, buttonWidth, buttonHeight,
+                ModTexts.text("cclive.f6.npc_alerts"), UiButton.Variant.NORMAL, () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    if (client != null) {
+                        client.gui.setScreen(new net.felix.utilities.Overall.npcalerts.ui.NpcAlertsSettingsScreen(this));
+                    }
+                });
+            addRenderableWidget(npcAlertsButton);
+
+            // Overlay Button
+            overlayButton = new UiButton(
+                startX + 2 * (buttonWidth + buttonSpacing), buttonY, buttonWidth, buttonHeight,
+                ModTexts.text("cclive.f6.overlay"), UiButton.Variant.NORMAL, () -> {
+                    overlayListPanel.setOpen(!overlayListPanel.isOpen());
+                    overlayListPanel.syncLayout(width, height, detailPanelOpen());
+                });
+            addRenderableWidget(overlayButton);
+
+            // Reset Button
+            resetButton = new UiButton(
+                startX + 3 * (buttonWidth + buttonSpacing), buttonY, resetWidth, buttonHeight,
+                ModTexts.text("cclive.f6.reset_all"), UiButton.Variant.NORMAL, this::resetAllOverlays);
+            addRenderableWidget(resetButton);
+            int magnetX = startX + 3 * (buttonWidth + buttonSpacing) + resetWidth + buttonSpacing;
+            addRenderableWidget(new OverlayMagnetButton(magnetX, buttonY));
         }
 
-        
-        // Done Button
-        doneButton = Button.builder(
-            ModTexts.text("cclive.f6.done"),
-            button -> onClose()
-        ).bounds(startX, buttonY, buttonWidth, buttonHeight).build();
-        addRenderableWidget(doneButton);
-        
-        // NPC Alerts Button
-        Button npcAlertsButton = Button.builder(
-            ModTexts.text("cclive.f6.npc_alerts"),
-            button -> {
-                Minecraft client = Minecraft.getInstance();
-                if (client != null) {
-                    client.gui.setScreen(new net.felix.utilities.Overall.npcalerts.ui.NpcAlertsSettingsScreen(this));
+        overlayListPanel.attachWidgets(font, width, height, this::buildOverlayListEntries,
+            this::onToggleOverlayEntry, this::addWidget, this::removeWidget);
+        overlayListPanel.setHost(this);
+        boolean openedPendingDetail = false;
+        if (pendingDetailOverlayKey != null) {
+            String targetKey = pendingDetailOverlayKey;
+            pendingDetailOverlayKey = null;
+            for (OverlayListPanel.Entry entry : buildOverlayListEntries()) {
+                if (entry.overlay() != null && targetKey.equals(overlayKey(entry.overlay()))) {
+                    if (entry.hasDetails()) {
+                        openDetailPanelForEntry(entry);
+                        openedPendingDetail = true;
+                    }
+                    break;
                 }
             }
-        ).bounds(startX + buttonWidth + buttonSpacing, buttonY, buttonWidth, buttonHeight).build();
-        addRenderableWidget(npcAlertsButton);
-        
-        // Overlay Button
-        overlayButton = Button.builder(
-            ModTexts.text("cclive.f6.overlay"),
-            button -> overlaySettingsOpen = !overlaySettingsOpen
-        ).bounds(startX + 2 * (buttonWidth + buttonSpacing), buttonY, buttonWidth, buttonHeight).build();
-        addRenderableWidget(overlayButton);
-        
-        // Reset Button
-        resetButton = Button.builder(
-            ModTexts.text("cclive.f6.reset_all"),
-            button -> resetAllOverlays()
-        ).bounds(startX + 3 * (buttonWidth + buttonSpacing), buttonY, buttonWidth, buttonHeight).build();
-        addRenderableWidget(resetButton);
-        int magnetX = startX + 3 * (buttonWidth + buttonSpacing) + buttonWidth + buttonSpacing;
-        addRenderableWidget(new OverlayMagnetButton(magnetX, buttonY));
+        }
+        overlayListPanel.syncLayout(width, height, detailPanelOpen());
+        if (activeDetailPanel != null && !openedPendingDetail) {
+            activeDetailPanel.rebuild(font);
+        }
     }
     
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         F6MenuBackground.setSuppressUnderlyingDim(true);
         try {
-            if (previousScreen != null) {
+            // The config page would hide the game and the overlays behind the editor.
+            if (previousScreen != null && !(previousScreen instanceof UiConfigScreen)) {
                 previousScreen.extractRenderState(context, mouseX, mouseY, delta);
             }
         } finally {
@@ -607,10 +691,7 @@ public class OverlayEditorScreen extends Screen {
         context.fill(0, 0, width, height, CCLiveUtilitiesConfig.f6MenuBackgroundColor());
         OverlayDockLayout.syncEditor(overlays, width, height);
         updateSnapOffer();
-        
-        // Render title
-        titleWidget.extractRenderState(context, mouseX, mouseY, delta);
-        
+
         // Render all overlays in edit mode
         for (DraggableOverlay overlay : overlays) {
             if (overlay.isDrawnInEditor()) {
@@ -618,39 +699,31 @@ public class OverlayEditorScreen extends Screen {
                 
                 // Render resize handle and reset handle if hovering over the overlay
                 if (overlay.isHovered(mouseX, mouseY)) {
-                    renderResizeHandle(context, overlay);
-                    renderResetHandle(context, overlay);
+                    renderResizeHandle(context, overlay, mouseX, mouseY);
+                    renderResetHandle(context, overlay, mouseX, mouseY);
                 }
             }
         }
+        renderGuideLines(context);
+        renderSelectionAndGroupOutline(context, mouseX, mouseY);
         renderDockMarkers(context);
         
-        // Render instructions
-        renderInstructions(context);
+        // Render instructions collapsible panel
+        renderInstructions(context, mouseX, mouseY);
         
-        // Render overlay settings overlay if open
-        if (overlaySettingsOpen) {
-            renderOverlaySettings(context, mouseX, mouseY);
-        }
-        
-        // Render clipboard settings overlay if open
-        if (clipboardSettingsOpen) {
-            renderClipboardSettings(context, mouseX, mouseY);
-        }
-        if (materialTrackerSettingsOpen) {
-            renderMaterialTrackerSettings(context, mouseX, mouseY);
-        }
-        if (killTrackerSettingsOpen) {
-            renderKillTrackerSettings(context, mouseX, mouseY);
-        }
-        if (openTrackerDetail != null) {
-            renderTrackerDetail(context, mouseX, mouseY);
-        }
-        
-        // Render buttons
+        // Render buttons and title
         super.extractRenderState(context, mouseX, mouseY, delta);
         
-        renderOverlayHandleTooltips(context, mouseX, mouseY);
+        // Render overlay settings panel and detail panel on top
+        if (overlayListPanel.isOpen()) {
+            overlayListPanel.render(context, font, width, height, mouseX, mouseY, delta, buildOverlayListEntries());
+        }
+        if (activeDetailPanel != null) {
+            activeDetailPanel.render(context, font, width, height, mouseX, mouseY, delta);
+        }
+        if (!settingsUiOpen()) {
+            renderOverlayHandleTooltips(context, mouseX, mouseY);
+        }
     }
     
     private void renderOverlayHandleTooltips(GuiGraphicsExtractor context, int mouseX, int mouseY) {
@@ -685,46 +758,42 @@ public class OverlayEditorScreen extends Screen {
         return mouseX >= x && mouseX <= x + handleSize && mouseY >= y && mouseY <= y + handleSize;
     }
     
-    private void renderResizeHandle(GuiGraphicsExtractor context, DraggableOverlay overlay) {
+    private void renderResizeHandle(GuiGraphicsExtractor context, DraggableOverlay overlay, int mouseX, int mouseY) {
         int handleSize = 10;
         int x = overlay.getX() + OverlayDockLayout.shownWidth(overlay) - handleSize;
         int y = overlay.getY() + OverlayDockLayout.shownHeight(overlay) - handleSize;
-        
-        // Draw resize handle background (small square with white border)
-        context.fill(x, y, x + handleSize, y + handleSize, 0xFFFFFFFF);
-        context.fill(x + 1, y + 1, x + handleSize - 1, y + handleSize - 1, 0xFF000000);
-        
+        boolean hovered = isOverlayResizeHandle(mouseX, mouseY, overlay);
+
+        context.fill(x, y, x + handleSize, y + handleSize, hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, handleSize, handleSize, hovered ? UiTheme.ACCENT : UiTheme.BORDER);
+
         // Draw diagonal arrow from top-left to bottom-right
         int arrowLength = handleSize - 4;
-        
-        // Draw diagonal line from top-left to bottom-right
         for (int i = 0; i < arrowLength; i++) {
             int px = x + 2 + i;
             int py = y + 2 + i;
             if (px < x + handleSize - 1 && py < y + handleSize - 1) {
-                context.fill(px, py, px + 1, py + 1, 0xFFFFFFFF);
+                context.fill(px, py, px + 1, py + 1, UiTheme.TEXT);
             }
         }
-        
-        // Draw arrowhead at bottom-right (pointing down-right)
+
         // Bottom-right corner arrowhead
-        context.fill(x + handleSize - 3, y + handleSize - 2, x + handleSize - 1, y + handleSize - 1, 0xFFFFFFFF);
-        context.fill(x + handleSize - 2, y + handleSize - 3, x + handleSize - 1, y + handleSize - 2, 0xFFFFFFFF);
-        
-        // Draw arrowhead at top-left (pointing up-left)
+        context.fill(x + handleSize - 3, y + handleSize - 2, x + handleSize - 1, y + handleSize - 1, UiTheme.TEXT);
+        context.fill(x + handleSize - 2, y + handleSize - 3, x + handleSize - 1, y + handleSize - 2, UiTheme.TEXT);
+
         // Top-left corner arrowhead
-        context.fill(x + 1, y + 1, x + 3, y + 2, 0xFFFFFFFF);
-        context.fill(x + 1, y + 2, x + 2, y + 3, 0xFFFFFFFF);
+        context.fill(x + 1, y + 1, x + 3, y + 2, UiTheme.TEXT);
+        context.fill(x + 1, y + 2, x + 2, y + 3, UiTheme.TEXT);
     }
     
-    private void renderResetHandle(GuiGraphicsExtractor context, DraggableOverlay overlay) {
+    private void renderResetHandle(GuiGraphicsExtractor context, DraggableOverlay overlay, int mouseX, int mouseY) {
         int handleSize = 10;
         int x = overlay.getX() + OverlayDockLayout.shownWidth(overlay) - handleSize;
         int y = overlay.getY();
-        
-        // Draw reset handle background (small square with white border)
-        context.fill(x, y, x + handleSize, y + handleSize, 0xFFFFFFFF);
-        context.fill(x + 1, y + 1, x + handleSize - 1, y + handleSize - 1, 0xFF000000);
+        boolean hovered = isOverlayResetHandle(mouseX, mouseY, overlay);
+
+        context.fill(x, y, x + handleSize, y + handleSize, hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, handleSize, handleSize, hovered ? UiTheme.ACCENT : UiTheme.BORDER);
         
         // Draw "<-" text (scaled down to fit better, centered)
         float scale = 0.7f;
@@ -742,24 +811,673 @@ public class OverlayEditorScreen extends Screen {
         matrices.pushMatrix();
         matrices.translate(textX, textY);
         matrices.scale(scale, scale);
-        context.text(font, arrowText, 0, 0, 0xFFFFFFFF, false);
+        context.text(font, arrowText, 0, 0, UiTheme.TEXT, false);
         matrices.popMatrix();
     }
-    
-    private void renderInstructions(GuiGraphicsExtractor context) {
-        String[] instructions = {
+
+    private String[] instructionLines() {
+        return new String[] {
             ModTexts.get("cclive.f6.instruction.move"),
             ModTexts.get("cclive.f6.instruction.resize"),
             ModTexts.get("cclive.f6.instruction.nudge"),
+            ModTexts.get("cclive.f6.instruction.group"),
+            ModTexts.get("cclive.f6.instruction.group_resize"),
+            ModTexts.get("cclive.f6.instruction.undo"),
+            ModTexts.get("cclive.f6.instruction.guides"),
             ModTexts.get("cclive.f6.instruction.close"),
             ModTexts.get("cclive.f6.instruction.buttons")
         };
-        int y = height - 104;
-        
-        for (String instruction : instructions) {
-            context.text(font, instruction, 10, y, 0xFFFFFFFF, false);
-            y += 12;
+    }
+
+    private int[] instructionsBoxBounds(String[] lines) {
+        String title = ModTexts.get("cclive.f6.controls");
+        int maxW = font.width(title) + 18;
+        if (instructionsExpanded) {
+            for (String line : lines) {
+                maxW = Math.max(maxW, font.width(line));
+            }
         }
+        int panelW = Math.min(Math.max(40, width - 16), Math.max(88, maxW + UiTheme.PADDING * 2));
+        int panelH = instructionsExpanded
+            ? INSTRUCTIONS_HEADER_HEIGHT + UiTheme.PADDING + lines.length * INSTRUCTIONS_LINE_HEIGHT + UiTheme.PADDING
+            : INSTRUCTIONS_HEADER_HEIGHT;
+        boolean buttonsOnTop = CCLiveUtilitiesConfig.HANDLER.instance().f6ButtonPlace != F6ButtonPlace.BOTTOM;
+        int bottomY = (!buttonsOnTop && editorButtonsVisible && width < 520) ? height - 36 : height - UiTheme.PADDING;
+        int x = UiTheme.PADDING;
+        int y = Math.max(UiTheme.PADDING, bottomY - panelH);
+        return new int[] { x, y, panelW, panelH };
+    }
+
+    private void renderInstructions(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        String[] lines = instructionLines();
+        int[] bounds = instructionsBoxBounds(lines);
+        int x = bounds[0];
+        int y = bounds[1];
+        int w = bounds[2];
+        int h = bounds[3];
+
+        boolean headerHovered = !settingsUiOpen()
+            && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + INSTRUCTIONS_HEADER_HEIGHT;
+        context.fill(x, y, x + w, y + h, UiTheme.PANEL);
+        context.fill(x + 1, y + 1, x + w - 1, y + INSTRUCTIONS_HEADER_HEIGHT,
+            headerHovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, w, h, UiTheme.BORDER);
+        if (instructionsExpanded) {
+            context.fill(x + 1, y + INSTRUCTIONS_HEADER_HEIGHT - 1, x + w - 1, y + INSTRUCTIONS_HEADER_HEIGHT, UiTheme.BORDER);
+        }
+
+        String title = ModTexts.get("cclive.f6.controls");
+        String indicator = instructionsExpanded ? "-" : "+";
+        int textY = y + (INSTRUCTIONS_HEADER_HEIGHT - font.lineHeight) / 2;
+        int maxTitleW = Math.max(0, w - UiTheme.PADDING * 2 - font.width(indicator) - UiTheme.GAP);
+        context.text(font, font.plainSubstrByWidth(title, maxTitleW), x + UiTheme.PADDING, textY, UiTheme.TEXT, false);
+        context.text(font, indicator, x + w - UiTheme.PADDING - font.width(indicator), textY, UiTheme.TEXT_MUTED, false);
+
+        if (!instructionsExpanded) {
+            return;
+        }
+        int lineY = y + INSTRUCTIONS_HEADER_HEIGHT + UiTheme.PADDING;
+        int maxLineW = Math.max(0, w - UiTheme.PADDING * 2);
+        for (String line : lines) {
+            context.text(font, font.plainSubstrByWidth(line, maxLineW), x + UiTheme.PADDING, lineY, UiTheme.TEXT_MUTED, false);
+            lineY += INSTRUCTIONS_LINE_HEIGHT;
+        }
+    }
+
+    private boolean handleInstructionsClick(double mouseX, double mouseY, int button) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) {
+            return false;
+        }
+        int[] bounds = instructionsBoxBounds(instructionLines());
+        int x = bounds[0];
+        int y = bounds[1];
+        int w = bounds[2];
+        int h = bounds[3];
+        if (mouseX < x || mouseX >= x + w || mouseY < y || mouseY >= y + h) {
+            return false;
+        }
+        if (mouseY < y + INSTRUCTIONS_HEADER_HEIGHT) {
+            instructionsExpanded = !instructionsExpanded;
+        }
+        return true;
+    }
+
+    private boolean isShiftDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+    }
+
+    private boolean isAltDown() {
+        return InputConstants.isKeyDown(InputConstants.KEY_LALT)
+                || InputConstants.isKeyDown(InputConstants.KEY_RALT);
+    }
+
+    private static boolean hasShiftModifier(int modifiers) {
+        return (modifiers & InputConstants.MOD_SHIFT) != 0;
+    }
+
+    private static boolean hasControlModifier(int modifiers) {
+        return (modifiers & InputConstants.MOD_CONTROL) != 0;
+    }
+
+    private boolean settingsUiOpen() {
+        return overlayListPanel.isOpen() || activeDetailPanel != null;
+    }
+
+    private boolean detailPanelOpen() {
+        return activeDetailPanel != null;
+    }
+
+    private void clearActiveDetailPanel() {
+        activeDetailPanel = null;
+        DetailKeybindActions.abort();
+        overlayListPanel.syncLayout(width, height, false);
+    }
+
+    private void clearGestureState() {
+        draggingOverlay = null;
+        resizingOverlay = null;
+        snapOffer = null;
+        dragGuideSnap = null;
+        gestureBefore = null;
+        groupDragging = false;
+        dragGroupMembers = List.of();
+        dragGroupStartBounds = null;
+        groupResizing = false;
+        resizeGroupMembers = List.of();
+        resizeGroupRoot = null;
+        OverlayDockLayout.clearEditorDragSkip();
+    }
+
+    private OverlayGroupGeometry.Bounds boundsOf(DraggableOverlay overlay) {
+        return new OverlayGroupGeometry.Bounds(overlay.getX(), overlay.getY(),
+                OverlayDockLayout.shownWidth(overlay), OverlayDockLayout.shownHeight(overlay));
+    }
+
+    public static String overlayKey(DraggableOverlay overlay) {
+        String id = overlay.dockId();
+        if (id != null && !id.isBlank()) {
+            return id;
+        }
+        return overlay.getClass().getName() + ":" + overlay.getOverlayName();
+    }
+
+    private DraggableOverlay findOverlayByKey(String key) {
+        for (DraggableOverlay overlay : overlays) {
+            if (key.equals(overlayKey(overlay))) {
+                return overlay;
+            }
+        }
+        return null;
+    }
+
+    private OverlayUndoStack.Snapshot captureSnapshot() {
+        Map<String, OverlayUndoStack.OverlayState> states = new LinkedHashMap<>();
+        for (DraggableOverlay overlay : overlays) {
+            states.put(overlayKey(overlay),
+                    new OverlayUndoStack.OverlayState(overlay.undockedX(), overlay.undockedY(), overlay.getScale()));
+        }
+        return new OverlayUndoStack.Snapshot(states, OverlayDockStore.links());
+    }
+
+    private void pushUndo(OverlayUndoStack.Snapshot before) {
+        if (before != null) {
+            undoStack.push(before, captureSnapshot());
+        }
+    }
+
+    private void restoreSnapshot(OverlayUndoStack.Snapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        // Restore scales first because side-dependent positions can depend on scale.
+        for (DraggableOverlay overlay : overlays) {
+            OverlayUndoStack.OverlayState state = snapshot.overlays().get(overlayKey(overlay));
+            if (state != null && Float.isFinite(state.scale())
+                    && Float.compare(state.scale(), overlay.getScale()) != 0) {
+                overlay.setScale(state.scale());
+            }
+        }
+        for (DraggableOverlay overlay : overlays) {
+            OverlayUndoStack.OverlayState state = snapshot.overlays().get(overlayKey(overlay));
+            if (state != null
+                    && (state.undockedX() != overlay.undockedX() || state.undockedY() != overlay.undockedY())) {
+                overlay.setPosition(state.undockedX(), state.undockedY());
+            }
+        }
+        OverlayDockStore.replaceAll(snapshot.links());
+        OverlayDockLayout.invalidate();
+        OverlayDockLayout.syncEditor(overlays, width, height);
+        CCLiveUtilitiesConfig.HANDLER.save();
+    }
+
+    private boolean handleUndoRedo(net.minecraft.client.input.KeyEvent event) {
+        if (draggingOverlay != null || resizingOverlay != null || DetailKeybindCapture.blocksModHotkeys()
+                || settingsUiOpen() || getFocused() instanceof net.minecraft.client.gui.components.EditBox
+                || (transparencySlider != null && getFocused() == transparencySlider)) {
+            return false;
+        }
+        if (!hasControlModifier(event.modifiers())) {
+            return false;
+        }
+        // key() is the physical US key; shortcutKey() follows the keyboard layout (QWERTZ swaps Y and Z).
+        int keyCode = event.shortcutKey();
+        boolean shift = hasShiftModifier(event.modifiers());
+        if (keyCode == 'z' && !shift) {
+            restoreSnapshot(undoStack.undo(captureSnapshot()));
+            return true;
+        }
+        if (keyCode == 'y' || (keyCode == 'z' && shift)) {
+            restoreSnapshot(undoStack.redo(captureSnapshot()));
+            return true;
+        }
+        return false;
+    }
+
+    private Set<String> groupIds(DraggableOverlay root) {
+        if (root == null) {
+            return Set.of();
+        }
+        return OverlayGroupGeometry.component(root.dockId(), OverlayDockStore.links());
+    }
+
+    private List<GroupMember> groupMembers(DraggableOverlay root) {
+        if (root == null || root.dockId() == null || root.dockId().isBlank()) {
+            return List.of();
+        }
+        List<OverlayGroupGeometry.Member> candidates = new ArrayList<>();
+        Map<String, DraggableOverlay> byId = new LinkedHashMap<>();
+        for (DraggableOverlay overlay : overlays) {
+            String id = overlay.dockId();
+            if (id == null || id.isBlank()) {
+                continue;
+            }
+            byId.put(id, overlay);
+            candidates.add(new OverlayGroupGeometry.Member(
+                    id,
+                    overlay.getX(),
+                    overlay.getY(),
+                    OverlayDockLayout.shownWidth(overlay),
+                    OverlayDockLayout.shownHeight(overlay),
+                    overlay.isDrawnInEditor()));
+        }
+        List<OverlayGroupGeometry.Member> drawn = OverlayGroupGeometry.group(
+                root.dockId(), candidates, OverlayDockStore.links());
+        List<GroupMember> members = new ArrayList<>(drawn.size());
+        for (OverlayGroupGeometry.Member member : drawn) {
+            DraggableOverlay overlay = byId.get(member.id());
+            if (overlay != null) {
+                members.add(new GroupMember(overlay, member));
+            }
+        }
+        return members;
+    }
+
+    private GroupMember findGroupRoot(DraggableOverlay fallback, List<GroupMember> members) {
+        Set<String> drawnIds = new HashSet<>();
+        for (GroupMember member : members) {
+            drawnIds.add(member.geometry().id());
+        }
+        String rootId = OverlayGroupGeometry.groupRootId(fallback.dockId(), drawnIds, OverlayDockStore.links());
+        for (GroupMember member : members) {
+            if (member.geometry().id().equals(rootId)) {
+                return member;
+            }
+        }
+        for (GroupMember member : members) {
+            if (member.overlay() == fallback) {
+                return member;
+            }
+        }
+        return members.get(0);
+    }
+
+    private OverlayGroupGeometry.Bounds unionOf(List<GroupMember> members) {
+        List<OverlayGroupGeometry.Member> records = new ArrayList<>(members.size());
+        for (GroupMember member : members) {
+            records.add(member.geometry());
+        }
+        return OverlayGroupGeometry.union(records);
+    }
+
+    private List<OverlayGroupGeometry.Bounds> otherBounds(DraggableOverlay movingOverlay, Set<String> excludedIds) {
+        List<OverlayGroupGeometry.Bounds> others = new ArrayList<>();
+        for (DraggableOverlay overlay : overlays) {
+            if (overlay == movingOverlay || !overlay.isDrawnInEditor()) {
+                continue;
+            }
+            String id = overlay.dockId();
+            if (id != null && excludedIds != null && excludedIds.contains(id)) {
+                continue;
+            }
+            others.add(boundsOf(overlay));
+        }
+        return others;
+    }
+
+    private OverlayDockSnap.Candidate dockCandidate(int x, int y) {
+        if (isAltDown() || !dragDetached || !OverlayDockStore.isMagnetEnabled() || draggingOverlay == null) {
+            return null;
+        }
+        String id = draggingOverlay.dockId();
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        return OverlayDockSnap.findBest(id,
+                new OverlayDockRect(x, y, OverlayDockLayout.shownWidth(draggingOverlay),
+                        OverlayDockLayout.shownHeight(draggingOverlay)),
+                snapParticipants(id), snapOffer, true, OverlayDockStore.links(), width, height);
+    }
+
+    private void applyGroupDrag(int mouseX, int mouseY, Set<String> ids) {
+        int rawRootX = mouseX - dragOffsetX;
+        int rawRootY = mouseY - dragOffsetY;
+        int rawDx = rawRootX - dragStartX;
+        int rawDy = rawRootY - dragStartY;
+        dragRawX = rawRootX;
+        dragRawY = rawRootY;
+        dragGuideSnap = null;
+
+        OverlayGroupGeometry.Delta delta = OverlayGroupGeometry.clampDelta(
+                dragGroupStartBounds, new OverlayGroupGeometry.Delta(rawDx, rawDy), width, height);
+        if (!isAltDown() && dragGroupStartBounds != null) {
+            OverlayGroupGeometry.Bounds moving = dragGroupStartBounds.withPos(
+                    dragGroupStartBounds.x() + rawDx, dragGroupStartBounds.y() + rawDy);
+            OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+                    moving, otherBounds(draggingOverlay, ids), width, height);
+            if (snap.hasVertical() || snap.hasHorizontal()) {
+                delta = OverlayGroupGeometry.clampDelta(dragGroupStartBounds,
+                        new OverlayGroupGeometry.Delta(rawDx + snap.dx(), rawDy + snap.dy()), width, height);
+                OverlayGroupGeometry.Bounds finalBounds = dragGroupStartBounds.withPos(
+                        dragGroupStartBounds.x() + delta.dx(), dragGroupStartBounds.y() + delta.dy());
+                OverlayGroupGeometry.Snap filtered = OverlayGroupGeometry.filterClampedGuides(
+                        snap, moving, finalBounds);
+                if (filtered.hasVertical() || filtered.hasHorizontal()) {
+                    dragGuideSnap = filtered;
+                }
+            }
+        }
+
+        for (GroupMember member : dragGroupMembers) {
+            DraggableOverlay overlay = member.overlay();
+            if (overlay.allowsMove() && canDragOverlay(overlay)) {
+                overlay.setPosition(member.geometry().x() + delta.dx(), member.geometry().y() + delta.dy());
+            }
+        }
+        OverlayDockLayout.invalidatePositions();
+    }
+
+    /** Matches the size of a directly linked widget when close; the dimension of the shared edge comes first. */
+    private boolean snapSizeToLinked(DraggableOverlay overlay) {
+        String id = overlay.dockId();
+        if (isAltDown() || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
+            return false;
+        }
+        List<Integer> widths = new ArrayList<>();
+        List<Integer> heights = new ArrayList<>();
+        boolean widthFirst = false;
+        for (OverlayDockLink link : OverlayDockStore.links()) {
+            if (link == null || !(id.equals(link.attachedId) || id.equals(link.anchorId))) {
+                continue;
+            }
+            DraggableOverlay other = overlayByDockId(id.equals(link.attachedId) ? link.anchorId : link.attachedId);
+            if (other == null || !other.isDrawnInEditor()) {
+                continue;
+            }
+            widths.add(other.getWidth());
+            heights.add(other.getHeight());
+            widthFirst |= link.side == OverlayDockSide.TOP || link.side == OverlayDockSide.BOTTOM;
+        }
+        return snapSize(overlay, widthFirst, widthFirst ? widths : heights)
+                || snapSize(overlay, !widthFirst, widthFirst ? heights : widths);
+    }
+
+    private static boolean snapSize(DraggableOverlay overlay, boolean isWidth, List<Integer> targets) {
+        int size = isWidth ? overlay.getWidth() : overlay.getHeight();
+        int target = OverlayGroupGeometry.snapSize(size, targets);
+        if (target <= 0) {
+            return false;
+        }
+        if (size == target) {
+            return true;
+        }
+        float scale = overlay.getScale();
+        if (!Float.isFinite(scale) || size <= 0) {
+            overlay.setSize(isWidth ? target : overlay.getWidth(), isWidth ? overlay.getHeight() : target);
+            return (isWidth ? overlay.getWidth() : overlay.getHeight()) == target;
+        }
+        // Widgets round their scaled size differently, so probe around the ideal scale.
+        for (int step = 0; step <= 12; step++) {
+            float offset = ((step + 1) / 2) * 0.25f * (step % 2 == 0 ? -1 : 1);
+            overlay.setScale(scale * (target + offset) / size);
+            if ((isWidth ? overlay.getWidth() : overlay.getHeight()) == target) {
+                return true;
+            }
+        }
+        overlay.setScale(scale);
+        return false;
+    }
+
+    private boolean applyGroupResize(int newWidth, int newHeight) {
+        if (resizingOverlay == null || resizeGroupRoot == null) {
+            return false;
+        }
+        resizingOverlay.setSize(newWidth, newHeight);
+        float targetScale = resizingOverlay.getScale();
+        if (!Float.isFinite(targetScale)) {
+            return false;
+        }
+        for (GroupMember member : resizeGroupMembers) {
+            DraggableOverlay overlay = member.overlay();
+            if (overlay != resizingOverlay && Float.isFinite(overlay.getScale())) {
+                overlay.setScale(targetScale);
+            }
+        }
+
+        // Compute every frame from the group root's gesture-start geometry, then clamp once.
+        OverlayGroupGeometry.Member startRoot = resizeGroupRoot.geometry();
+        int rootNewW = Math.max(1, resizeGroupRoot.overlay().getWidth());
+        int rootNewH = Math.max(1, resizeGroupRoot.overlay().getHeight());
+        int rootNewX = startRoot.x();
+        int rootNewY = startRoot.y();
+        if (!(resizeGroupRoot.overlay() instanceof MkLevelDraggableOverlay) && startRoot.x() >= width / 2) {
+            int rightEdgeBefore = startRoot.x() + startRoot.w();
+            rootNewX = rightEdgeBefore - rootNewW;
+        }
+
+        Map<String, OverlayDockRect> rects = new LinkedHashMap<>();
+        for (GroupMember member : resizeGroupMembers) {
+            DraggableOverlay overlay = member.overlay();
+            String id = overlay.dockId();
+            if (id == null) {
+                continue;
+            }
+            int w = Math.max(1, overlay.getWidth());
+            int h = Math.max(1, overlay.getHeight());
+            if (overlay == resizeGroupRoot.overlay()) {
+                rects.put(id, new OverlayDockRect(rootNewX, rootNewY, w, h));
+            } else {
+                rects.put(id, new OverlayDockRect(member.geometry().x(), member.geometry().y(), w, h));
+            }
+        }
+
+        List<OverlayDockLink> links = OverlayDockStore.links();
+        Set<String> placedFromRoot = new HashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        String rootId = resizeGroupRoot.overlay().dockId();
+        if (rootId != null && rects.containsKey(rootId)) {
+            placedFromRoot.add(rootId);
+            queue.add(rootId);
+        }
+        while (!queue.isEmpty()) {
+            String anchorId = queue.removeFirst();
+            OverlayDockRect anchorRect = rects.get(anchorId);
+            for (OverlayDockLink link : links) {
+                if (link != null && link.isStructural() && anchorId.equals(link.anchorId)
+                        && rects.containsKey(link.attachedId) && placedFromRoot.add(link.attachedId)) {
+                    rects.put(link.attachedId, OverlayDockEngine.placeAttached(
+                            anchorRect, rects.get(link.attachedId), link));
+                    queue.addLast(link.attachedId);
+                }
+            }
+        }
+
+        List<OverlayGroupGeometry.Member> resizedMembers = new ArrayList<>(rects.size());
+        for (Map.Entry<String, OverlayDockRect> entry : rects.entrySet()) {
+            OverlayDockRect rect = entry.getValue();
+            resizedMembers.add(new OverlayGroupGeometry.Member(
+                    entry.getKey(), rect.x(), rect.y(), rect.w(), rect.h(), true));
+        }
+        OverlayGroupGeometry.Bounds union = OverlayGroupGeometry.union(resizedMembers);
+        OverlayGroupGeometry.Delta clamp = OverlayGroupGeometry.clampDelta(
+                union, OverlayGroupGeometry.Delta.NONE, width, height);
+
+        if (resizeGroupRoot.overlay().allowsMove() && canDragOverlay(resizeGroupRoot.overlay())) {
+            resizeGroupRoot.overlay().setPosition(rootNewX + clamp.dx(), rootNewY + clamp.dy());
+        }
+        for (GroupMember member : resizeGroupMembers) {
+            DraggableOverlay overlay = member.overlay();
+            String id = overlay.dockId();
+            if (overlay != resizeGroupRoot.overlay() && (id == null || !placedFromRoot.contains(id))
+                    && overlay.allowsMove() && canDragOverlay(overlay)) {
+                overlay.setPosition(member.geometry().x() + clamp.dx(), member.geometry().y() + clamp.dy());
+            }
+        }
+
+        OverlayDockLayout.invalidatePositions();
+        OverlayDockLayout.syncEditor(overlays, width, height);
+        return true;
+    }
+
+    private void renderGuideLines(GuiGraphicsExtractor context) {
+        if (dragGuideSnap == null || draggingOverlay == null) {
+            return;
+        }
+        OverlayGroupGeometry.Guide vertical = dragGuideSnap.vertical();
+        if (vertical != null && width > 0) {
+            int vx = Math.max(0, Math.min(vertical.position(), width - 1));
+            context.fill(vx, Math.max(0, vertical.start()),
+                    vx + 1, Math.min(height, vertical.end()), GUIDE_COLOR);
+        }
+        OverlayGroupGeometry.Guide horizontal = dragGuideSnap.horizontal();
+        if (horizontal != null && height > 0) {
+            int hy = Math.max(0, Math.min(horizontal.position(), height - 1));
+            context.fill(Math.max(0, horizontal.start()), hy,
+                    Math.min(width, horizontal.end()), hy + 1, GUIDE_COLOR);
+        }
+    }
+
+    private void renderSelectionAndGroupOutline(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+        if (selectedOverlay != null && selectedOverlay.isDrawnInEditor()) {
+            context.outline(selectedOverlay.getX(), selectedOverlay.getY(),
+                    OverlayDockLayout.shownWidth(selectedOverlay),
+                    OverlayDockLayout.shownHeight(selectedOverlay), UiTheme.ACCENT);
+        }
+        List<GroupMember> outlinedMembers = List.of();
+        if (groupDragging && draggingOverlay != null) {
+            outlinedMembers = dragGroupMembers;
+        } else if (groupResizing && resizingOverlay != null) {
+            outlinedMembers = resizeGroupMembers;
+        } else if (draggingOverlay == null && resizingOverlay == null && !settingsUiOpen() && isShiftDown()) {
+            DraggableOverlay hovered = OverlayHitOrder.topmost(overlays,
+                    overlay -> overlay.isDrawnInEditor() && overlay.isHovered(mouseX, mouseY));
+            if (hovered != null && groupIds(hovered).size() > 1) {
+                outlinedMembers = groupMembers(hovered);
+            }
+        }
+        for (GroupMember member : outlinedMembers) {
+            DraggableOverlay overlay = member.overlay();
+            if (!overlay.isDrawnInEditor()) {
+                continue;
+            }
+            int mx = overlay.getX();
+            int my = overlay.getY();
+            int mw = OverlayDockLayout.shownWidth(overlay);
+            int mh = OverlayDockLayout.shownHeight(overlay);
+            context.fill(mx, my, mx + mw, my + mh, GROUP_FILL_COLOR);
+            context.outline(mx, my, mw, mh, GUIDE_COLOR);
+        }
+    }
+
+    private boolean isArrowKey(int keyCode) {
+        return keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_RIGHT
+                || keyCode == InputConstants.KEY_UP || keyCode == InputConstants.KEY_DOWN;
+    }
+
+    private void startArrowBurst(boolean group) {
+        if (selectedOverlay == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Set<String> ids = groupIds(selectedOverlay);
+        boolean wantGroup = group && ids.size() > 1;
+        if (arrowBurstOpen && (now - arrowBurstLastTime > ARROW_BURST_GAP_MS
+                || arrowBurstOverlay != selectedOverlay || arrowBurstGroup != wantGroup)) {
+            finishArrowBurst();
+        }
+        if (arrowBurstOpen) {
+            arrowBurstLastTime = now;
+            return;
+        }
+        arrowBurstOpen = true;
+        arrowBurstLastTime = now;
+        arrowBurstBefore = captureSnapshot();
+        arrowBurstOverlay = selectedOverlay;
+        arrowBurstGroup = wantGroup;
+        arrowBurstDx = 0;
+        arrowBurstDy = 0;
+        arrowBurstMembers = arrowBurstGroup
+                ? groupMembers(arrowBurstOverlay)
+                : List.of(new GroupMember(arrowBurstOverlay, new OverlayGroupGeometry.Member(
+                        arrowBurstOverlay.dockId(),
+                        arrowBurstOverlay.getX(),
+                        arrowBurstOverlay.getY(),
+                        OverlayDockLayout.shownWidth(arrowBurstOverlay),
+                        OverlayDockLayout.shownHeight(arrowBurstOverlay),
+                        true)));
+        arrowBurstStartBounds = unionOf(arrowBurstMembers);
+    }
+
+    private void finishArrowBurst() {
+        if (!arrowBurstOpen) {
+            return;
+        }
+        arrowBurstOpen = false;
+        for (GroupMember member : arrowBurstMembers) {
+            DraggableOverlay overlay = member.overlay();
+            if (overlay.allowsMove() && canDragOverlay(overlay)) {
+                overlay.savePosition();
+            }
+        }
+        CCLiveUtilitiesConfig.HANDLER.save();
+        OverlayUndoStack.Snapshot before = arrowBurstBefore;
+        arrowBurstBefore = null;
+        arrowBurstMembers = List.of();
+        arrowBurstStartBounds = null;
+        arrowBurstOverlay = null;
+        arrowBurstGroup = false;
+        pushUndo(before);
+    }
+
+    private void applyArrowNudge() {
+        if (arrowBurstStartBounds == null || arrowBurstOverlay == null) {
+            return;
+        }
+        OverlayGroupGeometry.Delta delta = OverlayGroupGeometry.clampDelta(
+                arrowBurstStartBounds, new OverlayGroupGeometry.Delta(arrowBurstDx, arrowBurstDy), width, height);
+        // Keep the clamped delta so pushing past the screen edge does not build a dead zone.
+        arrowBurstDx = delta.dx();
+        arrowBurstDy = delta.dy();
+        for (GroupMember member : arrowBurstMembers) {
+            DraggableOverlay overlay = member.overlay();
+            if (overlay.allowsMove() && canDragOverlay(overlay)) {
+                overlay.setPosition(member.geometry().x() + delta.dx(), member.geometry().y() + delta.dy());
+            }
+        }
+        if (!arrowBurstGroup) {
+            String id = arrowBurstOverlay.dockId();
+            if (id != null && !id.isBlank() && OverlayDockStore.involves(id)
+                    && OverlayDockLayout.shouldDetach(delta.dx(), delta.dy())) {
+                if (OverlayDockStore.removeLinksInvolving(id)) {
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                }
+            }
+        }
+        OverlayDockLayout.invalidatePositions();
+    }
+
+    private boolean handleArrowNudge(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        if (!isArrowKey(keyCode) || selectedOverlay == null || !selectedOverlay.isDrawnInEditor()
+                || !selectedOverlay.allowsMove() || !canDragOverlay(selectedOverlay)) {
+            return false;
+        }
+        if (settingsUiOpen() || getFocused() instanceof net.minecraft.client.gui.components.EditBox
+                || (transparencySlider != null && getFocused() == transparencySlider)) {
+            return false;
+        }
+        int step = hasControlModifier(event.modifiers()) ? 10 : 1;
+        int dx = 0;
+        int dy = 0;
+        if (keyCode == InputConstants.KEY_LEFT) {
+            dx = -step;
+        } else if (keyCode == InputConstants.KEY_RIGHT) {
+            dx = step;
+        } else if (keyCode == InputConstants.KEY_UP) {
+            dy = -step;
+        } else if (keyCode == InputConstants.KEY_DOWN) {
+            dy = step;
+        } else {
+            return false;
+        }
+        startArrowBurst(hasShiftModifier(event.modifiers()));
+        if (arrowBurstOverlay == null) {
+            return false;
+        }
+        arrowBurstDx += dx;
+        arrowBurstDy += dy;
+        applyArrowNudge();
+        return true;
     }
     
     @Override
@@ -767,26 +1485,24 @@ public class OverlayEditorScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        // Handle clipboard settings click
-        if (handleClipboardSettingsClick(mouseX, mouseY, button)) {
+        finishArrowBurst();
+        if (activeDetailPanel != null) {
+            // A click beside the panel only closes it and never reaches the list or an overlay behind it.
+            activeDetailPanel.mouseClicked(event, doubled, font, width, height);
             return true;
         }
-        if (handleMaterialTrackerSettingsClick(mouseX, mouseY, button)) {
-            return true;
+
+        if (overlayListPanel.isOpen()) {
+            return overlayListPanel.handleMouseClicked(event, doubled, width, height,
+                this::openDetailPanelForEntry,
+                () -> clickListWidget(event, doubled));
         }
-        if (handleKillTrackerSettingsClick(mouseX, mouseY, button)) {
-            return true;
-        }
-        if (handleTrackerDetailClick(mouseX, mouseY, button)) {
-            return true;
-        }
-        
-        // Handle overlay settings click
-        if (handleOverlaySettingsClick(mouseX, mouseY, button)) {
-            return true;
-        }
-        
+
         if (draggingOverlay != null || resizingOverlay != null) {
+            return true;
+        }
+
+        if (handleInstructionsClick(mouseX, mouseY, button)) {
             return true;
         }
 
@@ -800,37 +1516,72 @@ public class OverlayEditorScreen extends Screen {
             DraggableOverlay top = OverlayHitOrder.topmost(overlays, overlay -> overlay.isDrawnInEditor()
                     && (overlay.isResetArea(clickX, clickY) || overlay.isResizeArea(clickX, clickY) || overlay.isHovered(clickX, clickY)));
             if (top != null) {
+                selectedOverlay = top;
                 if (top.isResetArea(clickX, clickY)) {
+                    OverlayUndoStack.Snapshot before = captureSnapshot();
                     top.resetSizeToDefault();
                     OverlayDockLayout.invalidatePositions();
                     top.savePosition();
                     CCLiveUtilitiesConfig.HANDLER.save();
+                    pushUndo(before);
                     return true;
                 }
                 if (top.isResizeArea(clickX, clickY) && canDragOverlay(top)) {
                     resizingOverlay = top;
+                    gestureBefore = captureSnapshot();
                     resizeStartX = clickX;
                     resizeStartY = clickY;
                     resizeStartWidth = top.getWidth();
                     resizeStartHeight = top.getHeight();
                     resizeStartOverlayX = top.getX();
+                    groupResizing = hasShiftModifier(event.modifiers()) && Float.isFinite(top.getScale());
+                    resizeGroupMembers = List.of();
+                    resizeGroupRoot = null;
+                    if (groupResizing) {
+                        Set<String> ids = groupIds(top);
+                        List<GroupMember> members = ids.size() > 1 ? groupMembers(top) : List.of();
+                        if (!members.isEmpty()) {
+                            resizeGroupMembers = members;
+                            resizeGroupRoot = findGroupRoot(top, members);
+                        } else {
+                            groupResizing = false;
+                        }
+                    }
                     return true;
                 }
                 if (top.isHovered(clickX, clickY) && canDragOverlay(top) && top.allowsMove()) {
                     draggingOverlay = top;
+                    gestureBefore = captureSnapshot();
                     dragOffsetX = clickX - top.getX();
                     dragOffsetY = clickY - top.getY();
                     dragStartX = top.getX();
                     dragStartY = top.getY();
+                    dragRawX = dragStartX;
+                    dragRawY = dragStartY;
+                    dragGuideSnap = null;
                     dragDetached = top.dockId() == null || top.dockId().isBlank() || !OverlayDockStore.involves(top.dockId());
                     snapOffer = null;
-                    if (top.dockId() != null && !top.dockId().isBlank()) {
+                    groupDragging = false;
+                    dragGroupMembers = List.of();
+                    dragGroupStartBounds = null;
+                    Set<String> ids = groupIds(top);
+                    if (hasShiftModifier(event.modifiers()) && ids.size() > 1) {
+                        List<GroupMember> members = groupMembers(top);
+                        OverlayGroupGeometry.Bounds bounds = unionOf(members);
+                        if (bounds != null) {
+                            groupDragging = true;
+                            dragGroupMembers = members;
+                            dragGroupStartBounds = bounds;
+                        }
+                    }
+                    if (!groupDragging && top.dockId() != null && !top.dockId().isBlank()) {
                         OverlayDockLayout.setEditorDragSkip(top.dockId());
                     }
                     return true;
                 }
                 return true;
             }
+            selectedOverlay = null;
         }
 
         return false;
@@ -838,6 +1589,12 @@ public class OverlayEditorScreen extends Screen {
     
     @Override
     public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double deltaX, double deltaY) {
+        if (activeDetailPanel != null && activeDetailPanel.mouseDragged(event, deltaX, deltaY, width, height)) {
+            return true;
+        }
+        if (overlayListPanel.isOpen() && overlayListPanel.mouseDragged(event, width, height)) {
+            return true;
+        }
         if (transparencySlider != null && transparencySlider.isDragging()) {
             transparencySlider.mouseDragged(event, deltaX, deltaY);
             return true;
@@ -849,21 +1606,55 @@ public class OverlayEditorScreen extends Screen {
             if (draggingOverlay != null) {
                 // Check if dragging is still allowed (might have changed dimension or opened inventory)
                 if (!canDragOverlay(draggingOverlay)) {
-                    OverlayDockLayout.clearEditorDragSkip();
-                    draggingOverlay = null;
-                    snapOffer = null;
+                    clearGestureState();
                     return false;
                 }
                 
+                if (groupDragging) {
+                    applyGroupDrag((int) mouseX, (int) mouseY, groupIds(draggingOverlay));
+                    return true;
+                }
+
+                int shownWidth = OverlayDockLayout.shownWidth(draggingOverlay);
+                int shownHeight = OverlayDockLayout.shownHeight(draggingOverlay);
                 int newX = (int) mouseX - dragOffsetX;
                 int newY = (int) mouseY - dragOffsetY;
-                
+
                 // Keep overlay within screen bounds
-                newX = Math.max(0, Math.min(newX, width - draggingOverlay.getWidth()));
-                newY = Math.max(0, Math.min(newY, height - draggingOverlay.getHeight()));
-                
-                draggingOverlay.setPosition(newX, newY);
+                newX = Math.max(0, Math.min(newX, width - shownWidth));
+                newY = Math.max(0, Math.min(newY, height - shownHeight));
+                dragRawX = newX;
+                dragRawY = newY;
+                dragGuideSnap = null;
+
                 detachIfPulledAway(draggingOverlay, newX, newY);
+
+                int drawX = newX;
+                int drawY = newY;
+                OverlayDockSnap.Candidate dock = dockCandidate(newX, newY);
+                if (dock != null) {
+                    // Show the widget where it will dock; the raw mouse position still decides when it lets go.
+                    drawX = dock.snappedX();
+                    drawY = dock.snappedY();
+                } else if (dragDetached && !isAltDown()) {
+                    OverlayGroupGeometry.Bounds moving = new OverlayGroupGeometry.Bounds(newX, newY, shownWidth, shownHeight);
+                    Set<String> ids = draggingOverlay.dockId() == null ? Set.of() : Set.of(draggingOverlay.dockId());
+                    OverlayGroupGeometry.Snap snap = OverlayGroupGeometry.snap(
+                            moving, otherBounds(draggingOverlay, ids), width, height);
+                    if (snap.hasVertical() || snap.hasHorizontal()) {
+                        drawX = Math.max(0, Math.min(newX + snap.dx(), width - shownWidth));
+                        drawY = Math.max(0, Math.min(newY + snap.dy(), height - shownHeight));
+                        OverlayGroupGeometry.Bounds finalBounds = new OverlayGroupGeometry.Bounds(
+                                drawX, drawY, shownWidth, shownHeight);
+                        OverlayGroupGeometry.Snap filtered = OverlayGroupGeometry.filterClampedGuides(
+                                snap, moving, finalBounds);
+                        if (filtered.hasVertical() || filtered.hasHorizontal()) {
+                            dragGuideSnap = filtered;
+                        }
+                    }
+                }
+
+                draggingOverlay.setPosition(drawX, drawY);
                 OverlayDockLayout.invalidatePositions();
                 return true;
             }
@@ -871,7 +1662,7 @@ public class OverlayEditorScreen extends Screen {
             if (resizingOverlay != null) {
                 // Check if resizing is still allowed (might have changed dimension or opened inventory)
                 if (!canDragOverlay(resizingOverlay)) {
-                    resizingOverlay = null;
+                    clearGestureState();
                     return false;
                 }
                 
@@ -880,10 +1671,18 @@ public class OverlayEditorScreen extends Screen {
                 
                 int newWidth = Math.max(MIN_OVERLAY_RESIZE_WIDTH, resizeStartWidth + deltaWidth);
                 int newHeight = Math.max(MIN_OVERLAY_RESIZE_HEIGHT, resizeStartHeight + deltaHeight);
+
+                if (groupResizing && applyGroupResize(newWidth, newHeight)) {
+                    return true;
+                }
                 
                 // Setze die neue Größe
                 resizingOverlay.setSize(newWidth, newHeight);
-                
+                if (snapSizeToLinked(resizingOverlay)) {
+                    newWidth = resizingOverlay.getWidth();
+                    newHeight = resizingOverlay.getHeight();
+                }
+
                 // Berechne die neue Position basierend auf der Bildschirmseite
                 Minecraft client = Minecraft.getInstance();
                 if (client != null && client.getWindow() != null) {
@@ -944,6 +1743,12 @@ public class OverlayEditorScreen extends Screen {
     
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        if (activeDetailPanel != null && activeDetailPanel.mouseReleased(event)) {
+            return true;
+        }
+        if (overlayListPanel.isOpen() && overlayListPanel.mouseReleased(event)) {
+            return true;
+        }
         if (transparencySlider != null && transparencySlider.isDragging()) {
             super.mouseReleased(event);
             transparencySlider.stopDragging();
@@ -953,17 +1758,34 @@ public class OverlayEditorScreen extends Screen {
         int button = event.button();
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (draggingOverlay != null) {
-                commitDock(draggingOverlay);
-                OverlayDockLayout.clearEditorDragSkip();
-                draggingOverlay.savePosition();
-                draggingOverlay = null;
-                snapOffer = null;
+                if (groupDragging) {
+                    for (GroupMember member : dragGroupMembers) {
+                        if (member.overlay().allowsMove() && canDragOverlay(member.overlay())) {
+                            member.overlay().savePosition();
+                        }
+                    }
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                } else {
+                    commitDock(draggingOverlay);
+                    OverlayDockLayout.clearEditorDragSkip();
+                    draggingOverlay.savePosition();
+                }
+                pushUndo(gestureBefore);
+                clearGestureState();
                 return true;
             }
             
             if (resizingOverlay != null) {
-                resizingOverlay.savePosition();
-                resizingOverlay = null;
+                if (groupResizing) {
+                    for (GroupMember member : resizeGroupMembers) {
+                        member.overlay().savePosition();
+                    }
+                    CCLiveUtilitiesConfig.HANDLER.save();
+                } else {
+                    resizingOverlay.savePosition();
+                }
+                pushUndo(gestureBefore);
+                clearGestureState();
                 return true;
             }
         }
@@ -980,18 +1802,53 @@ public class OverlayEditorScreen extends Screen {
             }
             return true;
         }
-        if (clipboardSettingsOpen && clipboardMaxLinesFocused) {
-            NumericFieldInput.Result result = NumericFieldInput.handle(
-                    clipboardMaxLinesField, keyCode, event.modifiers(), 4);
-            if (result == NumericFieldInput.Result.SUBMIT || result == NumericFieldInput.Result.CANCEL) {
-                commitClipboardMaxLines();
+        if (activeDetailPanel != null) {
+            if (activeDetailPanel.handlesFocusedInput()) {
+                return activeDetailPanel.keyPressed(event);
             }
+            if (keyCode == InputConstants.KEY_ESCAPE) {
+                activeDetailPanel.close();
+                return true;
+            }
+            if (activeDetailPanel.keyPressed(event)) {
+                return true;
+            }
+        }
+        if (activeDetailPanel == null
+                && (event.modifiers() & InputConstants.MOD_CONTROL) != 0
+                && (event.modifiers() & InputConstants.MOD_ALT) == 0
+                && Character.toLowerCase(event.shortcutKey()) == 'f') {
+            overlayListPanel.setOpen(true);
+            overlayListPanel.syncLayout(width, height, false);
+            overlayListPanel.focusSearch(this::setFocused);
             return true;
+        }
+        if (overlayListPanel.isOpen() && activeDetailPanel == null) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
+                overlayListPanel.setOpen(false);
+                overlayListPanel.syncLayout(width, height, detailPanelOpen());
+                setFocused(null);
+                return true;
+            }
+            if (overlayListPanel.keyPressed(event)) {
+                return true;
+            }
+            if (overlayListPanel.isSearchFocused() || getFocused() instanceof net.minecraft.client.gui.components.EditBox) {
+                super.keyPressed(event);
+                return true;
+            }
+            if (super.keyPressed(event)) {
+                return true;
+            }
         }
 
         if (keyCode == InputConstants.KEY_ESCAPE) {
             onClose();
             return true;
+        }
+
+        if (!isArrowKey(keyCode)) {
+            finishArrowBurst();
         }
 
         if (OverlayEditorUtility.matchesEditorBarKey(event)) {
@@ -1014,46 +1871,91 @@ public class OverlayEditorScreen extends Screen {
                 return true;
             }
         }
+
+        if (handleUndoRedo(event)) {
+            return true;
+        }
         
         // Arrow key movement when holding an overlay with left mouse button
         if (draggingOverlay != null) {
             // Check if dragging is still allowed (might have changed dimension or opened inventory)
             if (!canDragOverlay(draggingOverlay)) {
-                draggingOverlay = null;
+                clearGestureState();
                 return false;
             }
-            
+
             boolean leftMousePressed = Minecraft.getInstance().mouseHandler.isLeftPressed();
-            
-            if (leftMousePressed) {
-                int currentX = draggingOverlay.getX();
-                int currentY = draggingOverlay.getY();
-                int newX = currentX;
-                int newY = currentY;
-                
-                // Move overlay by 1 pixel in the direction of the arrow key
+            if (isArrowKey(keyCode) && leftMousePressed) {
+                int step = hasControlModifier(event.modifiers()) ? 10 : 1;
+                int dx = 0;
+                int dy = 0;
                 if (keyCode == InputConstants.KEY_LEFT) {
-                    newX = currentX - 1;
+                    dx = -step;
                 } else if (keyCode == InputConstants.KEY_RIGHT) {
-                    newX = currentX + 1;
+                    dx = step;
                 } else if (keyCode == InputConstants.KEY_UP) {
-                    newY = currentY - 1;
+                    dy = -step;
                 } else if (keyCode == InputConstants.KEY_DOWN) {
-                    newY = currentY + 1;
+                    dy = step;
                 }
-                
-                // Keep overlay within screen bounds
-                newX = Math.max(0, Math.min(newX, width - draggingOverlay.getWidth()));
-                newY = Math.max(0, Math.min(newY, height - draggingOverlay.getHeight()));
-                
-                // Update position if it changed
-                if (newX != currentX || newY != currentY) {
-                    draggingOverlay.setPosition(newX, newY);
-                    detachIfPulledAway(draggingOverlay, newX, newY);
-                    OverlayDockLayout.invalidatePositions();
-                    return true;
+
+                if (groupDragging) {
+                    List<OverlayGroupGeometry.Member> current = new ArrayList<>(dragGroupMembers.size());
+                    for (GroupMember member : dragGroupMembers) {
+                        DraggableOverlay overlay = member.overlay();
+                        current.add(new OverlayGroupGeometry.Member(
+                                overlay.dockId(),
+                                overlay.getX(),
+                                overlay.getY(),
+                                OverlayDockLayout.shownWidth(overlay),
+                                OverlayDockLayout.shownHeight(overlay),
+                                overlay.isDrawnInEditor()));
+                    }
+                    OverlayGroupGeometry.Bounds currentUnion = OverlayGroupGeometry.union(current);
+                    OverlayGroupGeometry.Delta clamped = OverlayGroupGeometry.clampDelta(
+                            currentUnion, new OverlayGroupGeometry.Delta(dx, dy), width, height);
+                    if (clamped.dx() != 0 || clamped.dy() != 0) {
+                        int oldRootX = draggingOverlay.getX();
+                        int oldRootY = draggingOverlay.getY();
+                        for (GroupMember member : dragGroupMembers) {
+                            DraggableOverlay overlay = member.overlay();
+                            if (overlay.allowsMove() && canDragOverlay(overlay)) {
+                                overlay.setPosition(overlay.getX() + clamped.dx(), overlay.getY() + clamped.dy());
+                            }
+                        }
+                        int newRawX = oldRootX + clamped.dx();
+                        int newRawY = oldRootY + clamped.dy();
+                        dragOffsetX -= (newRawX - dragRawX);
+                        dragOffsetY -= (newRawY - dragRawY);
+                        dragRawX = newRawX;
+                        dragRawY = newRawY;
+                        dragGuideSnap = null;
+                        OverlayDockLayout.invalidatePositions();
+                        OverlayDockLayout.syncEditor(overlays, width, height);
+                        return true;
+                    }
+                } else {
+                    int currentX = draggingOverlay.getX();
+                    int currentY = draggingOverlay.getY();
+                    int newX = Math.max(0, Math.min(currentX + dx, width - OverlayDockLayout.shownWidth(draggingOverlay)));
+                    int newY = Math.max(0, Math.min(currentY + dy, height - OverlayDockLayout.shownHeight(draggingOverlay)));
+                    if (newX != currentX || newY != currentY) {
+                        draggingOverlay.setPosition(newX, newY);
+                        dragOffsetX -= (newX - dragRawX);
+                        dragOffsetY -= (newY - dragRawY);
+                        dragRawX = newX;
+                        dragRawY = newY;
+                        dragGuideSnap = null;
+                        detachIfPulledAway(draggingOverlay, newX, newY);
+                        OverlayDockLayout.invalidatePositions();
+                        return true;
+                    }
                 }
             }
+        }
+
+        if (draggingOverlay == null && resizingOverlay == null && handleArrowNudge(event)) {
+            return true;
         }
         
         return super.keyPressed(event);
@@ -1061,11 +1963,12 @@ public class OverlayEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (detailPanelOpen() && vertical != 0 && detailScrollHit(mouseX, mouseY)) {
-            detailScroll = DetailSettingsFrame.clampScroll(
-                    detailScroll - (int) Math.signum(vertical) * 30,
-                    detailContentHeight(),
-                    detailVisibleHeight());
+        if (activeDetailPanel != null && vertical != 0
+                && activeDetailPanel.mouseScrolled(mouseX, mouseY, vertical, width, height)) {
+            return true;
+        }
+        if (overlayListPanel.isOpen() && vertical != 0
+                && overlayListPanel.mouseScrolled(mouseX, mouseY, vertical, width, height)) {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
@@ -1074,7 +1977,8 @@ public class OverlayEditorScreen extends Screen {
     private void updateSnapOffer() {
         OverlayDockSnap.Candidate previous = snapOffer;
         snapOffer = null;
-        if (draggingOverlay == null || !dragDetached || !OverlayDockStore.isMagnetEnabled()) {
+        if (draggingOverlay == null || groupDragging || !dragDetached || isAltDown()
+                || !OverlayDockStore.isMagnetEnabled()) {
             return;
         }
         String id = draggingOverlay.dockId();
@@ -1083,7 +1987,9 @@ public class OverlayEditorScreen extends Screen {
         }
         snapOffer = OverlayDockSnap.findBest(
                 id,
-                new OverlayDockRect(draggingOverlay.getX(), draggingOverlay.getY(), draggingOverlay.getWidth(), draggingOverlay.getHeight()),
+                new OverlayDockRect(dragRawX, dragRawY,
+                        OverlayDockLayout.shownWidth(draggingOverlay),
+                        OverlayDockLayout.shownHeight(draggingOverlay)),
                 snapParticipants(id),
                 previous,
                 true,
@@ -1123,13 +2029,15 @@ public class OverlayEditorScreen extends Screen {
 
     private void commitDock(DraggableOverlay overlay) {
         String id = overlay.dockId();
-        if (!dragDetached || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
+        if (!dragDetached || isAltDown() || id == null || id.isBlank() || !OverlayDockStore.isMagnetEnabled()) {
             return;
         }
         OverlayDockLayout.syncEditor(overlays, width, height);
         OverlayDockSnap.Candidate fresh = OverlayDockSnap.revalidate(
                 id,
-                new OverlayDockRect(overlay.getX(), overlay.getY(), overlay.getWidth(), overlay.getHeight()),
+                new OverlayDockRect(dragRawX, dragRawY,
+                        OverlayDockLayout.shownWidth(overlay),
+                        OverlayDockLayout.shownHeight(overlay)),
                 snapParticipants(id),
                 snapOffer,
                 true,
@@ -1145,8 +2053,8 @@ public class OverlayEditorScreen extends Screen {
 
     private void renderDockMarkers(GuiGraphicsExtractor context) {
         if (snapOffer != null) {
-            drawDockMark(context, snapOffer.dragIconX(), snapOffer.dragIconY(), 0xE036539E, 0xFFFFFFFF);
-            drawDockMark(context, snapOffer.anchorIconX(), snapOffer.anchorIconY(), 0xE036539E, 0xFFFFFFFF);
+            drawDockMark(context, snapOffer.dragIconX(), snapOffer.dragIconY(), UiTheme.ACCENT, UiTheme.TEXT);
+            drawDockMark(context, snapOffer.anchorIconX(), snapOffer.anchorIconY(), UiTheme.ACCENT, UiTheme.TEXT);
         }
         if (!OverlayDockStore.isMagnetEnabled()) {
             return;
@@ -1213,6 +2121,7 @@ public class OverlayEditorScreen extends Screen {
     }
 
     private void resetAllOverlays() {
+        OverlayUndoStack.Snapshot before = captureSnapshot();
         OverlayDockStore.clearAll();
         OverlayDockLayout.invalidate();
         for (DraggableOverlay overlay : overlays) {
@@ -1223,11 +2132,13 @@ public class OverlayEditorScreen extends Screen {
             }
         }
         OverlayDockLayout.syncEditor(overlays, width, height);
+        CCLiveUtilitiesConfig.HANDLER.save();
+        pushUndo(before);
     }
 
     private void clampOverlayToScreen(DraggableOverlay overlay) {
-        int maxX = Math.max(0, width - overlay.getWidth());
-        int maxY = Math.max(0, height - overlay.getHeight());
+        int maxX = Math.max(0, width - OverlayDockLayout.shownWidth(overlay));
+        int maxY = Math.max(0, height - OverlayDockLayout.shownHeight(overlay));
         int x = overlay.undockedX();
         int y = overlay.undockedY();
         int clampedX = Math.max(0, Math.min(x, maxX));
@@ -1239,6 +2150,9 @@ public class OverlayEditorScreen extends Screen {
     
     @Override
     public void onClose() {
+        finishArrowBurst();
+        clearGestureState();
+        undoStack.clear();
         // Save all overlay positions
         for (DraggableOverlay overlay : overlays) {
             overlay.savePosition();
@@ -1250,7 +2164,10 @@ public class OverlayEditorScreen extends Screen {
         // Reset the overlay editor open status
         OverlayEditorUtility.setOverlayEditorOpen(false);
         OverlayDockLayout.onEditorClosed();
-        resetDetailScroll();
+        if (activeDetailPanel != null) {
+            activeDetailPanel.close();
+        }
+        overlayListPanel.setOpen(false);
         
         // Restore the previous screen instead of closing
         Minecraft client = Minecraft.getInstance();
@@ -1321,268 +2238,98 @@ public class OverlayEditorScreen extends Screen {
     }
     
     /**
-     * Rendert das Overlay-Settings-Overlay mit Checkboxen für alle verfügbaren Overlays
+     * Erstellt die Liste der Overlays für das Overlay-Settings-Panel.
+     * Kit-Filter-Buttons werden als ein Eintrag "Kit Filter" gruppiert.
      */
-    private void renderOverlaySettings(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        // Erstelle gefilterte Liste der Overlays (Kit-Filter-Buttons werden gruppiert)
-        List<OverlayEntry> displayOverlays = getDisplayOverlays();
-        
-        int boxWidth = 250;
-        int boxHeight = Math.min(400, displayOverlays.size() * 25 + 40);
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        
-        // Hintergrund
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        
-        // Rahmen
-        context.outline(boxX, boxY, boxWidth, boxHeight, 0xFFFFFFFF);
-        
-        // Titel
-        context.text(font, "Overlay Settings", boxX + 10, boxY + 10, 0xFFFFFF00, false);
-        
-        // Checkboxen für alle Overlays
-        int y = boxY + 35;
-        int checkboxSize = 10;
-        int checkboxSpacing = 25;
-        int checkboxX = boxX + 10;
-        
-        for (OverlayEntry entry : displayOverlays) {
-            boolean isEnabled = entry.isEnabled;
-            
-            // Checkbox-Hintergrund
-            int checkboxY = y;
-            context.fill(checkboxX, checkboxY, checkboxX + checkboxSize, checkboxY + checkboxSize, 0xFF808080);
-            context.outline(checkboxX, checkboxY, checkboxSize, checkboxSize, 0xFFFFFFFF);
-            
-            // Checkmark wenn aktiviert
-            if (isEnabled) {
-                // Zeichne Häkchen (✓)
-                int checkX = checkboxX + 2;
-                int checkY = checkboxY + 2;
-                int checkSize = checkboxSize - 4;
-                // Zeichne Häkchen als zwei Linien
-                // Linke Linie (von oben-links nach mitte)
-                for (int i = 0; i < checkSize / 2; i++) {
-                    int px = checkX + i;
-                    int py = checkY + checkSize / 2 + i;
-                    if (px < checkboxX + checkboxSize - 2 && py < checkboxY + checkboxSize - 2) {
-                        context.fill(px, py, px + 1, py + 1, 0xFFFFFFFF);
-                    }
-                }
-                // Rechte Linie (von mitte nach unten-rechts)
-                for (int i = 0; i < checkSize / 2; i++) {
-                    int px = checkX + checkSize / 2 + i;
-                    int py = checkY + checkSize - 2 - i;
-                    if (px < checkboxX + checkboxSize - 2 && py >= checkboxY + 2) {
-                        context.fill(px, py, px + 1, py + 1, 0xFFFFFFFF);
-                    }
-                }
-            }
-            
-            // Overlay-Name
-            String overlayName = entry.displayName;
-            int textX = checkboxX + checkboxSize + 5;
-            int textWidth = font.width(overlayName);
-            int textHeight = font.lineHeight;
-            context.text(font, overlayName, textX, checkboxY + 1, isEnabled ? 0xFFFFFFFF : 0xFF808080, false);
-            
-            // Settings-Button rechts in der Zeile, wie npcAlerts
-            if (hasDetailSettings(entry.overlay)) {
-                int gearSize = 12;
-                int gearX = boxX + boxWidth - gearSize - 10;
-                int gearY = checkboxY - 1;
-                
-                // Prüfe ob Maus über Checkbox, Text oder Icon ist
-                boolean isHoveringCheckbox = mouseX >= checkboxX && mouseX <= checkboxX + checkboxSize &&
-                                            mouseY >= checkboxY && mouseY <= checkboxY + checkboxSize;
-                boolean isHoveringText = mouseX >= textX && mouseX <= textX + textWidth &&
-                                       mouseY >= checkboxY && mouseY <= checkboxY + textHeight;
-                boolean isHoveringGear = mouseX >= gearX && mouseX <= gearX + gearSize &&
-                                         mouseY >= gearY && mouseY <= gearY + gearSize;
-                boolean isHoveringEntry = isHoveringCheckbox || isHoveringText;
-                
-                // Zeichne weißen Rahmen um das Zahnrad-Icon
-                context.outline(gearX - 1, gearY - 1, gearSize + 2, gearSize + 2, 0xFFFFFFFF);
-                
-                drawGearIcon(context, gearX, gearY, gearSize);
-                
-                // Zeichne Hover-Hintergrund NACH allen Elementen, damit es darüber liegt
-                if (isHoveringEntry) {
-                    // Hover-Hintergrund für Checkbox und Text
-                    int hoverStartX = checkboxX - 2;
-                    int hoverEndX = textX + textWidth + 2;
-                    context.fill(hoverStartX, checkboxY - 1, hoverEndX, checkboxY + checkboxSize + 1, 0x40FFFFFF);
-                }
-                
-                // Zeichne Hover-Hintergrund für Zahnrad-Icon
-                if (isHoveringGear) {
-                    context.fill(gearX - 1, gearY - 1, gearX + gearSize + 1, gearY + gearSize + 1, 0x40FFFFFF);
-                }
-            }
-            
-            y += checkboxSpacing;
-        }
-    }
-    
-    /**
-     * Hilfsklasse für Overlay-Einträge im Settings-Overlay
-     */
-    private static class OverlayEntry {
-        String displayName;
-        boolean isEnabled;
-        DraggableOverlay overlay; // Kann null sein für gruppierte Einträge
-        boolean isKitFilterGroup; // true wenn es die gruppierten Kit-Filter-Buttons sind
-        
-        OverlayEntry(String displayName, boolean isEnabled, DraggableOverlay overlay, boolean isKitFilterGroup) {
-            this.displayName = displayName;
-            this.isEnabled = isEnabled;
-            this.overlay = overlay;
-            this.isKitFilterGroup = isKitFilterGroup;
-        }
-    }
-    
-    /**
-     * Erstellt eine gefilterte Liste der Overlays für die Anzeige
-     * Kit-Filter-Buttons werden als ein Eintrag "Kit Filter" gruppiert
-     */
-    private List<OverlayEntry> getDisplayOverlays() {
-        List<OverlayEntry> displayList = new ArrayList<>();
+    public List<OverlayListPanel.Entry> buildOverlayListEntries() {
+        List<OverlayListPanel.Entry> displayList = new ArrayList<>();
         boolean hasKitFilterButtons = false;
         boolean kitFilterEnabled = false;
-        
+
         for (DraggableOverlay overlay : overlays) {
-            // Überspringe NPC Alerts Overlays - diese sollen nicht im Overlay Picker erscheinen
             if (overlay instanceof NpcAlertsMainDraggableOverlay || overlay instanceof NpcAlertsSeparateDraggableOverlay) {
                 continue;
             }
-            
-            // Prüfe ob es ein Kit-Filter-Button ist
             if (overlay instanceof KitFilterButtonDraggableOverlay) {
                 hasKitFilterButtons = true;
-                // Kit-Filter ist enabled wenn mindestens einer der Buttons enabled ist
                 if (overlay.isConfigEnabled()) {
                     kitFilterEnabled = true;
                 }
             } else {
-                // Normales Overlay - direkt hinzufügen
-                displayList.add(new OverlayEntry(overlay.getOverlayName(), overlay.isConfigEnabled(), overlay, false));
+                displayList.add(new OverlayListPanel.Entry(
+                    overlay.getOverlayName(),
+                    overlay.isConfigEnabled(),
+                    overlay,
+                    false,
+                    hasDetailSettings(overlay)));
             }
         }
-        
-        // Füge gruppierten Kit-Filter-Eintrag hinzu, wenn Kit-Filter-Buttons vorhanden sind
+
         if (hasKitFilterButtons) {
-            displayList.add(new OverlayEntry("Kit Filter", kitFilterEnabled, null, true));
+            displayList.add(new OverlayListPanel.Entry("Kit Filter", kitFilterEnabled, null, true, false));
         }
-        
+
         return displayList;
     }
-    
-    /**
-     * Behandelt Klicks im Overlay-Settings-Overlay
-     */
-    private boolean handleOverlaySettingsClick(double mouseX, double mouseY, int button) {
-        if (!overlaySettingsOpen || button != InputConstants.MOUSE_BUTTON_LEFT) {
-            return false;
+
+    public void toggleOverlayEntry(OverlayListPanel.Entry entry) {
+        onToggleOverlayEntry(entry);
+    }
+
+    private void onToggleOverlayEntry(OverlayListPanel.Entry entry) {
+        if (entry.kitFilterGroup()) {
+            CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled =
+                !CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled;
+        } else if (entry.overlay() != null) {
+            toggleOverlayEnabled(entry.overlay());
         }
-        
-        // Erstelle gefilterte Liste der Overlays (Kit-Filter-Buttons werden gruppiert)
-        List<OverlayEntry> displayOverlays = getDisplayOverlays();
-        
-        int boxWidth = 250;
-        int boxHeight = Math.min(400, displayOverlays.size() * 25 + 40);
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        
-        // Prüfe ob Klick innerhalb des Overlays ist
-        if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
-            // Klick außerhalb - schließe Overlay
-            overlaySettingsOpen = false;
-            return false;
-        }
-        
-        // Prüfe ob Klick auf eine Checkbox, den Namen oder Settings-Button ist
-        int y = boxY + 35;
-        int checkboxSize = 10;
-        int checkboxSpacing = 25;
-        int checkboxX = boxX + 10;
-        int textX = checkboxX + checkboxSize + 5;
-        
-        for (OverlayEntry entry : displayOverlays) {
-            int checkboxY = y;
-            int textY = checkboxY;
-            int textHeight = font.lineHeight;
-            int textWidth = font.width(entry.displayName);
-            
-            // Prüfe ob Klick auf Checkbox
-            boolean clickedOnCheckbox = (mouseX >= checkboxX && mouseX <= checkboxX + checkboxSize &&
-                                         mouseY >= checkboxY && mouseY <= checkboxY + checkboxSize);
-            
-            // Prüfe ob Klick auf Text (Overlay-Name)
-            boolean clickedOnText = (mouseX >= textX && mouseX <= textX + textWidth &&
-                                     mouseY >= textY && mouseY <= textY + textHeight);
-            
-            // Prüfe ob Klick auf Settings-Button für Clipboard
-            boolean clickedOnSettings = false;
-            if (hasDetailSettings(entry.overlay)) {
-                int gearSize = 12;
-                int gearX = boxX + boxWidth - gearSize - 10;
-                int gearY = checkboxY - 1;
-                clickedOnSettings = (mouseX >= gearX - 1 && mouseX <= gearX + gearSize + 1 &&
-                                     mouseY >= gearY - 1 && mouseY <= gearY + gearSize + 1);
-            }
-            
-            if (clickedOnSettings) {
-                resetDetailScroll();
-                if (entry.overlay instanceof MaterialTrackerDraggableOverlay) {
-                    materialTrackerSettingsOpen = !materialTrackerSettingsOpen;
-                    if (materialTrackerSettingsOpen) {
-                        clipboardSettingsOpen = false;
-                        killTrackerSettingsOpen = false;
-                        openTrackerDetail = null;
-                    }
-                } else if (entry.overlay instanceof KillsUtilityDraggableOverlay) {
-                    killTrackerSettingsOpen = !killTrackerSettingsOpen;
-                    if (killTrackerSettingsOpen) {
-                        clipboardSettingsOpen = false;
-                        materialTrackerSettingsOpen = false;
-                        openTrackerDetail = null;
-                    }
-                } else if (entry.overlay instanceof ClipboardDraggableOverlay) {
-                    clipboardSettingsOpen = !clipboardSettingsOpen;
-                    if (clipboardSettingsOpen) {
-                        materialTrackerSettingsOpen = false;
-                        killTrackerSettingsOpen = false;
-                        openTrackerDetail = null;
-                    }
-                } else if (openTrackerDetail == entry.overlay) {
-                    openTrackerDetail = null;
-                } else {
-                    openTrackerDetail = entry.overlay;
-                    clipboardSettingsOpen = false;
-                    materialTrackerSettingsOpen = false;
-                    killTrackerSettingsOpen = false;
-                }
+        CCLiveUtilitiesConfig.HANDLER.save();
+        overlayListPanel.syncEnabledStates(buildOverlayListEntries());
+    }
+
+    /** Only the list widgets react while the panel is open, not the editor buttons it may cover. */
+    private boolean clickListWidget(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+        for (var child : List.copyOf(children())) {
+            if ((child instanceof UiSearchField || child instanceof UiToggle) && child.mouseClicked(event, doubled)) {
+                setFocused(child);
+                setDragging(event.button() == InputConstants.MOUSE_BUTTON_LEFT);
                 return true;
             }
-            
-            if (clickedOnCheckbox || clickedOnText) {
-                // Toggle Overlay
-                if (entry.isKitFilterGroup) {
-                    // Toggle alle Kit-Filter-Buttons gemeinsam
-                    CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled = !CCLiveUtilitiesConfig.HANDLER.instance().kitFilterButtonsEnabled;
-                } else if (entry.overlay != null) {
-                    // Toggle einzelnes Overlay
-                    toggleOverlayEnabled(entry.overlay);
-                }
-                CCLiveUtilitiesConfig.HANDLER.save();
-                return true;
-            }
-            
-            y += checkboxSpacing;
         }
-        
+        setFocused(null);
         return false;
+    }
+
+    public void openOverlayList() {
+        DetailKeybindActions.abort();
+        activeDetailPanel = null;
+        overlayListPanel.setOpen(true);
+        overlayListPanel.syncLayout(width, height, false);
+    }
+
+    public void openDetailPanelForEntry(OverlayListPanel.Entry entry) {
+        DraggableOverlay overlay = entry.overlay();
+        if (overlay == null || !hasDetailSettings(overlay)) {
+            return;
+        }
+        DetailKeybindActions.abort();
+        if (overlay instanceof MaterialTrackerDraggableOverlay) {
+            activeDetailPanel = TrackerSettingsPanel.material(this, this::clearActiveDetailPanel);
+        } else if (overlay instanceof KillsUtilityDraggableOverlay) {
+            activeDetailPanel = TrackerSettingsPanel.kills(this, this::clearActiveDetailPanel);
+        } else if (overlay instanceof ClipboardDraggableOverlay) {
+            activeDetailPanel = new ClipboardSettingsPanel(this::clearActiveDetailPanel);
+        } else if (TrackerDetailSettings.supports(overlay)) {
+            activeDetailPanel = TrackerSettingsPanel.forOverlay(overlay, this, this::clearActiveDetailPanel);
+        } else {
+            return;
+        }
+        activeDetailPanel.rebuild(font);
+        overlayListPanel.syncLayout(width, height, true);
+    }
+
+    private static boolean hasDetailSettings(DraggableOverlay overlay) {
+        return TrackerSettingsPanel.supports(overlay);
     }
     
     /**
@@ -1681,1002 +2428,6 @@ public class OverlayEditorScreen extends Screen {
         if (overlay.dockId() != null && !overlay.dockId().isBlank() && !overlay.isConfigEnabled()) {
             OverlayDockStore.removeLinksInvolving(overlay.dockId());
         }
-    }
-    
-    /**
-     * Zeichnet das Zahnrad-Icon (Settings-Icon) wie in NpcAlertsSettingsScreen
-     */
-    private void drawGearIcon(GuiGraphicsExtractor context, int x, int y, int size) {
-        try {
-            // Zeichne das Settings-Icon aus der Textur
-            Identifier settingsIcon = Identifier.fromNamespaceAndPath("cclive-utilities", "textures/alert_icons/alert_icons_settings.png");
-            context.blit(
-                RenderPipelines.GUI_TEXTURED,
-                settingsIcon,
-                x, y,
-                0.0f, 0.0f,
-                size, size,
-                size, size
-            );
-        } catch (Exception e) {
-            // Fallback: Zeichne ein einfaches Zahnrad-Icon als gefüllte Formen
-            // Äußerer Rahmen
-            context.outline(x, y, size, size, 0xFFFFFFFF);
-            
-            // Diagonale Linien (als gefüllte Rechtecke)
-            int lineWidth = 1;
-            // Hauptdiagonale
-            for (int i = 0; i < size; i++) {
-                int px = x + i;
-                int py = y + i;
-                if (px < x + size && py < y + size) {
-                    context.fill(px, py, px + lineWidth, py + lineWidth, 0xFFFFFFFF);
-                }
-            }
-            // Nebendiagonale
-            for (int i = 0; i < size; i++) {
-                int px = x + size - 1 - i;
-                int py = y + i;
-                if (px >= x && py < y + size) {
-                    context.fill(px, py, px + lineWidth, py + lineWidth, 0xFFFFFFFF);
-                }
-            }
-        }
-    }
-    
-    private void syncClipboardMaxLinesDraft() {
-        int stored = CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaxCostLines;
-        clipboardMaxLinesField.setText(stored > 0 ? Integer.toString(stored) : "");
-    }
-
-    private void commitClipboardMaxLines() {
-        int[] parsed = new int[1];
-        if (ClipboardTargetTime.tryParseMaxLines(clipboardMaxLinesField.text, parsed)) {
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaxCostLines = parsed[0];
-            CCLiveUtilitiesConfig.HANDLER.save();
-            ClipboardDraggableOverlay.invalidateRenderSnapshot();
-            clipboardMaxLinesField.setText(parsed[0] > 0 ? Integer.toString(parsed[0]) : "");
-        } else {
-            syncClipboardMaxLinesDraft();
-        }
-        clipboardMaxLinesFocused = false;
-    }
-
-    private int clipboardMaxLinesY(int boxY) {
-        return boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.CLIPBOARD);
-    }
-
-    private int clipboardFirstButtonY(int boxY) {
-        return clipboardMaxLinesY(boxY) + CLIPBOARD_FIELD_HEIGHT + 4 + 12 + 10;
-    }
-
-    private int clipboardButton5Y(int boxY) {
-        int button1 = clipboardFirstButtonY(boxY);
-        int target = button1 + CLIPBOARD_BUTTON_SPACING;
-        int hideEmpty = target + CLIPBOARD_BUTTON_SPACING;
-        int hideCompleted = hideEmpty + CLIPBOARD_BUTTON_SPACING;
-        int button2 = hideCompleted + CLIPBOARD_BUTTON_SPACING + 5 + CLIPBOARD_BUTTON_HEIGHT;
-        int button3 = button2 + CLIPBOARD_BUTTON_SPACING;
-        int button4 = button3 + CLIPBOARD_BUTTON_SPACING + 5 + CLIPBOARD_BUTTON_HEIGHT;
-        return button4 + CLIPBOARD_BUTTON_SPACING;
-    }
-
-    private int clipboardSettingsBoxHeight() {
-        return clipboardButton5Y(0) + CLIPBOARD_BUTTON_HEIGHT + 12;
-    }
-
-    private void drawSettingsCloseCross(GuiGraphicsExtractor context, int x, int y, int size, int color) {
-        int x2 = x + size - 2;
-        int y2 = y + size - 2;
-        int steps = Math.max(Math.abs(x2 - (x + 2)), Math.abs(y2 - (y + 2)));
-        for (int i = 0; i <= steps; i++) {
-            int px = (x + 2) + (x2 - (x + 2)) * i / Math.max(1, steps);
-            int py = (y + 2) + (y2 - (y + 2)) * i / Math.max(1, steps);
-            context.fill(px, py, px + 2, py + 2, color);
-            int qx = x2 - (x2 - (x + 2)) * i / Math.max(1, steps);
-            context.fill(qx, py, qx + 2, py + 2, color);
-        }
-    }
-
-    private float clipboardSettingsScale() {
-        return DetailSettingsFrame.scale(width, height, CLIPBOARD_SETTINGS_WIDTH, clipboardSettingsBoxHeight());
-    }
-
-    private float clipboardSettingsCenterY(float scale) {
-        int visible = DetailSettingsFrame.visibleHeight(height, scale, clipboardSettingsBoxHeight());
-        float scaledHeight = visible * scale;
-        float top = height - CLIPBOARD_SETTINGS_BOTTOM_MARGIN - scaledHeight;
-        if (top < CLIPBOARD_SETTINGS_TOP_MARGIN) {
-            top = CLIPBOARD_SETTINGS_TOP_MARGIN;
-        }
-        return top + scaledHeight / 2.0f;
-    }
-
-    private int clipboardSettingsMouseX(double mouseX, float scale) {
-        return (int) Math.floor((mouseX - width / 2.0) / scale + width / 2.0);
-    }
-
-    private int clipboardSettingsMouseY(double mouseY, float scale) {
-        return (int) Math.floor((mouseY - clipboardSettingsCenterY(scale)) / scale + height / 2.0);
-    }
-
-    /**
-     * Rendert das Clipboard-Settings-Overlay
-     */
-    private void renderClipboardSettings(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        float scale = clipboardSettingsScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = clipboardSettingsCenterY(scale) - height / 2.0f * scale;
-        int localMouseX = clipboardSettingsMouseX(mouseX, scale);
-        int localMouseY = clipboardSettingsMouseY(mouseY, scale);
-        context.pose().pushMatrix();
-        try {
-            context.pose().translate(offsetX, offsetY);
-            context.pose().scale(scale, scale);
-            renderClipboardSettingsBox(context, localMouseX, localMouseY);
-        } finally {
-            context.pose().popMatrix();
-        }
-    }
-
-    private void renderClipboardSettingsBox(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(clipboardSettingsBoxHeight(), clipboardSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        
-        // Hintergrund
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        
-        // Rahmen
-        context.outline(boxX, boxY, boxWidth, boxHeight, DETAIL_BORDER_COLOR);
-        
-        // Titel
-        context.text(font, "Clipboard Settings", boxX + 10, boxY + 10, 0xFFFFFF00, false);
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        boolean closeHovered = mouseX >= closeX && mouseX <= closeX + closeSize
-                && mouseY >= closeY && mouseY <= closeY + closeSize;
-        drawSettingsCloseCross(context, closeX, closeY, closeSize, closeHovered ? 0xFFFF6666 : 0xFFFF0000);
-        beginDetailContent(context, mouseX, mouseY, boxX, boxY, boxWidth, boxHeight, DetailKeybindCatalog.Panel.CLIPBOARD);
-        mouseY += detailScroll;
-        
-        // Buttons
-        int buttonHeight = CLIPBOARD_BUTTON_HEIGHT;
-        int buttonSpacing = CLIPBOARD_BUTTON_SPACING;
-        int buttonWidth = boxWidth - 20;
-        
-        if (!clipboardMaxLinesFocused && clipboardMaxLinesField.text.isEmpty()) {
-            int stored = CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaxCostLines;
-            if (stored > 0) {
-                clipboardMaxLinesField.setText(Integer.toString(stored));
-            }
-        }
-
-        int maxLinesY = clipboardMaxLinesY(boxY);
-        String maxLinesLabel = "Maximale Zeilen:";
-        context.text(font, maxLinesLabel, boxX + 10, maxLinesY + 4, 0xFFFFFFFF, false);
-        int fieldX = boxX + 10 + font.width(maxLinesLabel) + 8;
-        int fieldWidth = 80;
-        boolean fieldHovered = mouseX >= fieldX && mouseX <= fieldX + fieldWidth
-                && mouseY >= maxLinesY && mouseY <= maxLinesY + CLIPBOARD_FIELD_HEIGHT;
-        context.fill(fieldX, maxLinesY, fieldX + fieldWidth, maxLinesY + CLIPBOARD_FIELD_HEIGHT,
-                clipboardMaxLinesFocused || fieldHovered ? 0xFF404040 : 0xFF202020);
-        context.outline(fieldX, maxLinesY, fieldWidth, CLIPBOARD_FIELD_HEIGHT,
-                clipboardMaxLinesFocused ? 0xFFFFFF00 : 0xFF808080);
-        NumericFieldInput.draw(context, font, clipboardMaxLinesField, fieldX + 3, maxLinesY + 4,
-                0xFFFFFFFF, clipboardMaxLinesFocused);
-        context.text(font, "Leer = alle Zeilen", boxX + 10, maxLinesY + CLIPBOARD_FIELD_HEIGHT + 4, 0xFF808080, false);
-
-        // Button 1: Blueprint Shop Kosten anzeigen/ausblenden
-        boolean showBPCosts = CCLiveUtilitiesConfig.HANDLER.instance().clipboardShowBlueprintShopCosts;
-        int button1Y = clipboardFirstButtonY(boxY);
-        boolean button1Hovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                                 mouseY >= button1Y && mouseY <= button1Y + buttonHeight;
-        int button1Color = button1Hovered ? 0xFF404040 : 0xFF202020;
-        context.fill(boxX + 10, button1Y, boxX + 10 + buttonWidth, button1Y + buttonHeight, button1Color);
-        context.outline(boxX + 10, button1Y, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        String button1Text = "Blueprint Shop Kosten: " + (showBPCosts ? "An" : "Aus");
-        context.text(font, button1Text, boxX + 15, button1Y + 6, 0xFFFFFFFF, false);
-
-        boolean approxTimeEnabled = CCLiveUtilitiesConfig.HANDLER.instance().clipboardApproxTimeEnabled;
-        int targetY = button1Y + buttonSpacing;
-        boolean targetHovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                mouseY >= targetY && mouseY <= targetY + buttonHeight;
-        int targetColor = targetHovered ? 0xFF404040 : 0xFF202020;
-        context.fill(boxX + 10, targetY, boxX + 10 + buttonWidth, targetY + buttonHeight, targetColor);
-        context.outline(boxX + 10, targetY, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        context.text(font, "Ungefähre Zeit: " + (approxTimeEnabled ? "An" : "Aus"), boxX + 15, targetY + 6, 0xFFFFFFFF, false);
-
-        boolean hideEmpty = CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideEmpty;
-        int hideEmptyY = targetY + buttonSpacing;
-        boolean hideEmptyHovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                mouseY >= hideEmptyY && mouseY <= hideEmptyY + buttonHeight;
-        context.fill(boxX + 10, hideEmptyY, boxX + 10 + buttonWidth, hideEmptyY + buttonHeight,
-                hideEmptyHovered ? 0xFF404040 : 0xFF202020);
-        context.outline(boxX + 10, hideEmptyY, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        context.text(font, "Leeres Clipboard ausblenden: " + (hideEmpty ? "An" : "Aus"),
-                boxX + 15, hideEmptyY + 6, 0xFFFFFFFF, false);
-
-        boolean hideCompleted = CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideCompletedBlueprints;
-        int hideCompletedY = hideEmptyY + buttonSpacing;
-        boolean hideCompletedHovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                mouseY >= hideCompletedY && mouseY <= hideCompletedY + buttonHeight;
-        context.fill(boxX + 10, hideCompletedY, boxX + 10 + buttonWidth, hideCompletedY + buttonHeight,
-                hideCompletedHovered ? 0xFF404040 : 0xFF202020);
-        context.outline(boxX + 10, hideCompletedY, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        context.text(font, "Vervollständigte Baupläne ausblenden: " + (hideCompleted ? "An" : "Aus"),
-                boxX + 15, hideCompletedY + 6, 0xFFFFFFFF, false);
-        
-        // Überschrift: Material Sortierung
-        int headerY = hideCompletedY + buttonSpacing + 5;
-        context.text(font, "Material Sortierung", boxX + 10, headerY, 0xFFFFFF00, false);
-        
-        // Button 2: Material Sortierung An/Aus
-        int button2Y = headerY + 20;
-        boolean materialSortEnabled = CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortEnabled;
-        boolean button2Hovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                                 mouseY >= button2Y && mouseY <= button2Y + buttonHeight;
-        int button2Color = button2Hovered ? 0xFF404040 : 0xFF202020;
-        context.fill(boxX + 10, button2Y, boxX + 10 + buttonWidth, button2Y + buttonHeight, button2Color);
-        context.outline(boxX + 10, button2Y, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        String button2Text = "Material Sortierung: " + (materialSortEnabled ? "An" : "Aus");
-        context.text(font, button2Text, boxX + 15, button2Y + 6, 0xFFFFFFFF, false);
-        
-        // Button 3: Aufsteigend/Absteigend Sortierung
-        int button3Y = button2Y + buttonSpacing;
-        boolean materialSortAscending = CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortAscending;
-        boolean button3Hovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                                 mouseY >= button3Y && mouseY <= button3Y + buttonHeight;
-        int button3Color = button3Hovered ? 0xFF404040 : 0xFF202020;
-        // Button nur aktiv, wenn Sortierung aktiviert ist
-        if (!materialSortEnabled) {
-            button3Color = 0xFF101010; // Dunkler wenn deaktiviert
-        }
-        context.fill(boxX + 10, button3Y, boxX + 10 + buttonWidth, button3Y + buttonHeight, button3Color);
-        context.outline(boxX + 10, button3Y, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        String button3Text = "Sortierung: " + (materialSortAscending ? "Aufsteigend (1-100)" : "Absteigend (100-1)");
-        int button3TextColor = materialSortEnabled ? 0xFFFFFFFF : 0xFF808080; // Grau wenn deaktiviert
-        context.text(font, button3Text, boxX + 15, button3Y + 6, button3TextColor, false);
-        
-        // Überschrift: Fertige Kosten
-        int costHeaderY = button3Y + buttonSpacing + 5;
-        context.text(font, "Fertige Kosten", boxX + 10, costHeaderY, 0xFFFFFF00, false);
-        
-        // Button 4: Fertige Kosten Sortierung An/Aus
-        int button4Y = costHeaderY + 20;
-        boolean costDisplayEnabled = CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayEnabled;
-        boolean button4Hovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                                 mouseY >= button4Y && mouseY <= button4Y + buttonHeight;
-        int button4Color = button4Hovered ? 0xFF404040 : 0xFF202020;
-        context.fill(boxX + 10, button4Y, boxX + 10 + buttonWidth, button4Y + buttonHeight, button4Color);
-        context.outline(boxX + 10, button4Y, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        String button4Text = "Fertige Kosten Sortierung: " + (costDisplayEnabled ? "An" : "Aus");
-        context.text(font, button4Text, boxX + 15, button4Y + 6, 0xFFFFFFFF, false);
-        
-        // Button 5: Option 1/2 - Ausblenden/Ans Ende setzen (wechselt zwischen beiden)
-        int button5Y = button4Y + buttonSpacing;
-        int costDisplayMode = CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayMode;
-        boolean button5Hovered = mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-                                 mouseY >= button5Y && mouseY <= button5Y + buttonHeight;
-        int button5Color = button5Hovered ? 0xFF404040 : 0xFF202020;
-        // Button nur aktiv, wenn Sortierung aktiviert ist
-        if (!costDisplayEnabled) {
-            button5Color = 0xFF101010; // Dunkler wenn deaktiviert
-        }
-        context.fill(boxX + 10, button5Y, boxX + 10 + buttonWidth, button5Y + buttonHeight, button5Color);
-        context.outline(boxX + 10, button5Y, buttonWidth, buttonHeight, 0xFFFFFFFF);
-        String button5Text = costDisplayMode == 1 ? "Ausblenden" : "Ans Ende setzen";
-        int button5TextColor = costDisplayEnabled ? 0xFFFFFFFF : 0xFF808080; // Grau wenn deaktiviert
-        context.text(font, button5Text, boxX + 15, button5Y + 6, button5TextColor, false);
-        endDetailContent(context);
-    }
-    
-    /**
-     * Behandelt Klicks im Clipboard-Settings-Overlay
-     */
-    private boolean handleClipboardSettingsClick(double mouseX, double mouseY, int button) {
-        if (!clipboardSettingsOpen || button != InputConstants.MOUSE_BUTTON_LEFT) {
-            return false;
-        }
-        
-        float scale = clipboardSettingsScale();
-        mouseX = clipboardSettingsMouseX(mouseX, scale);
-        mouseY = clipboardSettingsMouseY(mouseY, scale);
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(clipboardSettingsBoxHeight(), clipboardSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        
-        // Prüfe ob Klick innerhalb des Overlays ist
-        if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
-            // Klick außerhalb - schließe Overlay
-            if (clipboardMaxLinesFocused) {
-                commitClipboardMaxLines();
-            }
-            clipboardSettingsOpen = false;
-            resetDetailScroll();
-            return false;
-        }
-        
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        if (mouseX >= closeX && mouseX <= closeX + closeSize && mouseY >= closeY && mouseY <= closeY + closeSize) {
-            if (clipboardMaxLinesFocused) {
-                commitClipboardMaxLines();
-            }
-            clipboardSettingsOpen = false;
-            resetDetailScroll();
-            return true;
-        }
-        if (mouseY < boxY + 36) {
-            return true;
-        }
-        mouseY += detailScroll;
-
-        // Button-Koordinaten
-        int buttonHeight = CLIPBOARD_BUTTON_HEIGHT;
-        int buttonSpacing = CLIPBOARD_BUTTON_SPACING;
-        int buttonWidth = boxWidth - 20;
-        if (handleKeybindClick(mouseX, mouseY, boxX, boxY, buttonWidth, DetailKeybindCatalog.Panel.CLIPBOARD)) {
-            return true;
-        }
-
-        int maxLinesY = clipboardMaxLinesY(boxY);
-        int fieldX = boxX + 10 + font.width("Maximale Zeilen:") + 8;
-        int fieldWidth = 80;
-        if (mouseX >= fieldX && mouseX <= fieldX + fieldWidth
-                && mouseY >= maxLinesY && mouseY <= maxLinesY + CLIPBOARD_FIELD_HEIGHT) {
-            if (!clipboardMaxLinesFocused) {
-                syncClipboardMaxLinesDraft();
-                clipboardMaxLinesField.focusAtEnd();
-            }
-            clipboardMaxLinesFocused = true;
-            return true;
-        }
-        if (clipboardMaxLinesFocused) {
-            commitClipboardMaxLines();
-        }
-
-        // Button 1: Blueprint Shop Kosten
-        int button1Y = clipboardFirstButtonY(boxY);
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= button1Y && mouseY <= button1Y + buttonHeight) {
-            // Toggle Blueprint Shop Kosten
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardShowBlueprintShopCosts = 
-                !CCLiveUtilitiesConfig.HANDLER.instance().clipboardShowBlueprintShopCosts;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            ClipboardDraggableOverlay.invalidateRenderSnapshot();
-            return true;
-        }
-
-        int targetY = button1Y + buttonSpacing;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= targetY && mouseY <= targetY + buttonHeight) {
-            boolean showTime = !CCLiveUtilitiesConfig.HANDLER.instance().clipboardApproxTimeEnabled;
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardApproxTimeEnabled = showTime;
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardShowTargetTime = showTime;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            ClipboardDraggableOverlay.invalidateRenderSnapshot();
-            return true;
-        }
-
-        int hideEmptyY = targetY + buttonSpacing;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= hideEmptyY && mouseY <= hideEmptyY + buttonHeight) {
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideEmpty =
-                    !CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideEmpty;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            ClipboardDraggableOverlay.invalidateRenderSnapshot();
-            return true;
-        }
-
-        int hideCompletedY = hideEmptyY + buttonSpacing;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= hideCompletedY && mouseY <= hideCompletedY + buttonHeight) {
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideCompletedBlueprints =
-                    !CCLiveUtilitiesConfig.HANDLER.instance().clipboardHideCompletedBlueprints;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            ClipboardDraggableOverlay.invalidateRenderSnapshot();
-            return true;
-        }
-        
-        // Button 2: Material Sortierung An/Aus
-        int headerY = hideCompletedY + buttonSpacing + 5;
-        int button2Y = headerY + 20;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= button2Y && mouseY <= button2Y + buttonHeight) {
-            // Toggle Material Sortierung
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortEnabled = 
-                !CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortEnabled;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        
-        // Button 3: Aufsteigend/Absteigend Sortierung
-        int button3Y = button2Y + buttonSpacing;
-        boolean materialSortEnabled = CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortEnabled;
-        if (materialSortEnabled && // Nur klickbar wenn Sortierung aktiviert ist
-            mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= button3Y && mouseY <= button3Y + buttonHeight) {
-            // Toggle Sortierungsrichtung
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortAscending = 
-                !CCLiveUtilitiesConfig.HANDLER.instance().clipboardMaterialSortAscending;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        
-        // Button 4: Fertige Kosten Sortierung An/Aus
-        int costHeaderY = button3Y + buttonSpacing + 5;
-        int button4Y = costHeaderY + 20;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= button4Y && mouseY <= button4Y + buttonHeight) {
-            // Toggle Fertige Kosten Sortierung
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayEnabled = 
-                !CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayEnabled;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        
-        // Button 5: Option 1/2 - Ausblenden/Ans Ende setzen (wechselt zwischen beiden)
-        int button5Y = button4Y + buttonSpacing;
-        boolean costDisplayEnabled = CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayEnabled;
-        if (costDisplayEnabled && // Nur klickbar wenn Sortierung aktiviert ist
-            mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth &&
-            mouseY >= button5Y && mouseY <= button5Y + buttonHeight) {
-            // Toggle zwischen Option 1 (Ausblenden) und Option 2 (Ans Ende setzen)
-            int currentMode = CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayMode;
-            CCLiveUtilitiesConfig.HANDLER.instance().clipboardCostDisplayMode = (currentMode == 1) ? 2 : 1;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        
-        return false;
-    }
-
-    private int materialTrackerSettingsBoxHeight() {
-        return 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.MATERIAL)
-                + CLIPBOARD_BUTTON_SPACING * 3 + CLIPBOARD_BUTTON_HEIGHT + 12;
-    }
-
-    private float materialTrackerSettingsScale() {
-        return DetailSettingsFrame.scale(width, height, CLIPBOARD_SETTINGS_WIDTH, materialTrackerSettingsBoxHeight());
-    }
-
-    private float materialTrackerSettingsCenterY(float scale) {
-        return height / 2.0f;
-    }
-
-    private int materialTrackerSettingsMouseX(double mouseX, float scale) {
-        return (int) Math.floor((mouseX - width / 2.0) / scale + width / 2.0);
-    }
-
-    private int materialTrackerSettingsMouseY(double mouseY, float scale) {
-        return (int) Math.floor((mouseY - materialTrackerSettingsCenterY(scale)) / scale + height / 2.0);
-    }
-
-    private void renderMaterialTrackerSettings(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        float scale = materialTrackerSettingsScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = materialTrackerSettingsCenterY(scale) - height / 2.0f * scale;
-        int localMouseX = materialTrackerSettingsMouseX(mouseX, scale);
-        int localMouseY = materialTrackerSettingsMouseY(mouseY, scale);
-        context.pose().pushMatrix();
-        try {
-            context.pose().translate(offsetX, offsetY);
-            context.pose().scale(scale, scale);
-            renderMaterialTrackerSettingsBox(context, localMouseX, localMouseY);
-        } finally {
-            context.pose().popMatrix();
-        }
-    }
-
-    private void renderMaterialTrackerSettingsBox(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(materialTrackerSettingsBoxHeight(), materialTrackerSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        context.outline(boxX, boxY, boxWidth, boxHeight, DETAIL_BORDER_COLOR);
-        context.text(font, "Material Tracker", boxX + 10, boxY + 10, 0xFFFFFF00, false);
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        boolean closeHovered = mouseX >= closeX && mouseX <= closeX + closeSize
-                && mouseY >= closeY && mouseY <= closeY + closeSize;
-        drawSettingsCloseCross(context, closeX, closeY, closeSize, closeHovered ? 0xFFFF6666 : 0xFFFF0000);
-        beginDetailContent(context, mouseX, mouseY, boxX, boxY, boxWidth, boxHeight, DetailKeybindCatalog.Panel.MATERIAL);
-        mouseY += detailScroll;
-
-        int buttonWidth = boxWidth - 20;
-        int button1Y = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.MATERIAL);
-        RateDisplayUnit materialUnit = RateDisplayUnit.orDefault(config.materialTrackerRateUnit);
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button1Y, buttonWidth,
-                materialUnit.settingsSwitcherLabel(), true);
-        int button2Y = button1Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button2Y, buttonWidth,
-                "Overlay-Typ: " + materialTrackerOverlayTypeLabel(config.materialTrackerOverlayType), true);
-        int button3Y = button2Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button3Y, buttonWidth,
-                materialUnit.withBase("Materialien") + ": "
-                        + (config.materialTrackerRateEnabled ? "An" : "Aus"), true);
-        int button4Y = button3Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button4Y, buttonWidth,
-                "Anzeige: " + (config.materialTrackerDisplayMode == MaterialTrackerDisplayMode.SCOREBOARD
-                        ? "Scoreboard" : "Overlay"),
-                config.materialTrackerRateEnabled);
-        endDetailContent(context);
-    }
-
-    private void drawDetailButton(GuiGraphicsExtractor context, int mouseX, int mouseY, int x, int y, int buttonWidth,
-            String text, boolean enabled) {
-        boolean hovered = enabled && mouseX >= x && mouseX <= x + buttonWidth
-                && mouseY >= y && mouseY <= y + CLIPBOARD_BUTTON_HEIGHT;
-        int color = !enabled ? 0xFF101010 : hovered ? 0xFF404040 : 0xFF202020;
-        context.fill(x, y, x + buttonWidth, y + CLIPBOARD_BUTTON_HEIGHT, color);
-        context.outline(x, y, buttonWidth, CLIPBOARD_BUTTON_HEIGHT, 0xFFFFFFFF);
-        context.text(font, text, x + 5, y + 6, enabled ? 0xFFFFFFFF : 0xFF808080, false);
-    }
-
-    private static String materialTrackerOverlayTypeLabel(OverlayType type) {
-        return switch (type) {
-            case CUSTOM -> "Bild-Overlay";
-            case BLACK -> "Schwarzes Overlay";
-            case NONE -> "Kein Hintergrund";
-        };
-    }
-
-    private boolean handleMaterialTrackerSettingsClick(double mouseX, double mouseY, int button) {
-        if (!materialTrackerSettingsOpen || button != InputConstants.MOUSE_BUTTON_LEFT) {
-            return false;
-        }
-        float scale = materialTrackerSettingsScale();
-        mouseX = materialTrackerSettingsMouseX(mouseX, scale);
-        mouseY = materialTrackerSettingsMouseY(mouseY, scale);
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(materialTrackerSettingsBoxHeight(), materialTrackerSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
-            materialTrackerSettingsOpen = false;
-            resetDetailScroll();
-            return false;
-        }
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        if (mouseX >= closeX && mouseX <= closeX + closeSize && mouseY >= closeY && mouseY <= closeY + closeSize) {
-            materialTrackerSettingsOpen = false;
-            resetDetailScroll();
-            return true;
-        }
-        if (mouseY < boxY + 36) {
-            return true;
-        }
-        mouseY += detailScroll;
-
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        int buttonWidth = boxWidth - 20;
-        int button1Y = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.MATERIAL);
-        if (handleKeybindClick(mouseX, mouseY, boxX, boxY, buttonWidth, DetailKeybindCatalog.Panel.MATERIAL)) {
-            return true;
-        }
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button1Y && mouseY <= button1Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.materialTrackerRateUnit =
-                    RateDisplayUnit.orDefault(config.materialTrackerRateUnit).toggled();
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button2Y = button1Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button2Y && mouseY <= button2Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.materialTrackerOverlayType = switch (config.materialTrackerOverlayType) {
-                case CUSTOM -> OverlayType.BLACK;
-                case BLACK -> OverlayType.NONE;
-                case NONE -> OverlayType.CUSTOM;
-            };
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button3Y = button2Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button3Y && mouseY <= button3Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.materialTrackerRateEnabled = !config.materialTrackerRateEnabled;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button4Y = button3Y + CLIPBOARD_BUTTON_SPACING;
-        if (config.materialTrackerRateEnabled
-                && mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button4Y && mouseY <= button4Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.materialTrackerDisplayMode = config.materialTrackerDisplayMode == MaterialTrackerDisplayMode.SCOREBOARD
-                    ? MaterialTrackerDisplayMode.OVERLAY
-                    : MaterialTrackerDisplayMode.SCOREBOARD;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        return true;
-    }
-
-    private static boolean hasDetailSettings(DraggableOverlay overlay) {
-        return overlay instanceof ClipboardDraggableOverlay
-                || overlay instanceof MaterialTrackerDraggableOverlay
-                || overlay instanceof KillsUtilityDraggableOverlay
-                || TrackerDetailSettings.supports(overlay);
-    }
-
-    private int killTrackerSettingsBoxHeight() {
-        return 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.KILLS)
-                + CLIPBOARD_BUTTON_SPACING * 4 + CLIPBOARD_BUTTON_HEIGHT + 12;
-    }
-
-    private float killTrackerSettingsScale() {
-        return DetailSettingsFrame.scale(width, height, CLIPBOARD_SETTINGS_WIDTH, killTrackerSettingsBoxHeight());
-    }
-
-    private int killTrackerSettingsMouseX(double mouseX, float scale) {
-        return (int) Math.floor((mouseX - width / 2.0) / scale + width / 2.0);
-    }
-
-    private int killTrackerSettingsMouseY(double mouseY, float scale) {
-        return (int) Math.floor((mouseY - height / 2.0) / scale + height / 2.0);
-    }
-
-    private void renderKillTrackerSettings(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        float scale = killTrackerSettingsScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = height / 2.0f * (1.0f - scale);
-        int localMouseX = killTrackerSettingsMouseX(mouseX, scale);
-        int localMouseY = killTrackerSettingsMouseY(mouseY, scale);
-        context.pose().pushMatrix();
-        try {
-            context.pose().translate(offsetX, offsetY);
-            context.pose().scale(scale, scale);
-            renderKillTrackerSettingsBox(context, localMouseX, localMouseY);
-        } finally {
-            context.pose().popMatrix();
-        }
-    }
-
-    private void renderKillTrackerSettingsBox(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(killTrackerSettingsBoxHeight(), killTrackerSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        context.outline(boxX, boxY, boxWidth, boxHeight, DETAIL_BORDER_COLOR);
-        context.text(font, "Kill Tracker", boxX + 10, boxY + 10, 0xFFFFFF00, false);
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        boolean closeHovered = mouseX >= closeX && mouseX <= closeX + closeSize
-                && mouseY >= closeY && mouseY <= closeY + closeSize;
-        drawSettingsCloseCross(context, closeX, closeY, closeSize, closeHovered ? 0xFFFF6666 : 0xFFFF0000);
-        beginDetailContent(context, mouseX, mouseY, boxX, boxY, boxWidth, boxHeight, DetailKeybindCatalog.Panel.KILLS);
-        mouseY += detailScroll;
-
-        int buttonWidth = boxWidth - 20;
-        int button1Y = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.KILLS);
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button1Y, buttonWidth,
-                RateDisplayUnit.orDefault(config.killsUtilityRateUnit).settingsSwitcherLabel(), true);
-        int button2Y = button1Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button2Y, buttonWidth,
-                "Hintergrund: " + (config.killsUtilityShowBackground ? "An" : "Aus"), true);
-        int button3Y = button2Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button3Y, buttonWidth,
-                "Benötigte Kills: " + (config.killsUtilityShowRequiredKills ? "An" : "Aus"), true);
-        int button4Y = button3Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button4Y, buttonWidth,
-                "Nächste Ebene: " + (config.killsUtilityShowNextLevel ? "An" : "Aus"), true);
-        int button5Y = button4Y + CLIPBOARD_BUTTON_SPACING;
-        drawDetailButton(context, mouseX, mouseY, boxX + 10, button5Y, buttonWidth, "Farben", true);
-        endDetailContent(context);
-    }
-
-    private boolean handleKillTrackerSettingsClick(double mouseX, double mouseY, int button) {
-        if (!killTrackerSettingsOpen || button != InputConstants.MOUSE_BUTTON_LEFT) {
-            return false;
-        }
-        float scale = killTrackerSettingsScale();
-        mouseX = killTrackerSettingsMouseX(mouseX, scale);
-        mouseY = killTrackerSettingsMouseY(mouseY, scale);
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(killTrackerSettingsBoxHeight(), killTrackerSettingsScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
-            killTrackerSettingsOpen = false;
-            resetDetailScroll();
-            return false;
-        }
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        if (mouseX >= closeX && mouseX <= closeX + closeSize && mouseY >= closeY && mouseY <= closeY + closeSize) {
-            killTrackerSettingsOpen = false;
-            resetDetailScroll();
-            return true;
-        }
-        if (mouseY < boxY + 36) {
-            return true;
-        }
-        mouseY += detailScroll;
-
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        int buttonWidth = boxWidth - 20;
-        int button1Y = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindCatalog.Panel.KILLS);
-        if (handleKeybindClick(mouseX, mouseY, boxX, boxY, buttonWidth, DetailKeybindCatalog.Panel.KILLS)) {
-            return true;
-        }
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button1Y && mouseY <= button1Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.killsUtilityRateUnit =
-                    RateDisplayUnit.orDefault(config.killsUtilityRateUnit).toggled();
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button2Y = button1Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button2Y && mouseY <= button2Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.killsUtilityShowBackground = !config.killsUtilityShowBackground;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button3Y = button2Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button3Y && mouseY <= button3Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.killsUtilityShowRequiredKills = !config.killsUtilityShowRequiredKills;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button4Y = button3Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button4Y && mouseY <= button4Y + CLIPBOARD_BUTTON_HEIGHT) {
-            config.killsUtilityShowNextLevel = !config.killsUtilityShowNextLevel;
-            CCLiveUtilitiesConfig.HANDLER.save();
-            return true;
-        }
-        int button5Y = button4Y + CLIPBOARD_BUTTON_SPACING;
-        if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                && mouseY >= button5Y && mouseY <= button5Y + CLIPBOARD_BUTTON_HEIGHT) {
-            Minecraft client = Minecraft.getInstance();
-            if (client != null) {
-                client.gui.setScreen(KillTrackerColors.createScreen(this));
-            }
-            return true;
-        }
-        return true;
-    }
-
-    private int trackerDetailBoxHeight() {
-        int count = Math.max(1, TrackerDetailSettings.buttons(openTrackerDetail, this).size());
-        DetailKeybindCatalog.Panel panel = DetailKeybindBindings.panelFor(openTrackerDetail);
-        return 36 + DetailKeybindCatalog.introducedHeight(panel)
-                + CLIPBOARD_BUTTON_SPACING * (count - 1) + CLIPBOARD_BUTTON_HEIGHT + 12;
-    }
-
-    private float trackerDetailScale() {
-        return DetailSettingsFrame.scale(width, height, CLIPBOARD_SETTINGS_WIDTH, trackerDetailBoxHeight());
-    }
-
-    private int trackerDetailMouseX(double mouseX, float scale) {
-        return (int) Math.floor((mouseX - width / 2.0) / scale + width / 2.0);
-    }
-
-    private int trackerDetailMouseY(double mouseY, float scale) {
-        return (int) Math.floor((mouseY - height / 2.0) / scale + height / 2.0);
-    }
-
-    private void renderTrackerDetail(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        float scale = trackerDetailScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = height / 2.0f * (1.0f - scale);
-        int localMouseX = trackerDetailMouseX(mouseX, scale);
-        int localMouseY = trackerDetailMouseY(mouseY, scale);
-        context.pose().pushMatrix();
-        try {
-            context.pose().translate(offsetX, offsetY);
-            context.pose().scale(scale, scale);
-            renderTrackerDetailBox(context, localMouseX, localMouseY);
-        } finally {
-            context.pose().popMatrix();
-        }
-    }
-
-    private void renderTrackerDetailBox(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        List<TrackerDetailSettings.Button> buttons = TrackerDetailSettings.buttons(openTrackerDetail, this);
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(trackerDetailBoxHeight(), trackerDetailScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        context.outline(boxX, boxY, boxWidth, boxHeight, DETAIL_BORDER_COLOR);
-        context.text(font, TrackerDetailSettings.title(openTrackerDetail), boxX + 10, boxY + 10, 0xFFFFFF00, false);
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        boolean closeHovered = mouseX >= closeX && mouseX <= closeX + closeSize
-                && mouseY >= closeY && mouseY <= closeY + closeSize;
-        drawSettingsCloseCross(context, closeX, closeY, closeSize, closeHovered ? 0xFFFF6666 : 0xFFFF0000);
-        beginDetailContent(context, mouseX, mouseY, boxX, boxY, boxWidth, boxHeight,
-                DetailKeybindBindings.panelFor(openTrackerDetail));
-        mouseY += detailScroll;
-
-        int buttonWidth = boxWidth - 20;
-        int buttonY = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindBindings.panelFor(openTrackerDetail));
-        for (TrackerDetailSettings.Button detailButton : buttons) {
-            drawDetailButton(context, mouseX, mouseY, boxX + 10, buttonY, buttonWidth,
-                    detailButton.label(), detailButton.enabled());
-            buttonY += CLIPBOARD_BUTTON_SPACING;
-        }
-        endDetailContent(context);
-    }
-
-    private boolean handleTrackerDetailClick(double mouseX, double mouseY, int button) {
-        boolean leftClick = button == InputConstants.MOUSE_BUTTON_LEFT;
-        boolean rightClick = button == InputConstants.MOUSE_BUTTON_RIGHT;
-        if (openTrackerDetail == null || (!leftClick && !rightClick)) {
-            return false;
-        }
-        float scale = trackerDetailScale();
-        mouseX = trackerDetailMouseX(mouseX, scale);
-        mouseY = trackerDetailMouseY(mouseY, scale);
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = fittedDetailHeight(trackerDetailBoxHeight(), trackerDetailScale());
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        if (mouseX < boxX || mouseX > boxX + boxWidth || mouseY < boxY || mouseY > boxY + boxHeight) {
-            if (leftClick) {
-                openTrackerDetail = null;
-                resetDetailScroll();
-            }
-            return false;
-        }
-
-        int closeSize = 12;
-        int closeX = boxX + boxWidth - closeSize - 5;
-        int closeY = boxY + 5;
-        if (leftClick && mouseX >= closeX && mouseX <= closeX + closeSize
-                && mouseY >= closeY && mouseY <= closeY + closeSize) {
-            openTrackerDetail = null;
-            resetDetailScroll();
-            return true;
-        }
-        if (mouseY < boxY + 36) {
-            return true;
-        }
-        mouseY += detailScroll;
-
-        List<TrackerDetailSettings.Button> buttons = TrackerDetailSettings.buttons(openTrackerDetail, this);
-        int buttonWidth = boxWidth - 20;
-        int buttonY = boxY + 36 + DetailKeybindCatalog.introducedHeight(DetailKeybindBindings.panelFor(openTrackerDetail));
-        if (handleKeybindClick(mouseX, mouseY, boxX, boxY, buttonWidth, DetailKeybindBindings.panelFor(openTrackerDetail))) {
-            return true;
-        }
-        for (TrackerDetailSettings.Button detailButton : buttons) {
-            if (detailButton.enabled()
-                    && mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                    && mouseY >= buttonY && mouseY <= buttonY + CLIPBOARD_BUTTON_HEIGHT) {
-                if (leftClick) {
-                    detailButton.onClick().run();
-                } else if (detailButton.onRightClick() != null) {
-                    detailButton.onRightClick().run();
-                }
-                return true;
-            }
-            buttonY += CLIPBOARD_BUTTON_SPACING;
-        }
-        return true;
-    }
-
-    private void resetDetailScroll() {
-        detailScroll = 0;
-        DetailKeybindActions.abort();
-    }
-
-    private boolean detailPanelOpen() {
-        return clipboardSettingsOpen || materialTrackerSettingsOpen || killTrackerSettingsOpen || openTrackerDetail != null;
-    }
-
-    private int detailContentHeight() {
-        if (clipboardSettingsOpen) {
-            return clipboardSettingsBoxHeight();
-        }
-        if (materialTrackerSettingsOpen) {
-            return materialTrackerSettingsBoxHeight();
-        }
-        if (killTrackerSettingsOpen) {
-            return killTrackerSettingsBoxHeight();
-        }
-        if (openTrackerDetail != null) {
-            return trackerDetailBoxHeight();
-        }
-        return 0;
-    }
-
-    private float detailScale() {
-        return DetailSettingsFrame.scale(width, height, CLIPBOARD_SETTINGS_WIDTH, Math.max(1, detailContentHeight()));
-    }
-
-    private int detailVisibleHeight() {
-        return DetailSettingsFrame.visibleHeight(height, detailScale(), Math.max(1, detailContentHeight()));
-    }
-
-    private int fittedDetailHeight(int contentHeight, float scale) {
-        int visible = DetailSettingsFrame.visibleHeight(height, scale, contentHeight);
-        detailScroll = DetailSettingsFrame.clampScroll(detailScroll, contentHeight, visible);
-        return visible;
-    }
-
-    private boolean detailScrollHit(double mouseX, double mouseY) {
-        float scale = detailScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = height / 2.0f * (1.0f - scale);
-        double localX = (mouseX - offsetX) / scale;
-        double localY = (mouseY - offsetY) / scale;
-        int boxWidth = CLIPBOARD_SETTINGS_WIDTH;
-        int boxHeight = detailVisibleHeight();
-        int boxX = width / 2 - boxWidth / 2;
-        int boxY = height / 2 - boxHeight / 2;
-        return localX >= boxX && localX <= boxX + boxWidth && localY >= boxY && localY <= boxY + boxHeight;
-    }
-
-    private void beginDetailContent(GuiGraphicsExtractor context, int mouseX, int mouseY, int boxX, int boxY,
-            int boxWidth, int boxHeight, DetailKeybindCatalog.Panel panel) {
-        int top = boxY + 30;
-        int bottom = boxY + boxHeight - 4;
-        context.enableScissor(boxX + 1, top, boxX + boxWidth - 1, Math.max(top + 1, bottom));
-        context.pose().pushMatrix();
-        context.pose().translate(0.0f, -detailScroll);
-        drawSectionHeadersAndKeybinds(context, mouseX, mouseY + detailScroll, boxX, boxY, panel, boxWidth - 20);
-    }
-
-    private void endDetailContent(GuiGraphicsExtractor context) {
-        context.pose().popMatrix();
-        context.disableScissor();
-    }
-
-    private void drawSectionHeadersAndKeybinds(GuiGraphicsExtractor context, int mouseX, int mouseY, int boxX, int boxY,
-            DetailKeybindCatalog.Panel panel, int buttonWidth) {
-        int y = boxY + 36;
-        if (DetailKeybindCatalog.hasKeybinds(panel)) {
-            context.text(font, "Keybinds", boxX + 10, y, 0xFFFFFF00, false);
-            y += 16;
-            for (KeyMapping mapping : DetailKeybindBindings.mappings(panel)) {
-                drawDetailButton(context, mouseX, mouseY, boxX + 10, y, buttonWidth,
-                        DetailKeybindActions.rowLabel(mapping), true);
-                y += CLIPBOARD_BUTTON_SPACING;
-            }
-        }
-        context.text(font, "Haupt Einstellungen", boxX + 10, y, 0xFFFFFF00, false);
-    }
-
-    private boolean handleKeybindClick(double mouseX, double mouseY, int boxX, int boxY, int buttonWidth,
-            DetailKeybindCatalog.Panel panel) {
-        if (!DetailKeybindCatalog.hasKeybinds(panel)) {
-            return false;
-        }
-        int y = boxY + 36 + 16;
-        for (KeyMapping mapping : DetailKeybindBindings.mappings(panel)) {
-            if (mouseX >= boxX + 10 && mouseX <= boxX + 10 + buttonWidth
-                    && mouseY >= y && mouseY <= y + CLIPBOARD_BUTTON_HEIGHT) {
-                DetailKeybindActions.begin(mapping);
-                return true;
-            }
-            y += CLIPBOARD_BUTTON_SPACING;
-        }
-        return false;
     }
 }
 

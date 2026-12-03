@@ -1,11 +1,24 @@
 package net.felix.utilities.Overall.npcalerts.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.DragOverlay.editor.OverlayEditorScreen;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Other.keybinding.NumericFieldInput;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
+import net.felix.utilities.Overall.ui.UiToggle;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import static net.felix.utilities.Overall.npcalerts.config.AlertConfigStore.getMachtkristallSlotSeparate;
@@ -34,20 +47,46 @@ import static net.felix.utilities.Overall.npcalerts.config.AlertConfigStore.setW
 import static net.felix.utilities.Overall.npcalerts.ui.AlertColorOptions.createColorConfigScreen;
 
 /**
- * Detail-Screen für einzelne NPC Alerts-Einstellungen
+ * Detail-Screen für einzelne NPC Alerts-Einstellungen auf dem gemeinsamen UI-Kit.
  */
 public class NpcAlertsDetailScreen extends Screen {
 
+    private static final int PANEL_PREFERRED_WIDTH = 320;
+    private static final int PANEL_MAX_HEIGHT = 360;
+    private static final int ROW_HEIGHT = UiTheme.ROW;
+    private static final int BUTTON_HEIGHT = UiTheme.BUTTON_HEIGHT;
+    private static final int INPUT_WIDTH = 100;
+    private static final int INPUT_HEIGHT = 18;
+    private static final int SLOT_COUNT = 3;
+
+    private static final String BACKGROUND_LABEL = "Hintergrund anzeigen";
+    private static final String SCREEN_MESSAGE_LABEL = "Bildschirm-Nachricht";
+    private static final String SCREEN_MESSAGE_WHEN_DISABLED_LABEL =
+        "Bildschirm-Nachricht bei deaktiviertem Alert Overlay";
+    private static final String LEVEL_LABEL = "Level anzeigen";
+
+    private static final Set<String> ICON_OPTION_KEYS = Set.of(
+        "forschung", "amboss", "schmelzofen", "seelen", "essenzen", "jaeger", "komboKiste", "machtkristalle",
+        "recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3");
+
+    private static final Set<String> PERCENT_KEYS = Set.of(
+        "forschung", "amboss", "schmelzofen", "jaeger", "seelen", "essenzen",
+        "recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3", "machtkristalle");
+
+    private static final Set<String> RECYCLER_KEYS = Set.of("recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3");
+
     private final Screen parent;
-
     private final String infoName;
-
     private final String configKey;
+
+    private final UiScrollArea scrollArea = new UiScrollArea();
+    private final List<RowEntry> rows = new ArrayList<>();
+    private final List<AbstractWidget> scrollWidgets = new ArrayList<>();
 
     private String warnPercentInput = ""; // Warn-Prozentwert oder Kombo-Zielwert
     private final NumericFieldInput.State warnField = new NumericFieldInput.State();
-
     private boolean isEditingWarnPercent = false;
+    private int totalContentHeight;
 
     public NpcAlertsDetailScreen(Screen parent, String infoName, String configKey) {
         super(Component.literal("NPC Alerts Detail Settings"));
@@ -60,81 +99,16 @@ public class NpcAlertsDetailScreen extends Screen {
         return "machtkristalle".equals(configKey);
     }
 
+    private boolean isRecyclerFamilyKey() {
+        return RECYCLER_KEYS.contains(configKey);
+    }
+
+    private boolean hasSlotCheckboxes() {
+        return isMachtkristalleKey() || isRecyclerFamilyKey();
+    }
+
     private String getPercentCheckboxLabel() {
         return isMachtkristalleKey() ? "Prozentwert über 100%" : "Prozente anzeigen";
-    }
-
-    private static final String SCREEN_MESSAGE_WHEN_DISABLED_LABEL =
-        "Bildschirm-Nachricht bei deaktiviertem Alert Overlay";
-
-    private static final int SETTINGS_ROW_SCREEN_MESSAGE = 60;
-
-    private static final int SETTINGS_ROW_SCREEN_MESSAGE_WHEN_DISABLED = 75;
-
-    private static final int SETTINGS_ROW_PERCENT = 100;
-
-    private static final int SETTINGS_ROW_LEVEL = 125;
-
-    private static final int SETTINGS_EXTRA_HEIGHT = 15;
-
-    private static final int SETTINGS_BOX_WIDTH = 300;
-
-    private static final int CRYSTAL_EXTRA_HEIGHT = 85;
-
-    private static final int CRYSTAL_SEPARATE_EXTRA_HEIGHT = 60;
-
-    private static final int CRYSTAL_BOTTOM_TRIM = 30;
-
-    private static final int PANEL_TOP_MARGIN = 36;
-
-    private static final int PANEL_EDGE_MARGIN = 12;
-
-    private float settingsScale() {
-        if (!isMachtkristalleKey() || !getSeparateOverlay(configKey)) return 1.0f;
-        int panelHeight = 275 + SETTINGS_EXTRA_HEIGHT + CRYSTAL_EXTRA_HEIGHT
-            + CRYSTAL_SEPARATE_EXTRA_HEIGHT - CRYSTAL_BOTTOM_TRIM;
-        float fitWidth = Math.max(1, width - 2 * PANEL_EDGE_MARGIN) / (float) SETTINGS_BOX_WIDTH;
-        // An odd panel height can shift the integer box origin by half a pixel.
-        float fitHeight = Math.max(1, height - PANEL_TOP_MARGIN - PANEL_EDGE_MARGIN) / (panelHeight + 1.0f);
-        return Math.min(0.85f, Math.min(fitWidth, fitHeight));
-    }
-
-    private float settingsCenterY(float scale) {
-        return scale == 1.0f ? height / 2.0f : (height + PANEL_TOP_MARGIN - PANEL_EDGE_MARGIN) / 2.0f;
-    }
-
-    private int getScreenMessageCheckboxY(int boxY) {
-        return boxY + SETTINGS_ROW_SCREEN_MESSAGE;
-    }
-
-    private int getScreenMessageWhenDisabledCheckboxY(int boxY) {
-        return boxY + SETTINGS_ROW_SCREEN_MESSAGE_WHEN_DISABLED;
-    }
-
-    private int getPercentCheckboxY(int boxY) {
-        return boxY + SETTINGS_ROW_PERCENT;
-    }
-
-    private int getMachtkristalleLevelCheckboxY(int boxY) {
-        return boxY + SETTINGS_ROW_LEVEL;
-    }
-
-    private int getWarnInputY(int boxY) {
-        if ("forschung".equals(configKey)) return getMachtkristalleLevelCheckboxY(boxY);
-        return isMachtkristalleKey() ? boxY + 150 : boxY + 125;
-    }
-
-    private int getSettingsBlockEndY(int boxY, boolean supportsPercent) {
-        if (isMachtkristalleKey()) {
-            return boxY + 200;
-        }
-        if (supportsPercent) {
-            return boxY + 175;
-        }
-        if ("komboKiste".equals(configKey)) {
-            return boxY + 155;
-        }
-        return boxY + 125;
     }
 
     private void clampMachtkristallWarnPercentIfNeeded() {
@@ -157,7 +131,7 @@ public class NpcAlertsDetailScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        
+
         if ("komboKiste".equals(configKey)) {
             int z = CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsKomboKisteZielwert;
             if (z < 1) {
@@ -176,681 +150,404 @@ public class NpcAlertsDetailScreen extends Screen {
                 warnPercentInput = "";
             }
         }
+
+        rebuildRows();
+    }
+
+    private void rebuildRows() {
+        clearWidgets();
+        rows.clear();
+        scrollWidgets.clear();
+
+        int y = 0;
+        y = addToggleRow(y, BACKGROUND_LABEL,
+            () -> getShowBackground(configKey),
+            val -> {
+                setShowBackground(configKey, val);
+                saveConfig();
+            });
+        y = addToggleRow(y, SCREEN_MESSAGE_LABEL,
+            () -> getShowScreenMessage(configKey),
+            val -> {
+                setShowScreenMessage(configKey, val);
+                saveConfig();
+            });
+        y = addToggleRow(y, SCREEN_MESSAGE_WHEN_DISABLED_LABEL,
+            () -> getShowScreenMessageWhenOverlayDisabled(configKey),
+            val -> {
+                setShowScreenMessageWhenOverlayDisabled(configKey, val);
+                saveConfig();
+            });
+
+        boolean supportsPercent = PERCENT_KEYS.contains(configKey);
+        if (supportsPercent) {
+            y = addToggleRow(y, getPercentCheckboxLabel(),
+                () -> getShowPercent(configKey),
+                val -> {
+                    setShowPercent(val);
+                    saveConfig();
+                    syncToggleStates();
+                });
+            if (isMachtkristalleKey()) {
+                y = addToggleRow(y, LEVEL_LABEL,
+                    () -> getShowMachtkristalleLevel(configKey),
+                    val -> {
+                        setShowMachtkristalleLevel(configKey, val);
+                        saveConfig();
+                    });
+            }
+            y += UiTheme.GAP;
+            if ("forschung".equals(configKey)) {
+                y = addWarnInputRow(y, 80, "Warnen ab:", "", "(Leer = deaktiviert, 0-23)");
+            } else {
+                y = addWarnInputRow(y, 80, "Warnen ab %:", "%", "(Leer lassen oder -1 = deaktiviert)");
+            }
+        } else if ("komboKiste".equals(configKey)) {
+            y += UiTheme.GAP;
+            y = addWarnInputRow(y, 125, "Zielwert (rechts):", "", "Warnung bei Erreichen oder darüber (min. 1)");
+        } else {
+            y += UiTheme.GAP;
+            rows.add(new NoteRow(y, ROW_HEIGHT, "Keine zusätzlichen Einstellungen verfügbar"));
+            y += ROW_HEIGHT;
+        }
+
+        y += UiTheme.GAP;
+        if (ICON_OPTION_KEYS.contains(configKey)) {
+            y = addToggleRow(y, "Icon anzeigen",
+                () -> getShowIcon(configKey),
+                val -> {
+                    setShowIcon(configKey, val);
+                    saveConfig();
+                });
+            y += UiTheme.GAP;
+        }
+
+        y = addButtonRow(y, "Farben", () -> {
+            if (minecraft != null) {
+                minecraft.gui.setScreen(createColorConfigScreen(this, configKey));
+            }
+        });
+        y += UiTheme.GAP;
+
+        y = addToggleRow(y, "Separates Overlay",
+            () -> getSeparateOverlay(configKey),
+            val -> {
+                setSeparateOverlay(configKey, resolveOverlayEditorParent(), val);
+                saveConfig();
+                rebuildRows();
+            });
+
+        if ("amboss".equals(configKey)) {
+            CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+            y += UiTheme.GAP;
+            y = addToggleRow(y, "Slot 2 anzeigen",
+                () -> config.showNpcAlertsAmbossSlot2,
+                val -> {
+                    config.showNpcAlertsAmbossSlot2 = val;
+                    saveConfig();
+                    refreshEditorOverlays();
+                });
+            if (getSeparateOverlay(configKey)) {
+                y = addToggleRow(y, "Slot 2 Einzeln",
+                    () -> config.npcAlertsAmbossSlot2Separate,
+                    val -> {
+                        config.npcAlertsAmbossSlot2Separate = val;
+                        saveConfig();
+                        refreshEditorOverlays();
+                    });
+            }
+        } else if (hasSlotCheckboxes()) {
+            y += UiTheme.GAP;
+            for (int slot = 0; slot < SLOT_COUNT; slot++) {
+                final int slotIndex = slot;
+                y = addToggleRow(y, slotEnabledLabel(slotIndex),
+                    () -> isSlotEnabled(slotIndex),
+                    val -> {
+                        setSlotEnabled(slotIndex, val);
+                        saveConfig();
+                    });
+            }
+            if (getSeparateOverlay(configKey)) {
+                for (int slot = 0; slot < SLOT_COUNT; slot++) {
+                    final int slotIndex = slot;
+                    y = addToggleRow(y, slotSeparateLabel(slotIndex),
+                        () -> isSlotSeparate(slotIndex),
+                        val -> {
+                            setSlotSeparate(slotIndex, val);
+                            saveConfig();
+                            refreshEditorOverlays();
+                        });
+                }
+            }
+        }
+
+        totalContentHeight = y;
+        for (AbstractWidget widget : scrollWidgets) {
+            addWidget(widget);
+        }
+        syncRowLayout();
+    }
+
+    private int addToggleRow(int y, String label, Supplier<Boolean> getter, Consumer<Boolean> setter) {
+        UiToggle toggle = new UiToggle(0, 0, 10, ROW_HEIGHT, Component.literal(label), getter.get(), setter);
+        rows.add(new WidgetRow(y, ROW_HEIGHT, toggle, getter, true));
+        scrollWidgets.add(toggle);
+        return y + ROW_HEIGHT;
+    }
+
+    private int addButtonRow(int y, String label, Runnable onPress) {
+        UiButton button = new UiButton(0, 0, 10, BUTTON_HEIGHT, Component.literal(label), UiButton.Variant.NORMAL, onPress);
+        rows.add(new WidgetRow(y, BUTTON_HEIGHT, button, null, false));
+        scrollWidgets.add(button);
+        return y + BUTTON_HEIGHT;
+    }
+
+    private int addWarnInputRow(int y, int fieldOffset, String label, String suffix, String hint) {
+        int height = INPUT_HEIGHT + 4 + this.font.lineHeight + 4;
+        rows.add(new WarnInputRow(y, height, fieldOffset, label, suffix, hint));
+        return y + height;
+    }
+
+    private void syncToggleStates() {
+        for (RowEntry row : rows) {
+            if (row instanceof WidgetRow widgetRow && widgetRow.widget instanceof UiToggle toggle && widgetRow.state != null) {
+                toggle.setValue(widgetRow.state.get(), false);
+            }
+        }
+    }
+
+    private void syncRowLayout() {
+        int viewH = listViewportHeight();
+        scrollArea.setViewHeight(viewH);
+        scrollArea.setContentHeight(totalContentHeight);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+
+        int x = contentX();
+        int top = listTop();
+        int w = rowWidth();
+        int scroll = scrollArea.getScrollOffset();
+
+        for (RowEntry row : rows) {
+            if (row instanceof WidgetRow widgetRow) {
+                widgetRow.widget.setX(x);
+                widgetRow.widget.setY(top + widgetRow.yOffset - scroll);
+                widgetRow.widget.setWidth(w);
+                widgetRow.widget.setHeight(widgetRow.height);
+            }
+        }
+        scrollArea.updateWidgetVisibility(x, top, w, viewH, scrollWidgets);
+    }
+
+    private int panelWidth() {
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
+    }
+
+    private int desiredPanelHeight() {
+        int chrome = UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING * 2;
+        return Math.max(chrome + ROW_HEIGHT, chrome + totalContentHeight);
+    }
+
+    private int panelHeight() {
+        return Math.min(desiredPanelHeight(), UiPanel.fitSize(PANEL_MAX_HEIGHT, this.height));
+    }
+
+    private int panelX() {
+        return UiPanel.centeredOrigin(this.width, panelWidth());
+    }
+
+    private int panelY() {
+        return UiPanel.centeredOrigin(this.height, panelHeight());
+    }
+
+    private int contentX() {
+        return panelX() + UiTheme.PADDING;
+    }
+
+    private int contentWidth() {
+        return panelWidth() - UiTheme.PADDING * 2;
+    }
+
+    private int rowWidth() {
+        return Math.max(40, contentWidth() - UiScrollArea.scrollbarWidth() - 2);
+    }
+
+    private int listTop() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int listBottom() {
+        return panelY() + panelHeight() - UiTheme.PADDING;
+    }
+
+    private int listViewportHeight() {
+        return Math.max(0, listBottom() - listTop());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        // Render the previous screen in the background if it exists
         if (parent != null) {
             parent.extractRenderState(context, mouseX, mouseY, delta);
         }
-        
-        // Render very transparent background overlay
+
         context.fill(0, 0, width, height, 0x20000000);
-        
-        // Render settings box
-        float scale = settingsScale();
-        float offsetX = width / 2.0f * (1.0f - scale);
-        float offsetY = settingsCenterY(scale) - height / 2.0f * scale;
-        context.pose().pushMatrix();
-        try {
-            context.pose().translate(offsetX, offsetY);
-            context.pose().scale(scale, scale);
-            renderSettingsBox(context, (int) Math.floor((mouseX - offsetX) / scale),
-                (int) Math.floor((mouseY - offsetY) / scale));
-        } finally {
-            context.pose().popMatrix();
-        }
-        
-        // Render buttons
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, infoName + " - Einstellungen",
+            panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
+        syncRowLayout();
         super.extractRenderState(context, mouseX, mouseY, delta);
-    }
 
-    private static final Set<String> ICON_OPTION_KEYS = Set.of(
-        "forschung", "amboss", "schmelzofen", "seelen", "essenzen", "jaeger", "komboKiste", "machtkristalle",
-        "recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3");
+        int x = contentX();
+        int top = listTop();
+        int bottom = listBottom();
+        int w = rowWidth();
+        int viewH = listViewportHeight();
+        int scroll = scrollArea.getScrollOffset();
 
-    private static final Set<String> PERCENT_KEYS = Set.of(
-        "forschung", "amboss", "schmelzofen", "jaeger", "seelen", "essenzen",
-        "recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3", "machtkristalle");
-
-    private static final Set<String> RECYCLER_KEYS = Set.of("recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3");
-
-    private static final String BACKGROUND_LABEL = "Hintergrund anzeigen";
-
-    private static final String SCREEN_MESSAGE_LABEL = "Bildschirm-Nachricht";
-
-    private static final String LEVEL_LABEL = "Level anzeigen";
-
-    private static final int SETTINGS_ROW_BACKGROUND = 35;
-
-    private static final int CONTENT_PADDING = 10;
-
-    private static final int CHECKBOX_SIZE = 10;
-
-    private static final int CHECKBOX_TEXT_GAP = 5;
-
-    private static final int SLOT_ROW_SPACING = 20;
-
-    private static final int SLOT_COUNT = 3;
-
-    private static final int BUTTON_WIDTH = 280;
-
-    private static final int BUTTON_HEIGHT = 20;
-
-    private static final int BUTTON_GAP = 10;
-
-    private static final int INPUT_WIDTH = 100;
-
-    private static final int INPUT_HEIGHT = 16;
-
-    private static final int CLOSE_BUTTON_SIZE = 12;
-
-    private static final int COLOR_ENABLED_TEXT = 0xFFFFFFFF;
-
-    private static final int COLOR_DISABLED_TEXT = 0xFF808080;
-
-    private static final int COLOR_HOVER_HIGHLIGHT = 0x40FFFFFF;
-
-    /** Position und Größe der Einstellungs-Box samt den davon abhängigen Zeilen (gemeinsam für Zeichnen und Klicks). */
-    private record SettingsLayout(int boxX, int boxY, int boxHeight, boolean hasIconOption, boolean supportsPercent,
-            int iconButtonY, int colorButtonY, int separateButtonY) {
-
-        int contentX() {
-            return boxX + CONTENT_PADDING;
-        }
-
-        /** Y der ersten Slot-Checkbox (Machtkristalle/Recycler), direkt unter dem "Separates Overlay"-Button. */
-        int slotStartY() {
-            return separateButtonY + BUTTON_HEIGHT + BUTTON_GAP;
-        }
-
-        int closeButtonX() {
-            return boxX + SETTINGS_BOX_WIDTH - CLOSE_BUTTON_SIZE - 5;
-        }
-
-        int closeButtonY() {
-            return boxY + 5;
-        }
-    }
-
-    private boolean isRecyclerFamilyKey() {
-        return RECYCLER_KEYS.contains(configKey);
-    }
-
-    private boolean hasSlotCheckboxes() {
-        return isMachtkristalleKey() || isRecyclerFamilyKey();
-    }
-
-    private SettingsLayout computeLayout() {
-        boolean hasIconOption = ICON_OPTION_KEYS.contains(configKey);
-        boolean supportsPercent = PERCENT_KEYS.contains(configKey);
-
-        // Basis-Höhe; mit Icon-Option (und Hintergrund-Checkbox) höher
-        int boxHeight = (hasIconOption ? 275 : 235) + SETTINGS_EXTRA_HEIGHT;
-        // Für Machtkristalle und Recycler: 3 Slot-Checkboxen (immer), 3 "Einzeln"-Checkboxen bei Separates Overlay;
-        // unten bleibt leerer Platz, der abgezogen wird
-        boolean hasSeparateOverlay = hasSlotCheckboxes() && getSeparateOverlay(configKey);
-        if (isMachtkristalleKey()) {
-            boxHeight += CRYSTAL_EXTRA_HEIGHT - CRYSTAL_BOTTOM_TRIM;
-            if (hasSeparateOverlay) {
-                boxHeight += CRYSTAL_SEPARATE_EXTRA_HEIGHT;
+        context.enableScissor(x, top, x + w, bottom);
+        for (RowEntry row : rows) {
+            int rowY = top + row.yOffset - scroll;
+            if (!scrollArea.isRowVisible(rowY, rowY + row.height, top, bottom)) {
+                continue;
             }
-        } else if (isRecyclerFamilyKey()) {
-            boxHeight += 60 - 30;
-            if (hasSeparateOverlay) {
-                boxHeight += 60;
-            }
-        } else if ("amboss".equals(configKey)) {
-            boxHeight += 24;
-            if (getSeparateOverlay(configKey)) {
-                boxHeight += 24;
+            if (row instanceof WidgetRow widgetRow && widgetRow.hoverHighlight
+                    && isInside(mouseX, mouseY, x, rowY, w, row.height)
+                    && scrollArea.isMouseInViewport(mouseX, mouseY, x, top, w, viewH)) {
+                context.fill(x, rowY, x + w, rowY + row.height, UiTheme.SURFACE_HOVER);
+            } else if (row instanceof WarnInputRow inputRow) {
+                drawNumberInput(context, mouseX, mouseY, x, rowY, w, inputRow);
+            } else if (row instanceof NoteRow noteRow) {
+                int textY = rowY + (noteRow.height - this.font.lineHeight) / 2;
+                context.text(this.font, noteRow.text, x, textY, UiTheme.TEXT_MUTED, false);
             }
         }
+        context.disableScissor();
 
-        int boxX = width / 2 - SETTINGS_BOX_WIDTH / 2;
-        // Vertikal zentriert (gleicher Abstand oben und unten)
-        int boxY = (height - boxHeight) / 2;
+        scrollArea.renderWidgets(context, mouseX, mouseY, delta, x, top, w, viewH, scrollWidgets);
 
-        int blockEndY = getSettingsBlockEndY(boxY, supportsPercent);
-        int colorButtonY = hasIconOption ? (blockEndY + BUTTON_HEIGHT + BUTTON_GAP) : blockEndY;
-        int separateButtonY = colorButtonY + BUTTON_HEIGHT + BUTTON_GAP;
-        return new SettingsLayout(boxX, boxY, boxHeight, hasIconOption, supportsPercent, blockEndY, colorButtonY, separateButtonY);
-    }
-
-    private static boolean isInsideInclusive(double mouseX, double mouseY, int x, int y, int w, int h) {
-        return mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
-    }
-
-    /** Maus liegt auf der Checkbox oder auf ihrem Label. */
-    private boolean isOverCheckbox(double mouseX, double mouseY, int x, int y, String label) {
-        int textX = x + CHECKBOX_SIZE + CHECKBOX_TEXT_GAP;
-        return isInsideInclusive(mouseX, mouseY, x, y, CHECKBOX_SIZE, CHECKBOX_SIZE)
-            || isInsideInclusive(mouseX, mouseY, textX, y, font.width(label), font.lineHeight);
-    }
-
-    private void renderSettingsBox(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-        SettingsLayout layout = computeLayout();
-        drawBoxFrame(context, layout, mouseX, mouseY);
-        drawBaseCheckboxes(context, layout);
-        drawPercentSection(context, layout);
-        drawButtons(context, layout);
-        drawSlotCheckboxes(context, layout);
-        drawHoverHighlights(context, layout, mouseX, mouseY);
-    }
-
-    /** Hintergrund, Rahmen, Titel und rotes Schließen-Kreuz oben rechts. */
-    private void drawBoxFrame(GuiGraphicsExtractor context, SettingsLayout layout, int mouseX, int mouseY) {
-        int boxX = layout.boxX();
-        int boxY = layout.boxY();
-        context.fill(boxX, boxY, boxX + SETTINGS_BOX_WIDTH, boxY + layout.boxHeight(), 0xFF000000);
-        context.outline(boxX, boxY, SETTINGS_BOX_WIDTH, layout.boxHeight(), 0xFF55FFFF);
-        context.text(font, infoName + " - Einstellungen", boxX + 10, boxY + 10, 0xFFFFFF00, false);
-
-        int closeX = layout.closeButtonX();
-        int closeY = layout.closeButtonY();
-        boolean isHovering = isInsideInclusive(mouseX, mouseY, closeX, closeY, CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE);
-        int crossColor = isHovering ? 0xFFFF6666 : 0xFFFF0000; // Helleres Rot beim Hover
-        drawDiagonalLine(context, closeX + 2, closeY + 2,
-            closeX + CLOSE_BUTTON_SIZE - 2, closeY + CLOSE_BUTTON_SIZE - 2, crossColor, 2);
-        drawDiagonalLine(context, closeX + CLOSE_BUTTON_SIZE - 2, closeY + 2,
-            closeX + 2, closeY + CLOSE_BUTTON_SIZE - 2, crossColor, 2);
-    }
-
-    /** Checkbox mit Label; aktivierte Checkboxen bekommen ein Häkchen und weißen Text. */
-    private void drawCheckbox(GuiGraphicsExtractor context, int x, int y, boolean checked, String label) {
-        context.fill(x, y, x + CHECKBOX_SIZE, y + CHECKBOX_SIZE, 0xFF808080);
-        context.outline(x, y, CHECKBOX_SIZE, CHECKBOX_SIZE, 0xFFFFFFFF);
-        if (checked) {
-            drawCheckmark(context, x, y);
-        }
-        context.text(font, label, x + CHECKBOX_SIZE + CHECKBOX_TEXT_GAP, y + 1,
-            checked ? COLOR_ENABLED_TEXT : COLOR_DISABLED_TEXT, false);
-    }
-
-    /** Häkchen (✓) als zwei Linien: von links oben zur Mitte und von der Mitte nach rechts unten. */
-    private void drawCheckmark(GuiGraphicsExtractor context, int x, int y) {
-        int checkX = x + 2;
-        int checkY = y + 2;
-        int checkSize = CHECKBOX_SIZE - 4;
-        for (int i = 0; i < checkSize / 2; i++) {
-            int px = checkX + i;
-            int py = checkY + checkSize / 2 + i;
-            if (px < x + CHECKBOX_SIZE - 2 && py < y + CHECKBOX_SIZE - 2) {
-                context.fill(px, py, px + 1, py + 1, 0xFFFFFFFF);
-            }
-        }
-        for (int i = 0; i < checkSize / 2; i++) {
-            int px = checkX + checkSize / 2 + i;
-            int py = checkY + checkSize - 2 - i;
-            if (px < x + CHECKBOX_SIZE - 2 && py >= y + 2) {
-                context.fill(px, py, px + 1, py + 1, 0xFFFFFFFF);
-            }
-        }
-    }
-
-    /** Hintergrund- und Bildschirm-Nachricht-Checkboxen (für alle Informationen). */
-    private void drawBaseCheckboxes(GuiGraphicsExtractor context, SettingsLayout layout) {
-        int x = layout.contentX();
-        drawCheckbox(context, x, layout.boxY() + SETTINGS_ROW_BACKGROUND, getShowBackground(configKey), BACKGROUND_LABEL);
-        drawCheckbox(context, x, getScreenMessageCheckboxY(layout.boxY()), getShowScreenMessage(configKey), SCREEN_MESSAGE_LABEL);
-        drawCheckbox(context, x, getScreenMessageWhenDisabledCheckboxY(layout.boxY()),
-            getShowScreenMessageWhenOverlayDisabled(configKey), SCREEN_MESSAGE_WHEN_DISABLED_LABEL);
-    }
-
-    /** Prozent-Checkbox samt Warn-Eingabe, Kombo-Kiste-Zielwert oder Hinweis, dass es keine Zusatzeinstellungen gibt. */
-    private void drawPercentSection(GuiGraphicsExtractor context, SettingsLayout layout) {
-        int boxY = layout.boxY();
-        int x = layout.contentX();
-        if (layout.supportsPercent()) {
-            drawCheckbox(context, x, getPercentCheckboxY(boxY), getShowPercent(configKey), getPercentCheckboxLabel());
-            if (isMachtkristalleKey()) {
-                drawCheckbox(context, x, getMachtkristalleLevelCheckboxY(boxY),
-                    getShowMachtkristalleLevel(configKey), LEVEL_LABEL);
-            }
-            int inputY = getWarnInputY(boxY);
-            if ("forschung".equals(configKey)) {
-                drawNumberInput(context, x, inputY, 80, "Warnen ab:", warnPercentInput, "",
-                    "(Leer = deaktiviert, 0-23)");
-            } else {
-                drawNumberInput(context, x, inputY, 80, "Warnen ab %:", warnPercentInput, "%",
-                    "(Leer lassen oder -1 = deaktiviert)");
-            }
-        } else if ("komboKiste".equals(configKey)) {
-            String targetText = !isEditingWarnPercent && warnPercentInput.isEmpty() ? "1" : warnPercentInput;
-            drawNumberInput(context, x, getPercentCheckboxY(boxY), 125, "Zielwert (rechts):", targetText, "",
-                "Warnung bei Erreichen oder darüber (min. 1)");
-        } else {
-            context.text(font, "Keine zusätzlichen Einstellungen verfügbar",
-                x, getPercentCheckboxY(boxY), COLOR_DISABLED_TEXT, false);
-        }
+        int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+        scrollArea.drawScrollbar(context, trackX, top, viewH);
     }
 
     /**
      * Label, Eingabefeld (mit Cursor-Blinken beim Bearbeiten), optionalem Suffix hinter dem Wert
      * (nur wenn ein Wert eingegeben ist) und grauem Hinweis darunter.
      */
-    private void drawNumberInput(GuiGraphicsExtractor context, int x, int y, int fieldOffset, String label,
-            String valueText, String suffix, String hint) {
-        context.text(font, label, x, y + 3, 0xFFFFFFFF, false);
-        int fieldX = x + fieldOffset;
-        context.fill(fieldX, y, fieldX + INPUT_WIDTH, y + INPUT_HEIGHT, isEditingWarnPercent ? 0xFF404040 : 0xFF202020);
-        context.outline(fieldX, y, INPUT_WIDTH, INPUT_HEIGHT, isEditingWarnPercent ? 0xFFFFFF00 : 0xFF808080);
+    private void drawNumberInput(GuiGraphicsExtractor context, int mouseX, int mouseY,
+                                 int x, int y, int rowW, WarnInputRow row) {
+        context.text(this.font, row.label, x, y + (INPUT_HEIGHT - this.font.lineHeight) / 2, UiTheme.TEXT, false);
+        int fieldX = warnFieldX(x, rowW, row);
+        int fieldW = warnFieldWidth(x, rowW, fieldX);
+        boolean hovered = isInside(mouseX, mouseY, fieldX, y, fieldW, INPUT_HEIGHT);
+        int bg = (isEditingWarnPercent || hovered) ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+        int border = isEditingWarnPercent ? UiTheme.ACCENT : UiTheme.BORDER;
+        context.fill(fieldX, y, fieldX + fieldW, y + INPUT_HEIGHT, bg);
+        UiPanel.drawBorder(context, fieldX, y, fieldW, INPUT_HEIGHT, border);
 
-        int textX = fieldX + 3;
+        String valueText = "komboKiste".equals(configKey) && !isEditingWarnPercent && warnPercentInput.isEmpty()
+            ? "1"
+            : warnPercentInput;
+
+        int textX = fieldX + 4;
+        int textY = y + (INPUT_HEIGHT - this.font.lineHeight) / 2;
         if (isEditingWarnPercent) {
             syncWarnFieldFromInput();
-            NumericFieldInput.draw(context, font, warnField, textX, y + 4, 0xFFFFFFFF, true);
-            if (!suffix.isEmpty() && !warnField.text.isEmpty()) {
-                context.text(font, suffix, textX + font.width(warnField.text), y + 4, 0xFFFFFFFF, false);
+            NumericFieldInput.draw(context, this.font, warnField, textX, textY, UiTheme.TEXT, true);
+            if (!row.suffix.isEmpty() && !warnField.text.isEmpty()) {
+                context.text(this.font, row.suffix, textX + this.font.width(warnField.text), textY, UiTheme.TEXT, false);
             }
         } else if (!valueText.isEmpty()) {
-            context.text(font, valueText, textX, y + 4, 0xFFFFFFFF, false);
-            if (!suffix.isEmpty()) {
-                context.text(font, suffix, textX + font.width(valueText), y + 4, 0xFFFFFFFF, false);
+            context.text(this.font, valueText, textX, textY, UiTheme.TEXT, false);
+            if (!row.suffix.isEmpty()) {
+                context.text(this.font, row.suffix, textX + this.font.width(valueText), textY, UiTheme.TEXT, false);
             }
         }
-        context.text(font, hint, x, y + INPUT_HEIGHT + 5, COLOR_DISABLED_TEXT, false);
+        context.text(this.font, row.hint, x, y + INPUT_HEIGHT + 4, UiTheme.TEXT_MUTED, false);
     }
 
-    /** Icon-Umschalter (falls unterstützt), Farben- und "Separates Overlay"-Button. */
-    private void drawButtons(GuiGraphicsExtractor context, SettingsLayout layout) {
-        int x = layout.contentX();
-        if (layout.hasIconOption()) {
-            boolean showIcon = getShowIcon(configKey);
-            drawButton(context, x, layout.iconButtonY(), showIcon ? "Icon anzeigen: AN" : "Icon anzeigen: AUS",
-                showIcon ? 0xFF00FF00 : 0xFFFF0000);
-        }
-        drawButton(context, x, layout.colorButtonY(), "Farben", 0xFFFFFFFF);
-        boolean separate = getSeparateOverlay(configKey);
-        drawButton(context, x, layout.separateButtonY(), separate ? "Separates Overlay: AN" : "Separates Overlay: AUS",
-            separate ? 0xFF00FF00 : 0xFFFF0000);
+    private int warnFieldX(int rowX, int rowW, WarnInputRow row) {
+        int preferred = rowX + Math.max(row.fieldOffset, this.font.width(row.label) + UiTheme.PADDING);
+        return Math.min(preferred, rowX + Math.max(0, rowW - 40));
     }
 
-    private void drawButton(GuiGraphicsExtractor context, int x, int y, String text, int borderColor) {
-        context.fill(x, y, x + BUTTON_WIDTH, y + BUTTON_HEIGHT, 0xFF404040);
-        context.outline(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, borderColor);
-        int textX = x + (BUTTON_WIDTH - font.width(text)) / 2;
-        int textY = y + (BUTTON_HEIGHT - font.lineHeight) / 2 + 1;
-        context.text(font, text, textX, textY, 0xFFFFFFFF, false);
-    }
-
-    private String slotEnabledLabel(int slot) {
-        return (isMachtkristalleKey() ? "MK Slot " : "Recycler Slot ") + (slot + 1) + " ein/aus";
-    }
-
-    private String slotSeparateLabel(int slot) {
-        return (isMachtkristalleKey() ? "MK " : "Recycler ") + (slot + 1) + " Einzeln";
-    }
-
-    private boolean isSlotEnabled(int slot) {
-        return isMachtkristalleKey()
-            ? getMachtkristalleSlotEnabled(configKey, slot)
-            : getRecyclerSlotEnabled(configKey, slot);
-    }
-
-    private boolean isSlotSeparate(int slot) {
-        return isMachtkristalleKey()
-            ? getMachtkristallSlotSeparate(configKey, slot)
-            : getRecyclerSlotSeparate(configKey, slot);
-    }
-
-    private void toggleSlotEnabled(int slot) {
-        boolean newValue = !isSlotEnabled(slot);
-        if (isMachtkristalleKey()) {
-            setMachtkristalleSlotEnabled(configKey, parent, slot, newValue);
-        } else {
-            setRecyclerSlotEnabled(configKey, parent, slot, newValue);
-        }
-    }
-
-    private void toggleSlotSeparate(int slot) {
-        boolean newValue = !isSlotSeparate(slot);
-        if (isMachtkristalleKey()) {
-            setMachtkristallSlotSeparate(configKey, slot, newValue);
-        } else {
-            setRecyclerSlotSeparate(configKey, slot, newValue);
-        }
-    }
-
-    /** Y-Position der Slot-Checkbox: erst die "ein/aus"-Zeilen, darunter die "Einzeln"-Zeilen. */
-    private static int slotRowY(SettingsLayout layout, int slot, boolean separateRow) {
-        int rowOffset = (separateRow ? SLOT_COUNT : 0) + slot;
-        return layout.slotStartY() + rowOffset * SLOT_ROW_SPACING;
-    }
-
-    /** Slot-Checkboxen für Machtkristalle/Recycler; "Einzeln" nur bei aktivem "Separates Overlay". */
-    private void drawSlotCheckboxes(GuiGraphicsExtractor context, SettingsLayout layout) {
-        if ("amboss".equals(configKey)) {
-            drawAmbossSlot2Checkboxes(context, layout);
-        }
-        if (!hasSlotCheckboxes()) {
-            return;
-        }
-        int x = layout.contentX();
-        for (int slot = 0; slot < SLOT_COUNT; slot++) {
-            drawCheckbox(context, x, slotRowY(layout, slot, false), isSlotEnabled(slot), slotEnabledLabel(slot));
-        }
-        if (getSeparateOverlay(configKey)) {
-            for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                drawCheckbox(context, x, slotRowY(layout, slot, true), isSlotSeparate(slot), slotSeparateLabel(slot));
-            }
-        }
-    }
-
-    /** Hover-Feedback für alle interaktiven Elemente (nach allen Elementen, damit es darüber liegt). */
-    private void drawHoverHighlights(GuiGraphicsExtractor context, SettingsLayout layout, int mouseX, int mouseY) {
-        int boxY = layout.boxY();
-        int x = layout.contentX();
-
-        drawCheckboxHover(context, mouseX, mouseY, x, boxY + SETTINGS_ROW_BACKGROUND, BACKGROUND_LABEL, true);
-        drawCheckboxHover(context, mouseX, mouseY, x, getScreenMessageCheckboxY(boxY), SCREEN_MESSAGE_LABEL, true);
-        drawCheckboxHover(context, mouseX, mouseY, x, getScreenMessageWhenDisabledCheckboxY(boxY),
-            SCREEN_MESSAGE_WHEN_DISABLED_LABEL, true);
-
-        if (layout.supportsPercent()) {
-            drawCheckboxHover(context, mouseX, mouseY, x, getPercentCheckboxY(boxY), getPercentCheckboxLabel(), true);
-            if (isMachtkristalleKey()) {
-                drawCheckboxHover(context, mouseX, mouseY, x, getMachtkristalleLevelCheckboxY(boxY), LEVEL_LABEL, true);
-            }
-        }
-
-        if (layout.hasIconOption()) {
-            drawButtonHover(context, mouseX, mouseY, x, layout.iconButtonY());
-        }
-        drawButtonHover(context, mouseX, mouseY, x, layout.colorButtonY());
-        drawButtonHover(context, mouseX, mouseY, x, layout.separateButtonY());
-
-        if ("amboss".equals(configKey)) {
-            drawCheckboxHover(context, mouseX, mouseY, x, layout.slotStartY(), "Slot 2 anzeigen", true);
-            if (getSeparateOverlay(configKey)) {
-                drawCheckboxHover(context, mouseX, mouseY, x, layout.slotStartY() + SLOT_ROW_SPACING, "Slot 2 Einzeln", true);
-            }
-        }
-        if (hasSlotCheckboxes()) {
-            // Beim Recycler ist bei den "ein/aus"-Zeilen nur die Checkbox selbst hervorgehoben, nicht das Label
-            boolean highlightLabelOfEnabledRows = isMachtkristalleKey();
-            for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                drawCheckboxHover(context, mouseX, mouseY, x, slotRowY(layout, slot, false),
-                    slotEnabledLabel(slot), highlightLabelOfEnabledRows);
-            }
-            if (getSeparateOverlay(configKey)) {
-                for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                    drawCheckboxHover(context, mouseX, mouseY, x, slotRowY(layout, slot, true),
-                        slotSeparateLabel(slot), true);
-                }
-            }
-        }
-    }
-
-    private void drawCheckboxHover(GuiGraphicsExtractor context, int mouseX, int mouseY, int x, int y, String label,
-            boolean highlightLabel) {
-        if (!isOverCheckbox(mouseX, mouseY, x, y, label)) {
-            return;
-        }
-        if (highlightLabel) {
-            int textEndX = x + CHECKBOX_SIZE + CHECKBOX_TEXT_GAP + font.width(label);
-            context.fill(x - 2, y - 1, textEndX + 2, y + CHECKBOX_SIZE + 1, COLOR_HOVER_HIGHLIGHT);
-        } else {
-            context.fill(x - 1, y - 1, x + CHECKBOX_SIZE + 1, y + CHECKBOX_SIZE + 1, COLOR_HOVER_HIGHLIGHT);
-        }
-    }
-
-    private void drawButtonHover(GuiGraphicsExtractor context, int mouseX, int mouseY, int x, int y) {
-        if (isInsideInclusive(mouseX, mouseY, x, y, BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            context.fill(x - 1, y - 1, x + BUTTON_WIDTH + 1, y + BUTTON_HEIGHT + 1, COLOR_HOVER_HIGHLIGHT);
-        }
-    }
-    private void setShowPercent(boolean value) {
-        switch (configKey) {
-            case "forschung":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsForschungPercent = value;
-                break;
-            case "amboss":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsAmbossPercent = value;
-                break;
-            case "schmelzofen":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSchmelzofenPercent = value;
-                break;
-            case "jaeger":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsJaegerPercent = value;
-                break;
-            case "seelen":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSeelenPercent = value;
-                break;
-            case "essenzen":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsEssenzenPercent = value;
-                break;
-            case "machtkristalle":
-                CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsMachtkristallePercentOver100 = value;
-                if (!value) {
-                    clampMachtkristallWarnPercentIfNeeded();
-                }
-                break;
-            case "recycler":
-            case "recyclerSlot1":
-            case "recyclerSlot2":
-            case "recyclerSlot3":
-                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerPercent = value;
-                break;
-        }
+    private int warnFieldWidth(int rowX, int rowW, int fieldX) {
+        return Math.max(40, Math.min(INPUT_WIDTH, rowX + rowW - fieldX));
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
-        float scale = settingsScale();
-        double mouseX = (event.x() - width / 2.0f) / scale + width / 2.0f;
-        double mouseY = (event.y() - settingsCenterY(scale)) / scale + height / 2.0f;
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+
         if (button == 0) {
-            // Schließen-Kreuz (gleiche Position wie beim Rendering)
-            SettingsLayout layout = computeLayout();
-            if (isInsideInclusive(mouseX, mouseY, layout.closeButtonX(), layout.closeButtonY(),
-                    CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE)) {
-                // Speichere Eingaben beim Schließen
+            if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
                 saveWarnPercent();
                 onClose();
                 return true;
             }
-            if (handleSettingsClick(mouseX, mouseY, button)) {
+
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, listTop(), listViewportHeight())) {
                 return true;
             }
+
+            if (scrollArea.isMouseInViewport(mouseX, mouseY, contentX(), listTop(), rowWidth(), listViewportHeight())) {
+                WarnInputRow inputRow = findWarnInputRow();
+                if (inputRow != null) {
+                    int rowY = listTop() + inputRow.yOffset - scrollArea.getScrollOffset();
+                    int fieldX = warnFieldX(contentX(), rowWidth(), inputRow);
+                    int fieldW = warnFieldWidth(contentX(), rowWidth(), fieldX);
+                    if (isInside(mouseX, mouseY, fieldX, rowY, fieldW, INPUT_HEIGHT)) {
+                        setFocused(null);
+                        focusWarnField();
+                        return true;
+                    }
+                }
+            }
+            if (isEditingWarnPercent) {
+                saveWarnPercent();
+                isEditingWarnPercent = false;
+            }
+        }
+
+        // Half-scrolled rows must not react outside the list; the next frame restores the state.
+        if (!scrollArea.isMouseInViewport(mouseX, mouseY, contentX(), listTop(), rowWidth(), listViewportHeight())) {
+            scrollWidgets.forEach(widget -> widget.active = false);
         }
         return super.mouseClicked(event, doubled);
     }
 
-    private void saveConfig() {
-        CCLiveUtilitiesConfig.HANDLER.save();
-    }
-
-    /**
-     * Linksklick in der Einstellungs-Box. Die Reihenfolge entspricht der Darstellung von oben nach unten;
-     * Klicks auf Checkboxen vor dem Eingabefeld lassen den Bearbeiten-Zustand unverändert.
-     */
-    private boolean handleSettingsClick(double mouseX, double mouseY, int button) {
-        if (button != 0) {
-            return false;
-        }
-
-        SettingsLayout layout = computeLayout();
-        int boxX = layout.boxX();
-        int boxY = layout.boxY();
-        if (mouseX < boxX || mouseX > boxX + SETTINGS_BOX_WIDTH || mouseY < boxY || mouseY > boxY + layout.boxHeight()) {
-            isEditingWarnPercent = false;
-            return false;
-        }
-
-        if (handleBaseCheckboxClick(layout, mouseX, mouseY)) {
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (scrollArea.mouseDragged(event.x(), event.y(), button, listTop(), listViewportHeight())) {
+            syncRowLayout();
             return true;
         }
-        if (layout.supportsPercent()) {
-            if (handlePercentCheckboxClick(layout, mouseX, mouseY)) {
-                return true;
-            }
-            // Warn-Eingabefeld
-            int fieldX = boxX + 90;
-            if (isInsideInclusive(mouseX, mouseY, fieldX, getWarnInputY(boxY), INPUT_WIDTH, INPUT_HEIGHT)) {
-                focusWarnField();
-                return true;
-            }
-            isEditingWarnPercent = false;
-        } else if ("komboKiste".equals(configKey)) {
-            int fieldX = boxX + 135;
-            if (isInsideInclusive(mouseX, mouseY, fieldX, getPercentCheckboxY(boxY), INPUT_WIDTH, INPUT_HEIGHT)) {
-                focusWarnField();
-                return true;
-            }
-            isEditingWarnPercent = false;
-        }
-
-        if (handleButtonClick(layout, mouseX, mouseY)) {
-            return true;
-        }
-        return handleSlotCheckboxClick(layout, mouseX, mouseY);
-    }
-
-    /** Hintergrund-, Bildschirm-Nachricht- und "bei deaktiviertem Overlay"-Checkbox. */
-    private boolean handleBaseCheckboxClick(SettingsLayout layout, double mouseX, double mouseY) {
-        int x = layout.contentX();
-        int boxY = layout.boxY();
-
-        if (isOverCheckbox(mouseX, mouseY, x, boxY + SETTINGS_ROW_BACKGROUND, BACKGROUND_LABEL)) {
-            setShowBackground(configKey, !getShowBackground(configKey));
-            saveConfig();
-            return true;
-        }
-        if (isOverCheckbox(mouseX, mouseY, x, getScreenMessageCheckboxY(boxY), SCREEN_MESSAGE_LABEL)) {
-            setShowScreenMessage(configKey, !getShowScreenMessage(configKey));
-            saveConfig();
-            return true;
-        }
-        if (isOverCheckbox(mouseX, mouseY, x, getScreenMessageWhenDisabledCheckboxY(boxY), SCREEN_MESSAGE_WHEN_DISABLED_LABEL)) {
-            setShowScreenMessageWhenOverlayDisabled(configKey, !getShowScreenMessageWhenOverlayDisabled(configKey));
-            saveConfig();
-            return true;
-        }
-        return false;
-    }
-
-    /** Prozent-Checkbox und (bei Machtkristallen) Level-Checkbox. */
-    private boolean handlePercentCheckboxClick(SettingsLayout layout, double mouseX, double mouseY) {
-        int x = layout.contentX();
-        int boxY = layout.boxY();
-
-        if (isOverCheckbox(mouseX, mouseY, x, getPercentCheckboxY(boxY), getPercentCheckboxLabel())) {
-            setShowPercent(!getShowPercent(configKey));
-            saveConfig();
-            return true;
-        }
-        if (isMachtkristalleKey()
-                && isOverCheckbox(mouseX, mouseY, x, getMachtkristalleLevelCheckboxY(boxY), LEVEL_LABEL)) {
-            setShowMachtkristalleLevel(configKey, !getShowMachtkristalleLevel(configKey));
-            saveConfig();
-            return true;
-        }
-        return false;
-    }
-
-    /** Icon-Umschalter, Farben-Button (öffnet den Farben-Screen) und "Separates Overlay"-Button. */
-    private boolean handleButtonClick(SettingsLayout layout, double mouseX, double mouseY) {
-        int x = layout.contentX();
-
-        if (layout.hasIconOption() && isInsideInclusive(mouseX, mouseY, x, layout.iconButtonY(), BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            setShowIcon(configKey, !getShowIcon(configKey));
-            saveConfig();
-            return true;
-        }
-        if (isInsideInclusive(mouseX, mouseY, x, layout.colorButtonY(), BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            // Öffne YACL-Screen für beide Farben
-            Screen colorScreen = createColorConfigScreen(this, configKey);
-            minecraft.gui.setScreen(colorScreen);
-            return true;
-        }
-        if (isInsideInclusive(mouseX, mouseY, x, layout.separateButtonY(), BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            setSeparateOverlay(configKey, parent, !getSeparateOverlay(configKey));
-            saveConfig();
-            return true;
-        }
-        return false;
-    }
-
-    /** Slot-Checkboxen für Machtkristalle/Recycler; "Einzeln" nur bei aktivem "Separates Overlay". */
-    private void drawAmbossSlot2Checkboxes(GuiGraphicsExtractor context, SettingsLayout layout) {
-        int x = layout.contentX();
-        int y = layout.slotStartY();
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        drawCheckbox(context, x, y, config.showNpcAlertsAmbossSlot2, "Slot 2 anzeigen");
-        if (getSeparateOverlay(configKey)) {
-            drawCheckbox(context, x, y + SLOT_ROW_SPACING, config.npcAlertsAmbossSlot2Separate, "Slot 2 Einzeln");
-        }
-    }
-
-    private boolean handleAmbossSlot2Click(SettingsLayout layout, double mouseX, double mouseY) {
-        int x = layout.contentX();
-        int y = layout.slotStartY();
-        CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-        if (isOverCheckbox(mouseX, mouseY, x, y, "Slot 2 anzeigen")) {
-            config.showNpcAlertsAmbossSlot2 = !config.showNpcAlertsAmbossSlot2;
-            saveConfig();
-            return true;
-        }
-        if (getSeparateOverlay(configKey)
-                && isOverCheckbox(mouseX, mouseY, x, y + SLOT_ROW_SPACING, "Slot 2 Einzeln")) {
-            config.npcAlertsAmbossSlot2Separate = !config.npcAlertsAmbossSlot2Separate;
-            saveConfig();
-            return true;
-        }
-        return false;
-    }
-
-    private boolean handleSlotCheckboxClick(SettingsLayout layout, double mouseX, double mouseY) {
-        if ("amboss".equals(configKey) && handleAmbossSlot2Click(layout, mouseX, mouseY)) {
-            return true;
-        }
-        if (!hasSlotCheckboxes()) {
-            return false;
-        }
-        int x = layout.contentX();
-        for (int slot = 0; slot < SLOT_COUNT; slot++) {
-            if (isOverCheckbox(mouseX, mouseY, x, slotRowY(layout, slot, false), slotEnabledLabel(slot))) {
-                toggleSlotEnabled(slot);
-                saveConfig();
-                return true;
-            }
-        }
-        if (getSeparateOverlay(configKey)) {
-            for (int slot = 0; slot < SLOT_COUNT; slot++) {
-                if (isOverCheckbox(mouseX, mouseY, x, slotRowY(layout, slot, true), slotSeparateLabel(slot))) {
-                    toggleSlotSeparate(slot);
-                    saveConfig();
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-    /**
-     * Zeichnet eine diagonale Linie
-     */
-    private void drawDiagonalLine(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color, int width) {
-        // Einfache Implementierung: Zeichne mehrere Pixel entlang der Diagonale
-        int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        for (int i = 0; i <= steps; i++) {
-            int x = x1 + (x2 - x1) * i / steps;
-            int y = y1 + (y2 - y1) * i / steps;
-            // Zeichne einen kleinen Quadrat für die Linie
-            for (int dx = -width/2; dx <= width/2; dx++) {
-                for (int dy = -width/2; dy <= width/2; dy++) {
-                    if (dx*dx + dy*dy <= (width/2)*(width/2)) {
-                        context.fill(x + dx, y + dy, x + dx + 1, y + dy + 1, color);
-                    }
-                }
-            }
-        }
+        return super.mouseDragged(event, deltaX, deltaY);
     }
 
     @Override
-    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (scrollArea.mouseReleased(button)) {
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, contentX(), listTop(), contentWidth(), listViewportHeight())) {
+            syncRowLayout();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
         if (isEditingWarnPercent) {
             syncWarnFieldFromInput();
             String before = warnField.text;
@@ -872,6 +569,75 @@ public class NpcAlertsDetailScreen extends Screen {
             return true;
         }
         return super.keyPressed(event);
+    }
+
+    private WarnInputRow findWarnInputRow() {
+        for (RowEntry row : rows) {
+            if (row instanceof WarnInputRow inputRow) {
+                return inputRow;
+            }
+        }
+        return null;
+    }
+
+    private String slotEnabledLabel(int slot) {
+        return (isMachtkristalleKey() ? "MK Slot " : "Recycler Slot ") + (slot + 1) + " ein/aus";
+    }
+
+    private String slotSeparateLabel(int slot) {
+        return (isMachtkristalleKey() ? "MK " : "Recycler ") + (slot + 1) + " Einzeln";
+    }
+
+    private boolean isSlotEnabled(int slot) {
+        return isMachtkristalleKey()
+            ? getMachtkristalleSlotEnabled(configKey, slot)
+            : getRecyclerSlotEnabled(configKey, slot);
+    }
+
+    private void setSlotEnabled(int slot, boolean value) {
+        Screen editorParent = resolveOverlayEditorParent();
+        if (isMachtkristalleKey()) {
+            setMachtkristalleSlotEnabled(configKey, editorParent, slot, value);
+        } else {
+            setRecyclerSlotEnabled(configKey, editorParent, slot, value);
+        }
+    }
+
+    private boolean isSlotSeparate(int slot) {
+        return isMachtkristalleKey()
+            ? getMachtkristallSlotSeparate(configKey, slot)
+            : getRecyclerSlotSeparate(configKey, slot);
+    }
+
+    private void setSlotSeparate(int slot, boolean value) {
+        if (isMachtkristalleKey()) {
+            setMachtkristallSlotSeparate(configKey, slot, value);
+        } else {
+            setRecyclerSlotSeparate(configKey, slot, value);
+        }
+    }
+
+    private void setShowPercent(boolean value) {
+        switch (configKey) {
+            case "forschung" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsForschungPercent = value;
+            case "amboss" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsAmbossPercent = value;
+            case "schmelzofen" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSchmelzofenPercent = value;
+            case "jaeger" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsJaegerPercent = value;
+            case "seelen" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsSeelenPercent = value;
+            case "essenzen" -> CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsEssenzenPercent = value;
+            case "machtkristalle" -> {
+                CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsMachtkristallePercentOver100 = value;
+                if (!value) {
+                    clampMachtkristallWarnPercentIfNeeded();
+                }
+            }
+            case "recycler", "recyclerSlot1", "recyclerSlot2", "recyclerSlot3" ->
+                CCLiveUtilitiesConfig.HANDLER.instance().showNpcAlertsRecyclerPercent = value;
+        }
+    }
+
+    private void saveConfig() {
+        CCLiveUtilitiesConfig.HANDLER.save();
     }
 
     private void focusWarnField() {
@@ -958,37 +724,86 @@ public class NpcAlertsDetailScreen extends Screen {
         }
     }
 
+    private Screen resolveOverlayEditorParent() {
+        Screen currentParent = parent;
+        if (currentParent instanceof OverlayEditorScreen) {
+            return currentParent;
+        }
+        if (currentParent instanceof NpcAlertsSettingsScreen settingsScreen) {
+            Screen settingsParent = settingsScreen.parent();
+            if (settingsParent instanceof OverlayEditorScreen) {
+                return settingsParent;
+            }
+        }
+        return null;
+    }
+
+    private void refreshEditorOverlays() {
+        Screen editorScreen = resolveOverlayEditorParent();
+        if (editorScreen instanceof OverlayEditorScreen editor) {
+            editor.refreshOverlays();
+        }
+    }
+
     @Override
     public void onClose() {
         saveWarnPercent();
         // Aktualisiere das Overlay-Editor-Screen, wenn es geöffnet ist
-        // Gehe durch die Parent-Hierarchie, um das OverlayEditorScreen zu finden
-        Screen currentParent = parent;
-        while (currentParent != null) {
-            if (currentParent instanceof OverlayEditorScreen) {
-                ((OverlayEditorScreen) currentParent).refreshOverlays();
-                break;
-            } else if (currentParent instanceof net.felix.utilities.Overall.npcalerts.ui.NpcAlertsSettingsScreen) {
-                // NpcAlertsSettingsScreen hat auch ein parent, das das OverlayEditorScreen sein könnte
-                // Wir müssen das parent des NpcAlertsSettingsScreen prüfen
-                try {
-                    java.lang.reflect.Field parentField = net.felix.utilities.Overall.npcalerts.ui.NpcAlertsSettingsScreen.class.getDeclaredField("parent");
-                    parentField.setAccessible(true);
-                    Screen settingsParent = (Screen) parentField.get(currentParent);
-                    if (settingsParent instanceof OverlayEditorScreen) {
-                        ((OverlayEditorScreen) settingsParent).refreshOverlays();
-                    }
-                } catch (Exception e) {
-                    // Fallback: Versuche einfach das parent zu verwenden
-                }
-                break;
-            }
-            break;
-        }
-        
+        refreshEditorOverlays();
+
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
         }
     }
 
+    private static boolean isInside(double mouseX, double mouseY, int x, int y, int rectWidth, int rectHeight) {
+        return mouseX >= x && mouseX < x + rectWidth && mouseY >= y && mouseY < y + rectHeight;
+    }
+
+    private abstract static class RowEntry {
+        final int yOffset;
+        final int height;
+
+        RowEntry(int yOffset, int height) {
+            this.yOffset = yOffset;
+            this.height = height;
+        }
+    }
+
+    private static final class WidgetRow extends RowEntry {
+        final AbstractWidget widget;
+        final Supplier<Boolean> state;
+        final boolean hoverHighlight;
+
+        WidgetRow(int yOffset, int height, AbstractWidget widget, Supplier<Boolean> state, boolean hoverHighlight) {
+            super(yOffset, height);
+            this.widget = widget;
+            this.state = state;
+            this.hoverHighlight = hoverHighlight;
+        }
+    }
+
+    private static final class WarnInputRow extends RowEntry {
+        final int fieldOffset;
+        final String label;
+        final String suffix;
+        final String hint;
+
+        WarnInputRow(int yOffset, int height, int fieldOffset, String label, String suffix, String hint) {
+            super(yOffset, height);
+            this.fieldOffset = fieldOffset;
+            this.label = label;
+            this.suffix = suffix;
+            this.hint = hint;
+        }
+    }
+
+    private static final class NoteRow extends RowEntry {
+        final String text;
+
+        NoteRow(int yOffset, int height, String text) {
+            super(yOffset, height);
+            this.text = text;
+        }
+    }
 }

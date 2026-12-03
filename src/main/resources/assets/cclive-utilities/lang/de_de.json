@@ -29,6 +29,7 @@
     "key.cclive-utilities.itemviewer.toggle": "Item-Viewer ein/aus",
     "key.cclive-utilities.toggle-blueprint-missing-mode": "Bauplan-Fehlender Modus ein/aus",
     "key.cclive-utilities.chat.copy-item": "Item für Chat-Share kopieren",
+    "key.cclive-utilities.commander-open": "Commander öffnen",
 
     "key.category.cclive-utilities.overall": "CCLive Utilities - Allgemein",
     "key.category.cclive-utilities.kills": "CCLive Utilities - Kill Tracker",
@@ -53,6 +54,10 @@
     "cclive.f6.instruction.move": "Linksklick + Ziehen: Overlay verschieben",
     "cclive.f6.instruction.resize": "Linksklick + Ziehen (Ecke): Größe ändern",
     "cclive.f6.instruction.nudge": "Linksklick + Pfeiltasten: Overlay 1 Pixel verschieben",
+    "cclive.f6.instruction.group": "Shift + Ziehen: Verknüpfte Gruppe verschieben",
+    "cclive.f6.instruction.group_resize": "Shift + Ecke: Gruppe gemeinsam skalieren",
+    "cclive.f6.instruction.undo": "Strg+Z / Strg+Y: Rückgängig / Wiederholen",
+    "cclive.f6.instruction.guides": "Alt: Einrasten und Andocken aus",
     "cclive.f6.instruction.close": "ESC: Editor schließen",
     "cclive.f6.instruction.buttons": "F7: Buttons ein- und ausblenden",
     "cclive.f6.transparency": "Transparenz",
@@ -60,5 +65,7 @@
     "cclive.f6.transparency_option": "Hintergrund Transparenz",
     "cclive.f6.transparency_description": "Deckkraft des dunklen F6-Hintergrunds. 0 % ist vollständig dunkel, 100 % vollständig durchsichtig.",
     "cclive.f6.tooltip.reset_size": "Größe zurücksetzen",
-    "cclive.f6.tooltip.resize": "Ziehen um Größe anzupassen"
+    "cclive.f6.tooltip.resize": "Ziehen um Größe anzupassen",
+    "cclive.f6.controls": "Steuerung",
+    "cclive.f6.overlay_settings": "Overlay Einstellungen"
 }

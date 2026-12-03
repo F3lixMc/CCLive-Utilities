@@ -29,6 +29,7 @@
     "key.cclive-utilities.itemviewer.toggle": "Toggle Item Viewer",
     "key.cclive-utilities.toggle-blueprint-missing-mode": "Toggle Blueprint Missing Mode",
     "key.cclive-utilities.chat.copy-item": "Copy Item for Chat Share",
+    "key.cclive-utilities.commander-open": "Open Commander",
 
     "key.category.cclive-utilities.overall": "CCLive Utilities - General",
     "key.category.cclive-utilities.kills": "CCLive Utilities - Kill Tracker",
@@ -53,6 +54,10 @@
     "cclive.f6.instruction.move": "Left Click + Drag: Move overlay",
     "cclive.f6.instruction.resize": "Left Click + Drag (corner): Resize overlay",
     "cclive.f6.instruction.nudge": "Left Click + Arrow Keys: Move overlay 1 pixel",
+    "cclive.f6.instruction.group": "Shift + Drag: Move linked group",
+    "cclive.f6.instruction.group_resize": "Shift + Corner: Scale group together",
+    "cclive.f6.instruction.undo": "Ctrl+Z / Ctrl+Y: Undo / Redo",
+    "cclive.f6.instruction.guides": "Alt: No snapping or docking",
     "cclive.f6.instruction.close": "ESC: Close editor",
     "cclive.f6.instruction.buttons": "F7: Show or hide the buttons",
     "cclive.f6.transparency": "Transparency",
@@ -60,5 +65,7 @@
     "cclive.f6.transparency_option": "Background Transparency",
     "cclive.f6.transparency_description": "Opacity of the dark F6 background. 0% is fully dark, 100% is fully transparent.",
     "cclive.f6.tooltip.reset_size": "Reset size",
-    "cclive.f6.tooltip.resize": "Drag to resize"
+    "cclive.f6.tooltip.resize": "Drag to resize",
+    "cclive.f6.controls": "Controls",
+    "cclive.f6.overlay_settings": "Overlay Settings"
 }

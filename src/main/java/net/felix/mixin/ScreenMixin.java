@@ -104,6 +104,12 @@ public class ScreenMixin {
             cir.setReturnValue(true);
             return;
         }
+
+        // Commander (Command-Palette; Dedup mit Client-Tick)
+        if (net.felix.utilities.Overall.ui.UiCommander.handleScreenKeyPress(keyCode, scanCode, modifiers)) {
+            cir.setReturnValue(true);
+            return;
+        }
         
         // Handle keyboard input for Clipboard quantity text field (nur in AbstractContainerScreens)
         Screen screen = (Screen) (Object) this;

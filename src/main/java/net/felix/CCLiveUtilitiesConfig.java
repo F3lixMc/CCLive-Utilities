@@ -708,6 +708,10 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public F6ButtonPlace f6ButtonPlace = F6ButtonPlace.TOP;
 
+    /** Commander (Command-Palette) aktivieren oder deaktivieren. */
+    @SerialEntry
+    public boolean commanderEnabled = true;
+
     /** Magnetisches Andocken. Aus heißt: keine neuen Kanten, gespeicherte bleiben aktiv. */
     @SerialEntry
     public boolean overlayMagnetEnabled = true;
@@ -2086,7 +2090,7 @@ public class CCLiveUtilitiesConfig {
     public static Screen createConfigScreen(Screen parent) {
         // Beim erneuten Öffnen Availability an aktuellen Config-Stand anpassen
         dataTrackingUiBuilt = false;
-        return YetAnotherConfigLib.createBuilder()
+        YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
                 .title(Component.literal("CCLive Utilities Configuration"))
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Overall"))
@@ -2301,6 +2305,15 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .build())
                         .group(buildF6MenuGroup())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Commander"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Commander aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Command-Palette aktivieren oder deaktivieren. Die Taste ist unter Tastenbelegung frei wählbar.")))
+                                        .binding(true, () -> HANDLER.instance().commanderEnabled, newVal -> HANDLER.instance().commanderEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Fabrik"))
@@ -3061,8 +3074,8 @@ public class CCLiveUtilitiesConfig {
                     HANDLER.save();
                     net.felix.api.CCLiveAddons.saveOptions();
                 })
-                .build()
-                .generateScreen(parent);
+                .build();
+        return net.felix.utilities.Overall.ui.UiConfigScreen.createOrFallback(lib, parent);
     }
 
     private static Option<RateDisplayUnit> rateUnitOption(

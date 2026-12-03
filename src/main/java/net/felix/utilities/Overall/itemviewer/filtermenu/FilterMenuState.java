@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.felix.utilities.Overall.itemviewer.search.CostNamePickerEntry;
+import net.felix.utilities.Overall.ui.UiScrollArea;
 
 /**
  * Gemeinsamer Zustand des Filter-Menues (Scroll, Auswahl, Eingabefelder, Picker).
@@ -15,6 +16,10 @@ public final class FilterMenuState {
 
     private FilterMenuState() {
     }
+
+    static final UiScrollArea mainScroll = new UiScrollArea();
+
+    static final UiScrollArea pickerScroll = new UiScrollArea();
 
     public static int scrollOffset = 0;
 
