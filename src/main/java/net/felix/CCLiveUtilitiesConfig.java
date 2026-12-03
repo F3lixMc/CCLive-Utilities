@@ -2279,7 +2279,7 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .option(Option.<Integer>createBuilder()
                                         .name(Component.literal("Slot-Effekt-Intensität"))
-                                        .description(OptionDescription.of(Component.literal("Stärke der Slot-Deko, Flammen, Glut, Strahlen und Sterne in Prozent. 0 blendet sie aus")))
+                                        .description(OptionDescription.of(Component.literal("Stärke der Slot-Deko, Glut, Strahlen und Sterne in Prozent. 0 blendet sie aus")))
                                         .binding(100, () -> HANDLER.instance().smithingSlotIntensity, newVal -> HANDLER.instance().smithingSlotIntensity = newVal)
                                         .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
                                         .build())
