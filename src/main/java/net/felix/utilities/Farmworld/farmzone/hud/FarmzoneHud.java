@@ -17,6 +17,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -35,7 +37,23 @@ public final class FarmzoneHud {
 	private static final int MAX_DELAYED_BLOCKS = 24;
 	private static final long MAX_FRAME_MS = 250L;
 
-	private static final MinedBlockDetector<Block> DETECTOR = new MinedBlockDetector<>(Blocks.AIR);
+	private static final MinedBlockDetector<BlockKey> DETECTOR =
+			new MinedBlockDetector<>(BlockKey.of(Blocks.AIR.defaultBlockState()));
+
+	/**
+	 * Block plus its growth stage. Mined bamboo stays bamboo and only drops from age 1 to age 0, so the block alone
+	 * would look unchanged.
+	 */
+	record BlockKey(Block block, int age) {
+		static BlockKey of(BlockState state) {
+			for (Property<?> property : state.getProperties()) {
+				if (property instanceof IntegerProperty integer && "age".equals(property.getName())) {
+					return new BlockKey(state.getBlock(), state.getValue(integer));
+				}
+			}
+			return new BlockKey(state.getBlock(), -1);
+		}
+	}
 	private static final YieldLedger<BlockFlightAnimation.Flight> LEDGER = new YieldLedger<>();
 	private static final BlockFlightAnimation FLIGHTS = new BlockFlightAnimation();
 	private static final MultiBreakEffect MULTI_BREAK = new MultiBreakEffect();
@@ -126,8 +144,8 @@ public final class FarmzoneHud {
 		}
 		long now = System.currentTimeMillis();
 		guarded(() -> {
-			for (MinedBlockDetector.Mined<Block> mined : DETECTOR.changed(
-					cell(pos), level.getBlockState(pos).getBlock(), after.getBlock(), now)) {
+			for (MinedBlockDetector.Mined<BlockKey> mined : DETECTOR.changed(
+					cell(pos), BlockKey.of(level.getBlockState(pos)), BlockKey.of(after), now)) {
 				animate(mined, now);
 			}
 		});
@@ -178,14 +196,14 @@ public final class FarmzoneHud {
 		});
 	}
 
-	private static void animate(MinedBlockDetector.Mined<Block> mined, long now) {
+	private static void animate(MinedBlockDetector.Mined<BlockKey> mined, long now) {
 		COMBO.add(now);
 		// The module plays its orb sound for the mined block too, also when it breaks no further block.
 		SOUND_FILTER.chain(now);
 		Vec3 center = center(mined.cell());
 		long start = now + Math.min(mined.chainIndex(), MAX_DELAYED_BLOCKS) * MultiBreakEffect.STEP_MS;
 		if (config().farmzoneBlockFlightEnabled) {
-			ItemStack stack = new ItemStack(mined.block());
+			ItemStack stack = new ItemStack(mined.block().block());
 			BlockFlightAnimation.Flight flight = FLIGHTS.add(center, stack.isEmpty() ? icon : stack, start);
 			if (flight != null) {
 				LEDGER.started(flight, now);
@@ -222,8 +240,8 @@ public final class FarmzoneHud {
 	private static void attacked(BlockPos pos, BlockState state) {
 		if (zone != null) {
 			long now = System.currentTimeMillis();
-			FarmzoneDebugTracker.attacked(cell(pos), state.getBlock());
-			for (MinedBlockDetector.Mined<Block> mined : DETECTOR.attacked(cell(pos), state.getBlock(), now)) {
+			FarmzoneDebugTracker.attacked(cell(pos), BlockKey.of(state));
+			for (MinedBlockDetector.Mined<BlockKey> mined : DETECTOR.attacked(cell(pos), BlockKey.of(state), now)) {
 				animate(mined, now);
 			}
 		}

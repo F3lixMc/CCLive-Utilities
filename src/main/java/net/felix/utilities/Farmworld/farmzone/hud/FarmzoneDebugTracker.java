@@ -6,7 +6,6 @@ import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Farmworld.farmzone.hud.MinedBlockDetector.Cell;
 import net.felix.utilities.Farmworld.farmzone.hud.MinedBlockDetector.Mined;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.Block;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,7 +14,7 @@ final class FarmzoneDebugTracker {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("CCLiveUtilities/FarmzoneDebug");
 	private static Cell lastAttackCell;
-	private static Block lastAttackBlock;
+	private static FarmzoneHud.BlockKey lastAttackBlock;
 
 	private FarmzoneDebugTracker() {
 	}
@@ -25,11 +24,11 @@ final class FarmzoneDebugTracker {
 		lastAttackBlock = null;
 	}
 
-	static void attacked(Cell cell, Block block) {
+	static void attacked(Cell cell, FarmzoneHud.BlockKey block) {
 		if (!enabled()) {
 			return;
 		}
-		if (cell.equals(lastAttackCell) && block == lastAttackBlock) {
+		if (cell.equals(lastAttackCell) && block.equals(lastAttackBlock)) {
 			return;
 		}
 		lastAttackCell = cell;
@@ -37,7 +36,8 @@ final class FarmzoneDebugTracker {
 		LOGGER.info("[FarmzoneDebug] attack {} at ({},{},{})", id(block), cell.x(), cell.y(), cell.z());
 	}
 
-	static void decided(Cell cell, Block before, Block after, String decision, List<Mined<Block>> mined,
+	static void decided(Cell cell, FarmzoneHud.BlockKey before, FarmzoneHud.BlockKey after, String decision,
+			List<Mined<FarmzoneHud.BlockKey>> mined,
 			long msSinceAttack, int distanceSquared) {
 		if (!enabled()) {
 			return;
@@ -50,7 +50,7 @@ final class FarmzoneDebugTracker {
 			return;
 		}
 		StringBuilder chain = new StringBuilder();
-		for (Mined<Block> block : mined) {
+		for (Mined<FarmzoneHud.BlockKey> block : mined) {
 			if (!chain.isEmpty()) {
 				chain.append(", ");
 			}
@@ -86,7 +86,8 @@ final class FarmzoneDebugTracker {
 		return ms < 0 ? "none" : ms + "ms";
 	}
 
-	private static String id(Block block) {
-		return BuiltInRegistries.BLOCK.getKey(block).toString();
+	private static String id(FarmzoneHud.BlockKey key) {
+		String id = BuiltInRegistries.BLOCK.getKey(key.block()).toString();
+		return key.age() < 0 ? id : id + "[age=" + key.age() + "]";
 	}
 }
