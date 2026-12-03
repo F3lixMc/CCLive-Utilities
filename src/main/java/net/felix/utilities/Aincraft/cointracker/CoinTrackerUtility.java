@@ -451,6 +451,22 @@ public class CoinTrackerUtility {
         return HudNumberSuffixUtility.toLongOrMax(gainedCoins);
     }
 
+    public static BigDecimal getCurrentCoinsExact() {
+        return currentCoins;
+    }
+
+    public static BigDecimal getGainedCoinsExact() {
+        return gainedCoins;
+    }
+
+    public static String getCurrentCoinsDisplay() {
+        return currentCoinsDisplay;
+    }
+
+    public static long getSessionStartTime() {
+        return sessionStartTime;
+    }
+
     public static double getCoinsPerMinute() {
         return coinsPerMinute;
     }

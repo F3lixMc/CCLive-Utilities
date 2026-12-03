@@ -999,7 +999,10 @@ public class CCLiveUtilitiesConfig {
     public boolean starforgedAnimationEnabled = true; // Big HUD + particle animation on the smithing state "Sternengeschmiedet"
 
     @SerialEntry
-    public boolean statisticsTabEnabled = true; // Own tab on the vanilla statistics screen
+    public boolean statisticsTabEnabled = true; // Master toggle for CC statistics screen
+
+    @SerialEntry
+    public boolean ccStatisticsReplaceVanilla = true; // Replace PauseScreen stats button with CC statistics screen
 
     @SerialEntry
     public boolean itemViewerCraftCount = true; // Number of crafts in the Item Viewer tooltip
@@ -2259,9 +2262,15 @@ public class CCLiveUtilitiesConfig {
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Statistiken"))
                                 .option(Option.<Boolean>createBuilder()
-                                        .name(Component.literal("Statistik-Tab anzeigen"))
-                                        .description(OptionDescription.of(Component.literal("Fügt der Statistikseite im Pausenmenü einen Tab mit CactusClicker Statistiken hinzu")))
+                                        .name(Component.literal("CC-Statistiken aktiviert"))
+                                        .description(OptionDescription.of(Component.literal("Aktiviert die CactusClicker Statistik-Übersicht")))
                                         .binding(true, () -> HANDLER.instance().statisticsTabEnabled, newVal -> HANDLER.instance().statisticsTabEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Statistiken im Escape-Menü ersetzen"))
+                                        .description(OptionDescription.of(Component.literal("Öffnet über \"Statistiken\" im Pausenmenü die CC-Statistiken statt der Minecraft-Statistiken")))
+                                        .binding(true, () -> HANDLER.instance().ccStatisticsReplaceVanilla, newVal -> HANDLER.instance().ccStatisticsReplaceVanilla = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())

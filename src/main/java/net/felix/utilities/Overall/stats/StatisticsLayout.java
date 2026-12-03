@@ -1,0 +1,177 @@
+package net.felix.utilities.Overall.stats;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiTheme;
+
+/**
+ * Pure geometry, responsive grid layout, and search-filtering math for {@link CcStatisticsScreen}.
+ */
+public final class StatisticsLayout {
+
+	public static final int PANEL_PREFERRED_WIDTH = 640;
+	public static final int PANEL_PREFERRED_HEIGHT = 420;
+	public static final int NARROW_BREAKPOINT = 420;
+	public static final int SIDEBAR_ROW_HEIGHT = 22;
+	public static final int SECTION_HEADER_HEIGHT = 18;
+	public static final int CARD_HEIGHT = 44;
+	public static final int CARD_GAP = 6;
+	public static final int SECTION_GAP = 8;
+	public static final int MIN_CARD_WIDTH = 150;
+	public static final int MAX_COLUMNS = 3;
+	public static final int SEARCH_HEIGHT = 20;
+
+	public record ResolvedSection(String title, List<StatEntry.Resolved> entries) {
+	}
+
+	public record ResolvedCategory(String id, String title, StatIcon icon, List<ResolvedSection> sections) {
+	}
+
+	public record HeaderPlacement(String title, int y, int height) {
+	}
+
+	public record CardPlacement(StatEntry.Resolved entry, int x, int y, int width, int height) {
+	}
+
+	public record ContentPlan(List<HeaderPlacement> headers, List<CardPlacement> cards, int totalHeight) {
+	}
+
+	private StatisticsLayout() {
+	}
+
+	public static int panelWidth(int screenWidth) {
+		return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, screenWidth);
+	}
+
+	public static int panelHeight(int screenHeight) {
+		return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, screenHeight);
+	}
+
+	public static int sidebarWidth(int panelWidth, int screenWidth, int categoryCount) {
+		if (categoryCount <= 0 || panelWidth <= 0) {
+			return 0;
+		}
+		int inner = Math.max(0, panelWidth - UiTheme.PADDING * 2);
+		if (screenWidth < NARROW_BREAKPOINT) {
+			return Math.max(88, Math.min(116, (int) Math.round(inner * 0.31)));
+		}
+		return Math.min(150, Math.max(110, inner / 4));
+	}
+
+	public static int columnCount(int availableWidth) {
+		if (availableWidth <= 0) {
+			return 1;
+		}
+		return Math.max(1, Math.min(MAX_COLUMNS, (availableWidth + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)));
+	}
+
+	public static int cardWidth(int availableWidth, int columns) {
+		int cols = Math.max(1, columns);
+		return Math.max(60, (availableWidth - CARD_GAP * (cols - 1)) / cols);
+	}
+
+	/** Resolves all lazy {@link StatEntry} suppliers once for a refresh snapshot. */
+	public static List<ResolvedCategory> resolveAll(List<StatCategory> categories) {
+		if (categories == null || categories.isEmpty()) {
+			return List.of();
+		}
+		List<ResolvedCategory> out = new ArrayList<>(categories.size());
+		for (StatCategory category : categories) {
+			List<ResolvedSection> resolvedSections = new ArrayList<>(category.sections().size());
+			for (StatCategory.Section section : category.sections()) {
+				List<StatEntry.Resolved> resolvedEntries = new ArrayList<>(section.entries().size());
+				for (StatEntry entry : section.entries()) {
+					resolvedEntries.add(entry.resolve());
+				}
+				resolvedSections.add(new ResolvedSection(section.title(), List.copyOf(resolvedEntries)));
+			}
+			out.add(new ResolvedCategory(category.id(), category.title(), category.icon(), List.copyOf(resolvedSections)));
+		}
+		return List.copyOf(out);
+	}
+
+	/** Selects the active category's sections or searches across all categories when {@code query} is non-blank. */
+	public static List<ResolvedSection> visibleSections(
+			List<ResolvedCategory> categories, String selectedCategoryId, String query) {
+		if (categories == null || categories.isEmpty()) {
+			return List.of();
+		}
+		if (query == null || query.isBlank()) {
+			for (ResolvedCategory category : categories) {
+				if (Objects.equals(category.id(), selectedCategoryId)) {
+					return category.sections();
+				}
+			}
+			return categories.get(0).sections();
+		}
+
+		List<ResolvedSection> matches = new ArrayList<>();
+		for (ResolvedCategory category : categories) {
+			for (ResolvedSection section : category.sections()) {
+				List<StatEntry.Resolved> matchedEntries = new ArrayList<>();
+				for (StatEntry.Resolved entry : section.entries()) {
+					String candidate = category.title() + " " + section.title() + " "
+							+ entry.label() + " " + entry.value() + " " + entry.subLine();
+					if (UiSearchField.matches(query, candidate)) {
+						matchedEntries.add(entry);
+					}
+				}
+				if (!matchedEntries.isEmpty()) {
+					String headerTitle = section.title().isBlank() || section.title().equals(category.title())
+							? category.title()
+							: category.title() + " · " + section.title();
+					matches.add(new ResolvedSection(headerTitle, List.copyOf(matchedEntries)));
+				}
+			}
+		}
+		return List.copyOf(matches);
+	}
+
+	/** Computes relative card and header positions inside a scroll area of width {@code availableWidth}. */
+	public static ContentPlan planContent(List<ResolvedSection> sections, int availableWidth) {
+		if (sections == null || sections.isEmpty()) {
+			return new ContentPlan(List.of(), List.of(), 0);
+		}
+		int width = Math.max(80, availableWidth);
+		int columns = columnCount(width);
+		int tileWidth = cardWidth(width, columns);
+		List<HeaderPlacement> headers = new ArrayList<>();
+		List<CardPlacement> cards = new ArrayList<>();
+
+		int y = 0;
+		for (int s = 0; s < sections.size(); s++) {
+			ResolvedSection section = sections.get(s);
+			if (s > 0) {
+				y += SECTION_GAP;
+			}
+			if (section.title() != null && !section.title().isBlank()) {
+				headers.add(new HeaderPlacement(section.title(), y, SECTION_HEADER_HEIGHT));
+				y += SECTION_HEADER_HEIGHT;
+			}
+			List<StatEntry.Resolved> entries = section.entries();
+			if (entries.isEmpty()) {
+				continue;
+			}
+			if (entries.size() == 1 && entries.get(0).error()) {
+				cards.add(new CardPlacement(entries.get(0), 0, y, width, CARD_HEIGHT));
+				y += CARD_HEIGHT;
+				continue;
+			}
+			int rows = (entries.size() + columns - 1) / columns;
+			for (int i = 0; i < entries.size(); i++) {
+				int col = i % columns;
+				int row = i / columns;
+				int cardX = col * (tileWidth + CARD_GAP);
+				int cardY = y + row * (CARD_HEIGHT + CARD_GAP);
+				// Stretch last column by up to remainder pixels so the right edge stays flush.
+				int w = (col == columns - 1) ? Math.max(tileWidth, width - cardX) : tileWidth;
+				cards.add(new CardPlacement(entries.get(i), cardX, cardY, w, CARD_HEIGHT));
+			}
+			y += rows * CARD_HEIGHT + Math.max(0, rows - 1) * CARD_GAP;
+		}
+		return new ContentPlan(List.copyOf(headers), List.copyOf(cards), y);
+	}
+}

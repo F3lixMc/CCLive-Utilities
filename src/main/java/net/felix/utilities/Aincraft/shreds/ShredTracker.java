@@ -145,6 +145,26 @@ public final class ShredTracker {
 		return elapsedMs <= 0L ? 0.0 : shreds * 60_000.0 / elapsedMs;
 	}
 
+	public static long getSessionShreds() {
+		return sessionShreds;
+	}
+
+	public static long getSessionBlueprints() {
+		return sessionBlueprints;
+	}
+
+	public static long getSessionStartMs() {
+		return sessionStartMs;
+	}
+
+	public static double getShredsPerMinute() {
+		return shredsPerMinute;
+	}
+
+	public static boolean isInFloorSession() {
+		return sessionDimension != null;
+	}
+
 	// ------------------------------------------------------------------ live tracking (client thread)
 
 	public static void initialize() {

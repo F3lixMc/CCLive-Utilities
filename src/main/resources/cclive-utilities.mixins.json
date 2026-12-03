@@ -33,7 +33,7 @@
 		"StarforgedSlotClickMixin",
 		"StarforgedMouseInputMixin",
 		"StarforgedKeyboardInputMixin",
-		"StatsScreenMixin",
+		"PauseScreenMixin",
 		"ClientLevelMixin",
 		"CombatPacketMixin",
 		"CombatParticleMixin"

@@ -130,6 +130,8 @@ public class CCLiveCommands {
                 .executes(CCLiveCommands::openChatRules))
             .then(literal("MKs")
                 .executes(CCLiveCommands::openMkOverview))
+            .then(literal("stats")
+                .executes(CCLiveCommands::openStatistics))
             .then(literal("report")
                 .then(argument("player", StringArgumentType.word())
                     .executes(context -> submitReport(context, ""))
@@ -583,6 +585,19 @@ public class CCLiveCommands {
         return 1;
     }
 
+    private static int openStatistics(CommandContext<FabricClientCommandSource> context) {
+        if (!net.felix.utilities.Overall.stats.CcStatisticsScreen.isEnabled()) {
+            context.getSource().sendError(Component.literal("§cCC-Statistiken sind in der Config deaktiviert."));
+            return 0;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client == null) {
+            return 0;
+        }
+        client.execute(() -> client.gui.setScreen(new net.felix.utilities.Overall.stats.CcStatisticsScreen(null)));
+        return 1;
+    }
+
     /**
      * Togglet die Sichtbarkeit eines Chat-Kanals
      */
@@ -700,6 +715,7 @@ public class CCLiveCommands {
         }
         
         context.getSource().sendFeedback(Component.literal("§7/cclive config reset §f- Config löschen und mit Standardwerten neu erstellen"));
+        context.getSource().sendFeedback(Component.literal("§7/cclive stats §f- CC-Statistiken öffnen"));
         context.getSource().sendFeedback(Component.literal("§7/cclive profil login <CODE> §f- Website-Profil bestätigen"));
         context.getSource().sendFeedback(Component.literal("§7/cclive help §f- Diese Hilfe anzeigen"));
         context.getSource().sendFeedback(Component.literal(""));

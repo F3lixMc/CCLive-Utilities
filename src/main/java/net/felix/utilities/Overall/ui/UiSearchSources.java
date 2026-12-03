@@ -493,6 +493,13 @@ public final class UiSearchSources {
                         mc.gui.setScreen(new KitViewScreen());
                     }
                 }),
+                new MenuSpec("CC-Statistiken", "stats statistiken crafting kills coins fetzen schmied",
+                        net.felix.utilities.Overall.stats.CcStatisticsScreen.isEnabled(), true, () -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) {
+                        mc.gui.setScreen(new net.felix.utilities.Overall.stats.CcStatisticsScreen(currentScreen));
+                    }
+                }),
                 new MenuSpec("HUD-Editor (F6)", "hud editor overlay f6", !inEditor, true, () -> {
                     Minecraft mc = Minecraft.getInstance();
                     if (mc != null) {
