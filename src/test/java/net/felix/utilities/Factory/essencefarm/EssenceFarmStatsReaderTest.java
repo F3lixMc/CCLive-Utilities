@@ -1,5 +1,7 @@
 package net.felix.utilities.Factory.essencefarm;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -7,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.felix.utilities.Other.glyphs.ZeichenUtility.ProfileStatsGlyph;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -103,5 +106,113 @@ class EssenceFarmStatsReaderTest {
 		assertEquals(67, crystal.effectiveTarget());
 		crystal.target = 50;
 		assertEquals(0, crystal.effectiveTarget());
+	}
+
+	@Test
+	void gainsReconcileAndMergePureLogic() {
+		Map<String, EssenceFarmGains.Entry> loaded = Map.of(
+				"Pferde [Essenz] Tier 1", new EssenceFarmGains.Entry(100L, 12.4),
+				"Lohen [Essenz] Tier 1", new EssenceFarmGains.Entry(200L, 8.0));
+		Map<String, Long> snapshots = Map.of(
+				"Pferde [Essenz] Tier 1", 100L,
+				"Lohen [Essenz] Tier 1", 215L);
+
+		Map<String, EssenceFarmGains.Entry> kept = EssenceFarmGains.reconcile(
+				loaded, key -> snapshots.getOrDefault(key, 0L));
+		assertEquals(1, kept.size());
+		assertEquals(new EssenceFarmGains.Entry(100L, 12.4), kept.get("Pferde [Essenz] Tier 1"));
+		assertEquals(112L, EssenceFarmGains.effectiveStock(kept.get("Pferde [Essenz] Tier 1"), 100L));
+
+		var mergedSame = EssenceFarmGains.mergeGain(kept.get("Pferde [Essenz] Tier 1"), 100L, 3.3);
+		assertEquals(100L, mergedSame.base());
+		assertEquals(15.7, mergedSame.gained(), 1e-6);
+
+		var mergedChanged = EssenceFarmGains.mergeGain(kept.get("Pferde [Essenz] Tier 1"), 120L, 3.3);
+		assertEquals(120L, mergedChanged.base());
+		assertEquals(3.3, mergedChanged.gained(), 1e-6);
+	}
+
+	@Test
+	void gainsSurviveSaveLoadRoundTrip(@TempDir Path tempDir) throws Exception {
+		Path file = tempDir.resolve("essence_farm_gains.json");
+		Map<String, Long> snapshots = new HashMap<>();
+		snapshots.put("Pferde [Essenz] Tier 1", 500L);
+
+		EssenceFarmGains firstSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		firstSession.recordGain("Pferde [Essenz] Tier 1", 4.09, 500L);
+		firstSession.recordGain("Pferde [Essenz] Tier 1", 4.09, 500L);
+		assertEquals(508L, firstSession.stockOf("Pferde [Essenz] Tier 1", 500L));
+		firstSession.close();
+		assertTrue(Files.isRegularFile(file));
+
+		EssenceFarmGains secondSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		assertEquals(508L, secondSession.stockOf("Pferde [Essenz] Tier 1", 500L));
+		secondSession.recordGain("Pferde [Essenz] Tier 1", 2.0, 500L);
+		assertEquals(510L, secondSession.stockOf("Pferde [Essenz] Tier 1", 500L));
+		secondSession.close();
+	}
+
+	@Test
+	void gainsEntryDroppedWhenSnapshotChanged(@TempDir Path tempDir) throws Exception {
+		Path file = tempDir.resolve("essence_farm_gains.json");
+		Map<String, Long> snapshots = new HashMap<>();
+		snapshots.put("Pferde [Essenz] Tier 1", 100L);
+
+		EssenceFarmGains firstSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		firstSession.recordGain("Pferde [Essenz] Tier 1", 25.0, 100L);
+		firstSession.close();
+
+		// Bag snapshot changed between sessions: gains must be dropped on load and removed from disk.
+		snapshots.put("Pferde [Essenz] Tier 1", 130L);
+		EssenceFarmGains secondSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		assertEquals(130L, secondSession.stockOf("Pferde [Essenz] Tier 1", 130L));
+		secondSession.close();
+
+		String json = Files.readString(file);
+		assertFalse(json.contains("Pferde [Essenz] Tier 1"));
+
+		// Also drops in-session when stockOf sees a changed snapshot.
+		EssenceFarmGains thirdSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		thirdSession.recordGain("Lohen [Essenz] Tier 1", 10.0, 200L);
+		assertEquals(210L, thirdSession.stockOf("Lohen [Essenz] Tier 1", 200L));
+		assertEquals(215L, thirdSession.stockOf("Lohen [Essenz] Tier 1", 215L));
+		assertEquals(200L, thirdSession.stockOf("Lohen [Essenz] Tier 1", 200L));
+		thirdSession.close();
+	}
+
+	@Test
+	void setStockClearRemovesPersistedGains(@TempDir Path tempDir) {
+		Path file = tempDir.resolve("essence_farm_gains.json");
+		Map<String, Long> snapshots = new HashMap<>();
+		snapshots.put("Pferde [Essenz] Tier 1", 100L);
+
+		EssenceFarmGains firstSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		firstSession.recordGain("Pferde [Essenz] Tier 1", 20.0, 100L);
+		assertEquals(120L, firstSession.stockOf("Pferde [Essenz] Tier 1", 100L));
+		firstSession.clear("Pferde [Essenz] Tier 1");
+		assertEquals(100L, firstSession.stockOf("Pferde [Essenz] Tier 1", 100L));
+		firstSession.close();
+
+		EssenceFarmGains secondSession = new EssenceFarmGains(file, key -> snapshots.getOrDefault(key, 0L), 500L);
+		assertEquals(100L, secondSession.stockOf("Pferde [Essenz] Tier 1", 100L));
+		secondSession.close();
+	}
+
+	@Test
+	void debouncedSavePersistsWithoutExplicitFlush(@TempDir Path tempDir) throws Exception {
+		Path file = tempDir.resolve("essence_farm_gains.json");
+		EssenceFarmGains gains = new EssenceFarmGains(file, key -> 100L, 25L);
+		gains.recordGain("Pferde [Essenz] Tier 1", 7.0, 100L);
+
+		long deadline = System.currentTimeMillis() + 2000L;
+		while (!Files.isRegularFile(file) && System.currentTimeMillis() < deadline) {
+			Thread.sleep(20L);
+		}
+		assertTrue(Files.isRegularFile(file));
+
+		EssenceFarmGains reloaded = new EssenceFarmGains(file, key -> 100L, 25L);
+		assertEquals(107L, reloaded.stockOf("Pferde [Essenz] Tier 1", 100L));
+		reloaded.close();
+		gains.close();
 	}
 }

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.felix.CCLiveUtilitiesConfig;
@@ -92,9 +93,11 @@ public final class EssenceFarmTracker {
 	private static long pendingAbortAt;
 	private static int ticksSinceLevelChange;
 
-	// Essences gained since the last bag snapshot, by bag key
-	private static final Map<String, Double> gained = new HashMap<>();
-	private static final Map<String, Long> lastSeenStock = new HashMap<>();
+	// Essences gained since the last bag snapshot, by bag key (persisted across sessions)
+	private static final EssenceFarmGains gains = new EssenceFarmGains(
+			EssenceFarmGains.defaultPath(),
+			CollectedMaterialsResourcesStorage::getEssenceAmount,
+			EssenceFarmGains.DEFAULT_DEBOUNCE_MS);
 
 	private static boolean initialized;
 	private static long lastPlanAt;
@@ -127,6 +130,7 @@ public final class EssenceFarmTracker {
 		ClientEntityEvents.ENTITY_UNLOAD.register(EssenceFarmTracker::onEntityUnload);
 		ClientTickEvents.END_CLIENT_TICK.register(EssenceFarmTracker::onClientTick);
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> resetRun());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> gains.flush());
 		HudElementRegistry.addLast(
 				Identifier.fromNamespaceAndPath("cclive-utilities", "essence_farm"),
 				EssenceFarmTracker::onHudRender);
@@ -214,8 +218,9 @@ public final class EssenceFarmTracker {
 		String bagKey = tier > 0 ? EssenceFarmData.tiers().bagKey(type, tier) : null;
 		kills++;
 		if (bagKey != null) {
-			gained.merge(bagKey, dropMultiplier(), Double::sum);
-			gainedTotal += dropMultiplier();
+			double drop = dropMultiplier();
+			gains.recordGain(bagKey, drop, CollectedMaterialsResourcesStorage.getEssenceAmount(bagKey));
+			gainedTotal += drop;
 		}
 	}
 
@@ -431,8 +436,7 @@ public final class EssenceFarmTracker {
 	/** Sets an authoritative stock value; estimated gains for that essence start over. */
 	private static void setStock(String bagKey, long amount) {
 		CollectedMaterialsResourcesStorage.updateEssence(bagKey, amount);
-		lastSeenStock.put(bagKey, amount);
-		gained.remove(bagKey);
+		gains.clear(bagKey);
 	}
 
 	/** "Essn Drp Chc" in percent as shown in the stats overview (409 means x4.09), NaN if unknown. */
@@ -449,16 +453,7 @@ public final class EssenceFarmTracker {
 
 	/** Bag snapshot plus essences estimated from kills since that snapshot. */
 	private static long stockOf(String bagKey) {
-		long stored = CollectedMaterialsResourcesStorage.getEssenceAmount(bagKey);
-		Long seen = lastSeenStock.get(bagKey);
-		if (seen == null || seen != stored) {
-			// New bag snapshot: it already contains everything gained so far.
-			lastSeenStock.put(bagKey, stored);
-			if (seen != null) {
-				gained.remove(bagKey);
-			}
-		}
-		return stored + Math.round(gained.getOrDefault(bagKey, 0.0));
+		return gains.stockOf(bagKey, CollectedMaterialsResourcesStorage.getEssenceAmount(bagKey));
 	}
 
 	// ---- plan and display ----
