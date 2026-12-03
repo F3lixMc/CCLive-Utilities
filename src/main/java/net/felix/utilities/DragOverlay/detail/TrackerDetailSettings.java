@@ -109,7 +109,7 @@ public final class TrackerDetailSettings {
             buttons.add(rateUnitToggle(
                     () -> config.shredTrackerRateUnit,
                     value -> config.shredTrackerRateUnit = value));
-            buttons.add(toggle("Hintergrund: " + onOff(config.shredTrackerShowBackground),
+            buttons.add(toggle("Hintergrund", () -> config.shredTrackerShowBackground,
                     () -> config.shredTrackerShowBackground = !config.shredTrackerShowBackground));
             buttons.add(colors(returnTo, "Fetzen Tracker Farben", List.of(
                     color("Überschriftenfarbe", "Farbe für die Überschrift im Fetzen Tracker", new Color(0xFFFFFF00),

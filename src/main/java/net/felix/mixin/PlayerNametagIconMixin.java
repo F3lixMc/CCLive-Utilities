@@ -1,6 +1,7 @@
 package net.felix.mixin;
 
 import net.felix.Community.playericon.PlayerNametagIcons;
+import net.felix.utilities.Aincraft.combat.CombatFeature;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -21,6 +22,9 @@ abstract class PlayerNametagIconMixin {
     )
     private void cclive$appendNametagIcon(Entity entity, EntityRenderState state, float partialTick,
                                           double nameDistance, double scoreDistance, CallbackInfo ci) {
+        if (state.nameTag != null && CombatFeature.replacesName(entity)) {
+            state.nameTag = null;
+        }
         if (state.nameTag == null || !(entity instanceof Player || entity instanceof ArmorStand)) {
             return;
         }

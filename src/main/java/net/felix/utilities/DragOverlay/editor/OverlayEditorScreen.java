@@ -27,6 +27,7 @@ import net.felix.utilities.Factory.factorylevel.FactoryLevelDraggableOverlay;
 import net.felix.utilities.Factory.factorylevel.FactoryLevelTracker;
 import net.felix.utilities.Factory.mklevel.overlay.MkLevelDraggableOverlay;
 import net.felix.utilities.Farmworld.collections.overlay.CollectionDraggableOverlay;
+import net.felix.utilities.Farmworld.farmzone.hud.ResourceBar;
 import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Farmworld.miningxp.overlay.MiningLumberjackDraggableOverlay;
@@ -323,6 +324,7 @@ public class OverlayEditorScreen extends Screen {
                 // Only show if biome is detected in scoreboard
                 if (!isInPlayerNameDimension() && !isInventoryOpen() && CollectionTracker.isBiomDetected()) {
                     overlays.add(new CollectionDraggableOverlay());
+                    overlays.add(new ResourceBar());
                 }
                 
                 // MkLevel overlay - only available in "Machtkristalle Verbessern" inventory
@@ -2398,6 +2400,8 @@ public class OverlayEditorScreen extends Screen {
             config.showLumberjackOverlay = newValue;
         } else if (overlay instanceof CollectionDraggableOverlay) {
             config.showCollectionOverlay = !config.showCollectionOverlay;
+        } else if (overlay instanceof ResourceBar) {
+            config.farmzoneResourceBarEnabled = !config.farmzoneResourceBarEnabled;
         } else if (overlay instanceof AspectDraggableOverlay) {
             boolean newValue = !overlay.isConfigEnabled();
             config.showAspectOverlay = newValue;

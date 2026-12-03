@@ -36,6 +36,7 @@ public class ActionBarMixin {
             // Aincrad-Floor: Material-Tracking aus der ActionBar
             if (ActionBarData.isOnFloor()) {
                 ActionBarData.processActionBarMessage(message);
+                net.felix.utilities.Aincraft.combat.CombatFeature.onActionBar(message);
             }
             
             // Check for blueprint messages in action bar (combo chest rewards)
