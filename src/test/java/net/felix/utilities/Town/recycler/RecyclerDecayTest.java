@@ -3,6 +3,7 @@ package net.felix.utilities.Town.recycler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -22,8 +23,15 @@ class RecyclerDecayTest {
 	void decayRateTakesTheValueAfterAdding() {
 		List<String> lore = List.of("", "Gewählte Menge: 1", "Gesamtverarbeitungszeit: 00:04:16",
 				"Verfallsrate: 38.20% -> 38.13%", "Punkte für gewählte Menge: 321");
-		assertEquals(38.13, RecyclerDecay.parseDecayRate(lore).getAsDouble(), 1e-9);
-		assertFalse(RecyclerDecay.parseDecayRate(List.of("Gewählte Menge: 1")).isPresent());
+		RecyclerDecay.Decay decay = RecyclerDecay.parseDecay(lore).orElseThrow();
+		assertEquals(38.20, decay.current(), 1e-9);
+		assertEquals(38.13, decay.after(), 1e-9);
+		assertTrue(decay.describesAdding());
+		assertFalse(RecyclerDecay.parseDecay(List.of("Gewählte Menge: 1")).isPresent());
+		// After confirming, the amount is reset: no drop, must not replace the pending right value
+		assertFalse(RecyclerDecay.parseDecay(List.of("Verfallsrate: 38.13% -> 38.13%")).orElseThrow().describesAdding());
+		// A line without arrow only gives the current value
+		assertTrue(Double.isNaN(RecyclerDecay.parseDecay(List.of("Verfallsrate: 38.20%")).orElseThrow().after()));
 	}
 
 	@Test

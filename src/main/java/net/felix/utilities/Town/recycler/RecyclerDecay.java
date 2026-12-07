@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.OptionalDouble;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,7 +50,8 @@ public final class RecyclerDecay {
 
 	private static final Pattern ADDED = Pattern.compile(
 			"You have added (\\d+) (.+?) to the recycler slot \\d+\\.?");
-	private static final Pattern DECAY = Pattern.compile("Verfallsrate:.*?([\\d.,]+)\\s*%\\s*$");
+	private static final Pattern DECAY_LINE = Pattern.compile("^Verfallsrate:(.*)$");
+	private static final Pattern PERCENT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*%");
 	private static final Pattern OVERVIEW_LINE = Pattern.compile("^(.+?) \\((\\d[\\d.,]*)\\)$");
 
 	private static final Map<String, Double> remaining = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -88,19 +89,36 @@ public final class RecyclerDecay {
 		return matcher.find() ? matcher.group(2).trim() : null;
 	}
 
-	/** Right value of the "Verfallsrate: 38.20% -> 38.13%" lore line (value after adding). */
-	static OptionalDouble parseDecayRate(List<String> loreLines) {
-		for (String line : loreLines) {
-			Matcher matcher = DECAY.matcher(line.replaceAll("§.", "").trim());
-			if (matcher.find()) {
-				try {
-					return OptionalDouble.of(Double.parseDouble(matcher.group(1).replace(',', '.')));
-				} catch (NumberFormatException e) {
-					LOGGER.debug("[Recycler] Unreadable decay rate: {}", line);
-				}
-			}
+	/**
+	 * "Verfallsrate: 38.20% -> 38.13%": {@code current} is the yield now (left), {@code after} the yield after adding the
+	 * chosen amount (right, NaN without an arrow).
+	 */
+	record Decay(double current, double after) {
+		/** Only a reading whose right value is lower describes an amount that is about to be added. */
+		boolean describesAdding() {
+			return !Double.isNaN(after) && after < current;
 		}
-		return OptionalDouble.empty();
+	}
+
+	static Optional<Decay> parseDecay(List<String> loreLines) {
+		for (String line : loreLines) {
+			Matcher matcher = DECAY_LINE.matcher(line.replaceAll("§.", "").trim());
+			if (!matcher.matches()) {
+				continue;
+			}
+			List<Double> values = new ArrayList<>();
+			Matcher percent = PERCENT.matcher(matcher.group(1));
+			while (percent.find()) {
+				values.add(Double.parseDouble(percent.group(1).replace(',', '.')));
+			}
+			if (values.isEmpty()) {
+				LOGGER.debug("[Recycler] Unreadable decay rate: {}", line);
+				continue;
+			}
+			boolean arrow = matcher.group(1).contains("->") && values.size() > 1;
+			return Optional.of(new Decay(values.get(0), arrow ? values.get(values.size() - 1) : Double.NaN));
+		}
+		return Optional.empty();
 	}
 
 	/** Material name of a "Wardenpanzer (24963)" line in the overview, or null. */
@@ -171,12 +189,29 @@ public final class RecyclerDecay {
 			if (slot.container == client.player.getInventory() || !slot.hasItem()) {
 				continue;
 			}
-			OptionalDouble rate = parseDecayRate(loreOf(slot.getItem()));
-			if (rate.isPresent()) {
-				pendingPercent = rate.getAsDouble();
-				pendingAt = System.currentTimeMillis();
+			Optional<Decay> decay = parseDecay(loreOf(slot.getItem()));
+			if (decay.isPresent()) {
+				onDecayShown(decay.get());
 				return;
 			}
+		}
+	}
+
+	/**
+	 * The left value is the real yield now: it only replaces the stored one when lower (e.g. added without the mod).
+	 * The right value is kept until the chat confirms; readings without a drop (amount reset after confirming) are
+	 * ignored so they cannot replace it with the left value.
+	 */
+	private static void onDecayShown(Decay decay) {
+		if (selectedMaterial != null && decay.current() < remainingPercent(selectedMaterial)) {
+			synchronized (remaining) {
+				remaining.put(selectedMaterial, decay.current());
+			}
+			save();
+		}
+		if (decay.describesAdding()) {
+			pendingPercent = decay.after();
+			pendingAt = System.currentTimeMillis();
 		}
 	}
 
