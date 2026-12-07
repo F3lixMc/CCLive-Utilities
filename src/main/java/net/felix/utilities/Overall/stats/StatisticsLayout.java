@@ -23,11 +23,18 @@ public final class StatisticsLayout {
 	public static final int SECTION_GAP = 8;
 	public static final int MIN_CARD_WIDTH = 150;
 	public static final int MAX_COLUMNS = 3;
+	/** Compact sections (short labels and values) fit more, narrower cards. */
+	public static final int COMPACT_MIN_CARD_WIDTH = 105;
+	public static final int COMPACT_MAX_COLUMNS = 4;
 	public static final int SEARCH_HEIGHT = 20;
 
-	public record ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries) {
+	public record ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries, boolean compact) {
+		public ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries) {
+			this(title, subTitle, entries, false);
+		}
+
 		public ResolvedSection(String title, List<StatEntry.Resolved> entries) {
-			this(title, "", entries);
+			this(title, "", entries, false);
 		}
 	}
 
@@ -69,10 +76,16 @@ public final class StatisticsLayout {
 	}
 
 	public static int columnCount(int availableWidth) {
+		return columnCount(availableWidth, false);
+	}
+
+	public static int columnCount(int availableWidth, boolean compact) {
 		if (availableWidth <= 0) {
 			return 1;
 		}
-		return Math.max(1, Math.min(MAX_COLUMNS, (availableWidth + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)));
+		int minWidth = compact ? COMPACT_MIN_CARD_WIDTH : MIN_CARD_WIDTH;
+		int maxColumns = compact ? COMPACT_MAX_COLUMNS : MAX_COLUMNS;
+		return Math.max(1, Math.min(maxColumns, (availableWidth + CARD_GAP) / (minWidth + CARD_GAP)));
 	}
 
 	public static int cardWidth(int availableWidth, int columns) {
@@ -93,7 +106,8 @@ public final class StatisticsLayout {
 				for (StatEntry entry : section.entries()) {
 					resolvedEntries.add(entry.resolve());
 				}
-				resolvedSections.add(new ResolvedSection(section.title(), section.subTitle(), List.copyOf(resolvedEntries)));
+				resolvedSections.add(new ResolvedSection(section.title(), section.subTitle(), List.copyOf(resolvedEntries),
+						section.compact()));
 			}
 			out.add(new ResolvedCategory(category.id(), category.title(), category.icon(), List.copyOf(resolvedSections)));
 		}
@@ -130,7 +144,7 @@ public final class StatisticsLayout {
 					String headerTitle = section.title().isBlank() || section.title().equals(category.title())
 							? category.title()
 							: category.title() + " · " + section.title();
-					matches.add(new ResolvedSection(headerTitle, section.subTitle(), List.copyOf(matchedEntries)));
+					matches.add(new ResolvedSection(headerTitle, section.subTitle(), List.copyOf(matchedEntries), section.compact()));
 				}
 			}
 		}
@@ -143,8 +157,6 @@ public final class StatisticsLayout {
 			return new ContentPlan(List.of(), List.of(), 0);
 		}
 		int width = Math.max(80, availableWidth);
-		int columns = columnCount(width);
-		int tileWidth = cardWidth(width, columns);
 		List<HeaderPlacement> headers = new ArrayList<>();
 		List<CardPlacement> cards = new ArrayList<>();
 
@@ -169,6 +181,8 @@ public final class StatisticsLayout {
 				y += CARD_HEIGHT;
 				continue;
 			}
+			int columns = columnCount(width, section.compact());
+			int tileWidth = cardWidth(width, columns);
 			int rows = (entries.size() + columns - 1) / columns;
 			for (int i = 0; i < entries.size(); i++) {
 				int col = i % columns;

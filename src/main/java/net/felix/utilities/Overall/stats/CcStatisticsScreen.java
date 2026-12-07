@@ -739,6 +739,7 @@ public final class CcStatisticsScreen extends Screen {
 			case COLLECTION -> Items.BOOK;
 			case TIME -> Items.CLOCK;
 			case CARDS -> Items.PAINTING;
+			case THORN -> Items.PRISMARINE_SHARD;
 			case PRICKLET -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("copper_golem_statue"));
 			case WARNING -> Items.BARRIER;
 		}));

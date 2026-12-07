@@ -12,8 +12,15 @@ public record StatCategory(
 		List<Section> sections
 ) {
 
-	/** Named section header with an optional sub-line and its stat cards. */
-	public record Section(String title, String subTitle, List<StatEntry> entries) {
+	/**
+	 * Named section header with an optional sub-line and its stat cards. {@code compact}: short cards, so more of
+	 * them fit side by side.
+	 */
+	public record Section(String title, String subTitle, List<StatEntry> entries, boolean compact) {
+		public Section(String title, String subTitle, List<StatEntry> entries) {
+			this(title, subTitle, entries, false);
+		}
+
 		public Section {
 			title = title == null ? "" : title;
 			subTitle = subTitle == null ? "" : subTitle;

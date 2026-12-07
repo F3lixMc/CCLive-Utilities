@@ -54,7 +54,7 @@ class PrickletsTest {
 		assertFalse(Pricklets.isPricklet(List.of("Menge: 694")));
 		assertEquals("Carry", Pricklets.baseName("Carry [Lv. 2] "));
 		assertEquals(Element.MINING, Pricklets.KNOWN.get("Echo").element());
-		assertEquals("Kaktusfeld", Pricklets.findPlace("Yield"));
+		assertEquals("Fabrik", Pricklets.findPlace("Yield"));
 		assertEquals("Fabrik", Pricklets.findPlace("Reaper"));
 		assertEquals("Sonstige", Pricklets.findPlace("Unbekannt"));
 	}

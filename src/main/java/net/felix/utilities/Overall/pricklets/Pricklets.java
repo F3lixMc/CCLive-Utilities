@@ -100,7 +100,7 @@ public final class Pricklets {
 	}
 
 	/** Places of the statistics sections, in display order. */
-	public static final List<String> FIND_PLACES = List.of("Aincraft", "Fabrik", "Farmzone", "Kaktusfeld");
+	public static final List<String> FIND_PLACES = List.of("Aincraft", "Fabrik", "Farmzone");
 
 	/** Pricklets that can be found, from the user's Pricklet list (in-game names). New ones are added on drop. */
 	public static final Map<String, Known> KNOWN = knownPricklets();
@@ -127,8 +127,9 @@ public final class Pricklets {
 
 	private static Map<String, Known> knownPricklets() {
 		Map<String, Known> known = new java.util.LinkedHashMap<>();
-		// "Field" of the list is called "Yield" in game; "Farm" cannot be found
-		putAll(known, Element.CACTUS, "Kaktusfeld", "Yield");
+		// "Field" of the list is called "Yield" in game and drops at the cactus field in the factory;
+		// "Farm" cannot be found
+		putAll(known, Element.CACTUS, "Fabrik", "Yield");
 		putAll(known, Element.CACTUS, null, "Farm");
 		putAll(known, Element.HUNTING, "Aincraft", "Ranger");
 		putAll(known, Element.HUNTING, "Fabrik", "Reaper", "Extract");
@@ -149,6 +150,16 @@ public final class Pricklets {
 			map.put(name, new Known(element, foundIn));
 		}
 	}
+
+	/** German names of all 26 thorns (server translations minions.thorn.type.*); other names are added on drop. */
+	public static final List<String> KNOWN_THORNS = List.of(
+			"Dorn des Kaktus", "Dorn der Essenz", "Kammer der Essenzdorn", "Dorn am Angelköder",
+			"Dorn der Fischerweisheit", "Dorn des flammenden Herzens", "Dorne des Waldes", "Dorne des Herzensmeeres",
+			"Dorn der Jagdkammer", "Dorn des glühenden Hammers", "Dorne der industriellen Erfahrung",
+			"Dorn der Schrottkammer", "Dorn der Weisheit des Holzfällens", "Dorne der Logistik", "Dorn des Glücks",
+			"Dorn der Mine", "Dorne der Bergbauweisheit", "Dorn des Pricklet", "Dorn der stillen Jagd",
+			"Dorn der Recyclingkammer", "Dorn der Forschung", "Dorn der Schmelzkammer", "Dorn der Schmiedekammer",
+			"Dorn der glühenden Flamme", "Dorn der Seelen", "Dorne der Seelenkammer");
 
 	/** Statistics section of a Pricklet: its find place, "Sonstige" for unknown or unfindable ones. */
 	public static String findPlace(String name) {

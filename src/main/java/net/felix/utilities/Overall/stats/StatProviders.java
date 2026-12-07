@@ -87,32 +87,31 @@ public final class StatProviders {
 		});
 		pricklets.forEach((name, areas) -> perName.put(name, Pricklets.sum(areas.values())));
 		perName.forEach((name, counts) -> byPlace.computeIfAbsent(Pricklets.findPlace(name), place -> new ArrayList<>())
-				.add(rarityCard(name, counts)));
+				.add(rarityCard(StatIcon.PRICKLET, name, counts)));
 
 		int[] prickletSum = Pricklets.sum(pricklets.values());
 		int[] thornSum = Pricklets.sum(thorns.values());
 		List<StatCategory.Section> sections = new ArrayList<>();
-		sections.add(new StatCategory.Section("Gesamt", List.of(
-				rarityCard("Pricklets gefunden", prickletSum),
-				rarityCard("Dornen gefunden", thornSum))));
+		sections.add(new StatCategory.Section("Gesamt", "", List.of(
+				rarityCard(StatIcon.PRICKLET, "Pricklets gefunden", prickletSum),
+				rarityCard(StatIcon.THORN, "Dornen gefunden", thornSum)), true));
 		byPlace.forEach((place, entries) -> {
 			if (!entries.isEmpty()) {
-				sections.add(new StatCategory.Section(place, entries));
+				sections.add(new StatCategory.Section(place, "", entries, true));
 			}
 		});
+		Map<String, int[]> perThorn = new LinkedHashMap<>();
+		Pricklets.KNOWN_THORNS.forEach(name -> perThorn.put(name, new int[Pricklets.Rarity.values().length]));
+		thorns.forEach((name, areas) -> perThorn.put(name, Pricklets.sum(areas.values())));
 		List<StatEntry> thornEntries = new ArrayList<>();
-		thorns.forEach((name, areas) -> thornEntries.add(rarityCard(name, Pricklets.sum(areas.values()))));
-		if (thornEntries.isEmpty()) {
-			thornEntries.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, "Noch keine Dornen", () -> "-",
-					() -> "Wird ab jetzt aus dem Chat gezählt"));
-		}
-		sections.add(new StatCategory.Section("Dornen", thornEntries));
+		perThorn.forEach((name, counts) -> thornEntries.add(rarityCard(StatIcon.THORN, name, counts)));
+		sections.add(new StatCategory.Section("Dornen", "", thornEntries, true));
 		return new StatCategory("pricklets", "Pricklets", StatIcon.PRICKLET, sections);
 	}
 
 	/** Total as value, "1 1 0 0 0" in rarity colors as sub-line. */
-	private static StatEntry rarityCard(String label, int[] counts) {
-		return StatEntry.colored(StatIcon.PRICKLET, StatScope.ALL_TIME, label,
+	private static StatEntry rarityCard(StatIcon icon, String label, int[] counts) {
+		return StatEntry.colored(icon, StatScope.ALL_TIME, label,
 				() -> formatCount(Pricklets.total(counts)), () -> {
 					List<StatEntry.Segment> segments = new ArrayList<>();
 					for (Pricklets.Rarity rarity : Pricklets.Rarity.values()) {
