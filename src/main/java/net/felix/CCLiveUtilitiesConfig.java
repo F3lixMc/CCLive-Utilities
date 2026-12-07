@@ -2340,7 +2340,15 @@ public class CCLiveUtilitiesConfig {
                                         .text(Component.literal("Zurücksetzen"))
                                         .description(OptionDescription.of(Component.literal(
                                                 "Setzt alle Materialien wieder auf 100 %. Nutzen, wenn der Spielmodus die Entwertung zum Monatswechsel zurückgesetzt hat")))
-                                        .action((screen, button) -> net.felix.utilities.Town.recycler.RecyclerDecay.reset())
+                                        .action((screen, button) -> Minecraft.getInstance().gui.setScreen(
+                                                new net.minecraft.client.gui.screens.ConfirmScreen(confirmed -> {
+                                                    if (confirmed) {
+                                                        net.felix.utilities.Town.recycler.RecyclerDecay.reset();
+                                                    }
+                                                    Minecraft.getInstance().gui.setScreen(screen);
+                                                },
+                                                Component.literal("Recycler-Entwertung zurücksetzen?"),
+                                                Component.literal("Alle Materialien werden wieder auf 100 % gesetzt. Das kann nicht rückgängig gemacht werden."))))
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
