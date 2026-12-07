@@ -89,13 +89,30 @@ public final class WaveObservation {
 	 * Single-mob waves (bosses) say nothing about farm waves and are skipped. 0 if nothing was measured yet.
 	 */
 	static long estimateCycleMs(Map<Integer, WaveObservation> observations, int wave) {
-		List<Long> nearest = observations.entrySet().stream()
+		return estimateCycleMs(observations, wave, 0);
+	}
+
+	/**
+	 * Like {@link #estimateCycleMs(Map, int)}, but with a known mob count the neighbours give a time per mob,
+	 * so a wave with twice the mobs is expected to take about twice as long.
+	 */
+	static long estimateCycleMs(Map<Integer, WaveObservation> observations, int wave, int mobs) {
+		List<WaveObservation> nearest = observations.entrySet().stream()
 				.filter(entry -> entry.getValue().typicalCycleMs() > 0 && entry.getValue().medianMobs() != 1)
 				.sorted(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - wave)))
 				.limit(ESTIMATE_NEIGHBOURS)
-				.map(entry -> entry.getValue().typicalCycleMs())
+				.map(Map.Entry::getValue)
 				.toList();
-		return nearest.isEmpty() ? 0L : median(nearest);
+		if (nearest.isEmpty()) {
+			return 0L;
+		}
+		boolean perMob = mobs > 1 && nearest.stream().allMatch(obs -> obs.medianMobs() > 1);
+		if (!perMob) {
+			return median(nearest.stream().map(WaveObservation::typicalCycleMs).toList());
+		}
+		long msPerHundredMobs = median(nearest.stream()
+				.map(obs -> obs.typicalCycleMs() * 100L / obs.medianMobs()).toList());
+		return msPerHundredMobs * mobs / 100L;
 	}
 
 	private static long median(List<Long> values) {

@@ -86,7 +86,7 @@ public final class EssenceFarmData {
 		WaveObservation obs = observations.get(wave);
 		long measured = obs != null ? obs.typicalCycleMs() : 0L;
 		return measured > 0 ? new RunTime(measured, true)
-				: new RunTime(WaveObservation.estimateCycleMs(observations, wave), false);
+				: new RunTime(WaveObservation.estimateCycleMs(observations, wave, knownMobs(wave)), false);
 	}
 
 	/** Mobs per run of this wave (wiki table first, then live observations), 0 if unknown. */
