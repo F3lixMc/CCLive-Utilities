@@ -95,8 +95,15 @@ public final class Pricklets {
 		}
 	}
 
-	/** Pricklets that can be found, from the user's Pricklet list (name and element). New ones are added on drop. */
-	public static final Map<String, Element> KNOWN = knownPricklets();
+	/** Element of a known Pricklet and the place it is found ("to find" of the user's list), null if not findable. */
+	public record Known(Element element, String foundIn) {
+	}
+
+	/** Places of the statistics sections, in display order. */
+	public static final List<String> FIND_PLACES = List.of("Aincraft", "Fabrik", "Farmzone", "Kaktusfeld");
+
+	/** Pricklets that can be found, from the user's Pricklet list (in-game names). New ones are added on drop. */
+	public static final Map<String, Known> KNOWN = knownPricklets();
 
 	private static final Pattern FORMAT = Pattern.compile("§.");
 	private static final Pattern HEADER = Pattern.compile(
@@ -118,25 +125,35 @@ public final class Pricklets {
 	private Pricklets() {
 	}
 
-	private static Map<String, Element> knownPricklets() {
-		Map<String, Element> known = new java.util.LinkedHashMap<>();
-		putAll(known, Element.CACTUS, "Field", "Farm");
-		putAll(known, Element.HUNTING, "Ranger", "Reaper", "Extract");
-		putAll(known, Element.BREWING, "Brew");
-		putAll(known, Element.RECYCLING, "Stamp", "Junk");
-		putAll(known, Element.KINDLING, "Kiln");
-		putAll(known, Element.TRANSPORTING, "Carry");
-		putAll(known, Element.FISHING, "Net");
-		putAll(known, Element.MINING, "Cinder", "Oxide", "Rust", "Gleam", "Spark", "Brim", "Prism", "Shale", "Scrap",
-				"Echo");
-		putAll(known, Element.LOGGING, "Acorn", "Vine", "Spring", "Shoots", "Spore", "Umber", "Root", "Wart", "Gnar");
+	private static Map<String, Known> knownPricklets() {
+		Map<String, Known> known = new java.util.LinkedHashMap<>();
+		// "Field" of the list is called "Yield" in game; "Farm" cannot be found
+		putAll(known, Element.CACTUS, "Kaktusfeld", "Yield");
+		putAll(known, Element.CACTUS, null, "Farm");
+		putAll(known, Element.HUNTING, "Aincraft", "Ranger");
+		putAll(known, Element.HUNTING, "Fabrik", "Reaper", "Extract");
+		putAll(known, Element.BREWING, "Aincraft", "Brew");
+		putAll(known, Element.RECYCLING, "Aincraft", "Stamp", "Junk");
+		putAll(known, Element.KINDLING, "Aincraft", "Kiln");
+		putAll(known, Element.TRANSPORTING, "Aincraft", "Carry");
+		putAll(known, Element.FISHING, "Farmzone", "Net");
+		putAll(known, Element.MINING, "Farmzone", "Cinder", "Oxide", "Rust", "Gleam", "Spark", "Brim", "Prism",
+				"Shale", "Scrap", "Echo");
+		putAll(known, Element.LOGGING, "Farmzone", "Acorn", "Vine", "Spring", "Shoots", "Spore", "Umber", "Root",
+				"Wart", "Gnar");
 		return java.util.Collections.unmodifiableMap(known);
 	}
 
-	private static void putAll(Map<String, Element> map, Element element, String... names) {
+	private static void putAll(Map<String, Known> map, Element element, String foundIn, String... names) {
 		for (String name : names) {
-			map.put(name, element);
+			map.put(name, new Known(element, foundIn));
 		}
+	}
+
+	/** Statistics section of a Pricklet: its find place, "Sonstige" for unknown or unfindable ones. */
+	public static String findPlace(String name) {
+		Known known = KNOWN.get(name);
+		return known != null && known.foundIn() != null ? known.foundIn() : "Sonstige";
 	}
 
 	static String clean(String text) {
@@ -228,46 +245,10 @@ public final class Pricklets {
 		return sum;
 	}
 
-	/** Counts of one area over all names. */
-	public static int[] sumArea(java.util.Collection<Map<String, int[]>> byName, String area) {
-		int[] sum = new int[Rarity.values().length];
-		for (Map<String, int[]> areas : byName) {
-			int[] counts = areas.get(area);
-			if (counts != null) {
-				add(sum, counts);
-			}
-		}
-		return sum;
-	}
-
 	private static void add(int[] sum, int[] counts) {
 		for (int i = 0; i < sum.length && i < counts.length; i++) {
 			sum[i] += counts[i];
 		}
-	}
-
-	/** "Gewöhnlich 100 · Ungewöhnlich 5", only rarities that were found; "-" if none. */
-	public static String raritySummary(int[] counts) {
-		StringBuilder text = new StringBuilder();
-		for (Rarity rarity : Rarity.values()) {
-			int count = rarity.ordinal() < counts.length ? counts[rarity.ordinal()] : 0;
-			if (count > 0) {
-				text.append(text.isEmpty() ? "" : " · ").append(rarity.label).append(' ').append(count);
-			}
-		}
-		return text.isEmpty() ? "-" : text.toString();
-	}
-
-	/** "Aincraft 3 · Farmzone 5", only areas with finds; "nicht gefunden" if none. */
-	public static String areaSummary(Map<String, int[]> areas) {
-		StringBuilder text = new StringBuilder();
-		areas.forEach((area, counts) -> {
-			int count = total(counts);
-			if (count > 0) {
-				text.append(text.isEmpty() ? "" : " · ").append(area).append(' ').append(count);
-			}
-		});
-		return text.isEmpty() ? "nicht gefunden" : text.toString();
 	}
 
 	/** A drop read from chat. */

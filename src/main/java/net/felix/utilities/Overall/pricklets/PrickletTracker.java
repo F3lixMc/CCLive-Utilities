@@ -81,7 +81,8 @@ public final class PrickletTracker {
 	private static Stats stats = new Stats(new TreeMap<>(), new TreeMap<>());
 	private static KeyMapping resetKey;
 	private static Area sessionArea;
-	private static long sessionStartMs;
+	/** Time of the first find of the session; the rate starts there, 0 = nothing found yet. */
+	private static long firstDropMs;
 
 	private PrickletTracker() {
 	}
@@ -129,7 +130,7 @@ public final class PrickletTracker {
 	}
 
 	private static void resetSession() {
-		sessionStartMs = System.currentTimeMillis();
+		firstDropMs = 0L;
 		session.put(Kind.PRICKLET, new int[Rarity.values().length]);
 		session.put(Kind.THORN, new int[Rarity.values().length]);
 	}
@@ -166,6 +167,9 @@ public final class PrickletTracker {
 	}
 
 	static void record(Drop drop, Area area) {
+		if (firstDropMs == 0L) {
+			firstDropMs = System.currentTimeMillis();
+		}
 		session.get(drop.kind())[drop.rarity().ordinal()]++;
 		String areaLabel = area != null ? area.label : "Unbekannt";
 		synchronized (PrickletTracker.class) {
@@ -239,9 +243,15 @@ public final class PrickletTracker {
 		return line;
 	}
 
-	/** Total with its rate in the chosen unit, e.g. "Gesamt: 105 (12.4/h)". */
+	/** Shortest time the rate is based on, so the first find does not show thousands per hour. */
+	static final long MIN_RATE_MS = 60_000L;
+
+	/**
+	 * Total with its rate in the chosen unit, e.g. "Gesamt: 105 (12/h)". The time runs from the first find of the
+	 * session (at least {@link #MIN_RATE_MS}).
+	 */
 	static String totalLine(String label, int total, long elapsedMs, RateDisplayUnit unit) {
-		double perMinute = elapsedMs <= 0 ? 0.0 : total * 60_000.0 / elapsedMs;
+		double perMinute = total <= 0 ? 0.0 : total * 60_000.0 / Math.max(MIN_RATE_MS, elapsedMs);
 		double rate = RateDisplayUnit.orDefault(unit).fromPerMinute(perMinute);
 		String shown = rate >= 10.0 ? String.format(Locale.GERMANY, "%,d", Math.round(rate))
 				: String.format(Locale.GERMANY, "%.1f", rate);
@@ -250,7 +260,7 @@ public final class PrickletTracker {
 	}
 
 	private static List<Component> lines() {
-		long elapsed = System.currentTimeMillis() - sessionStartMs;
+		long elapsed = firstDropMs == 0L ? 0L : System.currentTimeMillis() - firstDropMs;
 		RateDisplayUnit unit = RateDisplayUnit.orDefault(config().prickletTrackerRateUnit);
 		int textColor = config().prickletTrackerTextColor.getRGB() & 0xFFFFFF;
 		List<Component> lines = new ArrayList<>();

@@ -1,5 +1,6 @@
 package net.felix.utilities.Overall.stats;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -16,8 +17,13 @@ public record StatEntry(
 		String label,
 		Supplier<String> value,
 		Supplier<String> subLine,
-		boolean error
+		boolean error,
+		Supplier<List<Segment>> subSegments
 ) {
+
+	/** Colored piece of a sub-line; color is RGB. */
+	public record Segment(String text, int color) {
+	}
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities/stats");
 
@@ -29,10 +35,20 @@ public record StatEntry(
 			String label,
 			String value,
 			String subLine,
-			boolean error
+			boolean error,
+			List<Segment> subSegments
 	) {
+		public Resolved {
+			subSegments = subSegments == null ? List.of() : List.copyOf(subSegments);
+		}
+
+		public Resolved(StatIcon icon, String itemIconName, StatScope scope, String label, String value,
+				String subLine, boolean error) {
+			this(icon, itemIconName, scope, label, value, subLine, error, List.of());
+		}
+
 		public Resolved(StatIcon icon, String label, String value, String subLine, boolean error) {
-			this(icon, null, StatScope.ALL_TIME, label, value, subLine, error);
+			this(icon, null, StatScope.ALL_TIME, label, value, subLine, error, List.of());
 		}
 	}
 
@@ -43,6 +59,25 @@ public record StatEntry(
 		label = label == null ? "" : label;
 		value = Objects.requireNonNull(value, "value");
 		subLine = subLine == null ? () -> "" : subLine;
+		subSegments = subSegments == null ? List::of : subSegments;
+	}
+
+	public StatEntry(StatIcon icon, String itemIconName, StatScope scope, String label, Supplier<String> value,
+			Supplier<String> subLine, boolean error) {
+		this(icon, itemIconName, scope, label, value, subLine, error, null);
+	}
+
+	/** Card whose sub-line is drawn in colored pieces; the plain text is kept for search and tooltips. */
+	public static StatEntry colored(StatIcon icon, StatScope scope, String label, Supplier<String> value,
+			Supplier<List<Segment>> segments) {
+		Supplier<String> plain = () -> {
+			StringBuilder text = new StringBuilder();
+			for (Segment segment : segments.get()) {
+				text.append(segment.text());
+			}
+			return text.toString();
+		};
+		return new StatEntry(icon, null, scope, label, value, plain, false, segments);
 	}
 
 	public StatEntry(StatIcon icon, String label, Supplier<String> value, Supplier<String> subLine, boolean error) {
@@ -106,7 +141,8 @@ public record StatEntry(
 					label,
 					resolvedValue == null ? "-" : resolvedValue,
 					resolvedSub == null ? "" : resolvedSub,
-					error);
+					error,
+					subSegments.get());
 		} catch (Throwable t) {
 			LOGGER.error("Stat entry '{}' failed to evaluate", label, t);
 			String detail = t.getClass().getSimpleName()

@@ -462,7 +462,9 @@ public final class CcStatisticsScreen extends Screen {
 					entry.error() ? UiTheme.DANGER : UiTheme.TEXT_MUTED, false);
 			context.text(this.font, Component.literal(trimmedValue).withStyle(ChatFormatting.BOLD),
 					textX, valueY, entry.error() ? UiTheme.DANGER : UiTheme.TEXT, false);
-			if (hasSub) {
+			if (hasSub && !entry.subSegments().isEmpty()) {
+				drawSegments(context, entry.subSegments(), textX, subY, textMaxW);
+			} else if (hasSub) {
 				context.text(this.font, trimmedSub, textX, subY, UiTheme.TEXT_MUTED, false);
 			}
 
@@ -679,6 +681,22 @@ public final class CcStatisticsScreen extends Screen {
 		pose.scale(scale, scale);
 		context.item(stack, 0, 0, 0);
 		pose.popMatrix();
+	}
+
+	/** Colored sub-line pieces side by side, cut off at the card edge. */
+	private void drawSegments(GuiGraphicsExtractor context, List<StatEntry.Segment> segments, int x, int y, int maxWidth) {
+		int cursor = x;
+		for (StatEntry.Segment segment : segments) {
+			String text = trim(segment.text(), x + maxWidth - cursor);
+			if (text.isEmpty()) {
+				break;
+			}
+			context.text(this.font, text, cursor, y, 0xFF000000 | segment.color(), false);
+			cursor += this.font.width(text);
+			if (!text.equals(segment.text())) {
+				break;
+			}
+		}
 	}
 
 	private ItemStack resolveCardIcon(StatEntry.Resolved entry) {

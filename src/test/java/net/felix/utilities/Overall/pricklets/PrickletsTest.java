@@ -53,18 +53,20 @@ class PrickletsTest {
 		assertEquals(Element.TRANSPORTING, Pricklets.elementOf(lore));
 		assertFalse(Pricklets.isPricklet(List.of("Menge: 694")));
 		assertEquals("Carry", Pricklets.baseName("Carry [Lv. 2] "));
-		assertEquals(Element.MINING, Pricklets.KNOWN.get("Echo"));
+		assertEquals(Element.MINING, Pricklets.KNOWN.get("Echo").element());
+		assertEquals("Kaktusfeld", Pricklets.findPlace("Yield"));
+		assertEquals("Fabrik", Pricklets.findPlace("Reaper"));
+		assertEquals("Sonstige", Pricklets.findPlace("Unbekannt"));
 	}
 
 	@Test
-	void summariesListOnlyFoundCounts() {
+	void countsAddUpOverAreas() {
 		Map<String, int[]> areas = new java.util.TreeMap<>(Map.of(
 				"Aincraft", new int[] {3, 0, 0, 0, 0}, "Farmzone", new int[] {4, 1, 0, 0, 0}));
 		int[] sum = Pricklets.sum(areas.values());
 		assertEquals(8, Pricklets.total(sum));
-		assertEquals("Gewöhnlich 7 · Ungewöhnlich 1", Pricklets.raritySummary(sum));
-		assertEquals("Aincraft 3 · Farmzone 5", Pricklets.areaSummary(areas));
-		assertEquals("-", Pricklets.raritySummary(new int[5]));
+		assertEquals(7, sum[0]);
+		assertEquals(1, sum[1]);
 	}
 
 	@Test
@@ -73,5 +75,8 @@ class PrickletsTest {
 				PrickletTracker.totalLine("Pricklets", 6, 30 * 60_000L, RateDisplayUnit.PER_HOUR));
 		assertEquals("Dornen gesamt: 0 (0,0/min)",
 				PrickletTracker.totalLine("Dornen", 0, 0L, RateDisplayUnit.PER_MINUTE));
+		// Right after the first find the time counts as one minute, no 3600/h spike
+		assertEquals("Pricklets gesamt: 1 (60/h)",
+				PrickletTracker.totalLine("Pricklets", 1, 2_000L, RateDisplayUnit.PER_HOUR));
 	}
 }
