@@ -37,6 +37,8 @@ repositories {
 }
 
 loom {
+	accessWidenerPath = file("src/main/resources/cclive-utilities.accesswidener")
+
 	runs {
 		client {
 			// Offizieller Microsoft-Account für runClient (Browser-Login, kein Passwort in Gradle).

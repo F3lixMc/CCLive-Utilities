@@ -8,9 +8,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
@@ -30,13 +35,28 @@ import net.felix.Community.leaderboards.upload.SmithSkillUpload;
  * Der Serverauftrag wird vor dem Löschen gesichert und bis zur Bestätigung wiederholt.
  */
 public final class PlayerFullReset {
+    private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities/reset");
     private static final Gson GSON = new Gson();
     private static final PlayerFullResetLedger LEDGER = new PlayerFullResetLedger();
     private static final AtomicBoolean SENDING = new AtomicBoolean(false);
+    private static final List<Runnable> RESET_LISTENERS = new CopyOnWriteArrayList<>();
+    private static final AtomicLong LOCAL_RESET_SEQUENCE = new AtomicLong(0L);
     private static int retryTicks;
     private static boolean initialized;
 
     private PlayerFullReset() {
+    }
+
+    /** Registers a callback invoked whenever a local full reset clears season progress. */
+    public static void addResetListener(Runnable listener) {
+        if (listener != null) {
+            RESET_LISTENERS.add(listener);
+        }
+    }
+
+    /** Monotonic counter incremented each time {@link #clearLocal} runs in this session. */
+    public static long localResetSequence() {
+        return LOCAL_RESET_SEQUENCE.get();
     }
 
     public static void initialize() {
@@ -129,6 +149,18 @@ public final class PlayerFullReset {
         SmithSkillUpload.getInstance().forget(account, seasonId, preseason);
         FactoryLevelUpload.getInstance().forget(account, seasonId, preseason);
         FloorKillsCollector.dropStoredPhase(account, seasonId, preseason);
+        notifyResetListeners();
+    }
+
+    private static void notifyResetListeners() {
+        LOCAL_RESET_SEQUENCE.incrementAndGet();
+        for (Runnable listener : RESET_LISTENERS) {
+            try {
+                listener.run();
+            } catch (Exception e) {
+                LOGGER.warn("Reset listener failed", e);
+            }
+        }
     }
 
     private static void dispatch() {

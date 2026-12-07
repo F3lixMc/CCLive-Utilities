@@ -20,4 +20,5 @@ public class PanelLayout {
     int clearX;
     int clearY;
     int clearW;
+    int clearH;
 }

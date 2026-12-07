@@ -31,6 +31,8 @@ public final class OverlayDockMeasures {
 		}
 		InformationFeature.contributeLayout(client);
 		CoinTrackerUtility.contributeLayout(client);
+		net.felix.utilities.Aincraft.shreds.ShredTracker.contributeLayout(client);
+		net.felix.utilities.Overall.pricklets.PrickletTracker.contributeLayout(client);
 		KillsUtility.contributeLayout(client);
 		MaterialTrackerUtility.contributeLayout(client);
 		CardsStatuesUtility.contributeLayout(client);

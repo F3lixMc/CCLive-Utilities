@@ -57,6 +57,19 @@ public class BuildShareDraggableOverlay implements DraggableOverlay {
     }
 
     @Override
+    public float getScale() {
+        return BuildShareManager.getInstance().getScale();
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().buildShareOverlayScale = Math.max(0.5f, Math.min(3.0f, scale));
+    }
+
+    @Override
     public void savePosition() {
         CCLiveUtilitiesConfig.HANDLER.save();
     }

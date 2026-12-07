@@ -537,6 +537,9 @@ public class CCLiveUtilitiesConfig {
     
     @SerialEntry
     public boolean debugFunctionsEnabled = false; // Debug Funktionen aktivieren/deaktivieren
+
+    @SerialEntry
+    public boolean farmzoneDebugTracker = false; // Logs block changes and module sounds of the farm zone
     
     // Player Hover Stats Settings
     @SerialEntry
@@ -620,6 +623,62 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean killsUtilityShowNextLevel = true; // "Nächste Ebene" Zeile anzeigen
 
+    // Pricklet tracker settings
+    @SerialEntry
+    public boolean prickletTrackerEnabled = true;
+
+    @SerialEntry
+    public int prickletTrackerX = 734;
+
+    @SerialEntry
+    public int prickletTrackerY = 290;
+
+    @SerialEntry
+    public Color prickletTrackerHeaderColor = new Color(0xFFFFFF00);
+
+    @SerialEntry
+    public Color prickletTrackerTextColor = new Color(0xE6FFFFFF);
+
+    @SerialEntry
+    public boolean prickletTrackerShowBackground = true;
+
+    @SerialEntry
+    public float prickletTrackerScale = 1.0f;
+
+    @SerialEntry
+    public RateDisplayUnit prickletTrackerRateUnit = RateDisplayUnit.PER_HOUR;
+
+    @SerialEntry
+    public boolean prickletSlotsEnabled = true; // rarity background and element icon in menus
+
+    @SerialEntry
+    public boolean prickletTooltipEnabled = true; // compact Pricklet tooltip with wrapped lines
+
+    // Shred tracker settings
+    @SerialEntry
+    public boolean shredTrackerEnabled = true;
+
+    @SerialEntry
+    public int shredTrackerX = 734;
+
+    @SerialEntry
+    public int shredTrackerY = 210;
+
+    @SerialEntry
+    public Color shredTrackerHeaderColor = new Color(0xFFFFFF00);
+
+    @SerialEntry
+    public Color shredTrackerTextColor = new Color(0xE6FFFFFF);
+
+    @SerialEntry
+    public boolean shredTrackerShowBackground = true;
+
+    @SerialEntry
+    public float shredTrackerScale = 1.0f;
+
+    @SerialEntry
+    public RateDisplayUnit shredTrackerRateUnit = RateDisplayUnit.PER_MINUTE;
+
     // Coin Tracker Settings
     @SerialEntry
     public boolean coinTrackerEnabled = true;
@@ -682,6 +741,10 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public F6ButtonPlace f6ButtonPlace = F6ButtonPlace.TOP;
+
+    /** Commander (Command-Palette) aktivieren oder deaktivieren. */
+    @SerialEntry
+    public boolean commanderEnabled = true;
 
     /** Magnetisches Andocken. Aus heißt: keine neuen Kanten, gespeicherte bleiben aktiv. */
     @SerialEntry
@@ -952,6 +1015,24 @@ public class CCLiveUtilitiesConfig {
     public Color blitzgeschmiedetColor = new Color(0xFFD700); // Gold
     
     @SerialEntry
+    public boolean smithingAuraEnabled = true; // Slot decoration and item aura by smithing state
+
+    @SerialEntry
+    public int smithingAuraIntensity = 100; // Percent: item contour and aura
+
+    @SerialEntry
+    public int smithingSlotIntensity = 100; // Percent: slot decoration and particles
+
+    @SerialEntry
+    public boolean smithingAuraArmorEnabled = true; // Aura around worn armor
+
+    @SerialEntry
+    public boolean smithingAuraOthersEnabled = false; // Aura on other players, costs FPS
+
+    @SerialEntry
+    public boolean smithingAuraHandEnabled = true; // Aura around items held in the hand
+
+    @SerialEntry
     public boolean sternengeschmiedetEnabled = true;
     
     @SerialEntry
@@ -962,6 +1043,18 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public boolean fragmentDropAnimationEnabled = true; // Totem animation with prismarine shard on fragment drop
+
+    @SerialEntry
+    public boolean starforgedAnimationEnabled = true; // Big HUD + particle animation on the smithing state "Sternengeschmiedet"
+
+    @SerialEntry
+    public boolean statisticsTabEnabled = true; // Master toggle for CC statistics screen
+
+    @SerialEntry
+    public boolean ccStatisticsReplaceVanilla = true; // Replace PauseScreen stats button with CC statistics screen
+
+    @SerialEntry
+    public boolean itemViewerCraftCount = true; // Number of crafts in the Item Viewer tooltip
 
     // Material Tracker Settings
     @SerialEntry
@@ -1033,6 +1126,104 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public boolean collectionOverlayShowTimeToNext = true; // Zeit bis zur nächsten Collection anzeigen
+
+    // Combat effects
+    @SerialEntry
+    public boolean combatEffectsEnabled = true;
+
+    @SerialEntry
+    public boolean combatPyrolysisEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeMobs = true;
+
+    @SerialEntry
+    public boolean combatCoinsEnabled = true;
+
+    @SerialEntry
+    public boolean combatMaterialsEnabled = true;
+
+    @SerialEntry
+    public boolean combatHideParticles = false;
+
+    @SerialEntry
+    public boolean combatMobBarsEnabled = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersEnabled = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersMerged = true;
+
+    @SerialEntry
+    public boolean combatDamageNumbersShort = true;
+
+    @SerialEntry
+    public boolean combatHitMarkerEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeEnabled = true;
+
+    @SerialEntry
+    public boolean combatSacrificeCounterEnabled = true;
+
+    @SerialEntry
+    public boolean combatMultiKillEnabled = true;
+
+    @SerialEntry
+    public boolean combatMeteorEnabled = true;
+
+    @SerialEntry
+    public boolean combatLightningEnabled = true;
+
+    @SerialEntry
+    public boolean combatCascadeEnabled = true;
+
+    @SerialEntry
+    public boolean combatSoundsEnabled = true;
+
+    @SerialEntry
+    public int combatVolume = 100; // Percent
+
+    @SerialEntry
+    public int combatEffectStrength = 100; // Percent
+
+    // Farm zone HUD
+    @SerialEntry
+    public boolean farmzoneResourceBarEnabled = true;
+
+    @SerialEntry
+    public int farmzoneResourceBarX = -1; // -1 = below the souls
+
+    @SerialEntry
+    public int farmzoneResourceBarY = -1; // -1 = below the souls
+
+    @SerialEntry
+    public float farmzoneResourceBarScale = 1.0f;
+
+    @SerialEntry
+    public boolean farmzoneBlockFlightEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneBlockYieldEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneMultiBreakEffectEnabled = true;
+
+    @SerialEntry
+    public boolean farmzoneMultiBreakSoundEnabled = true;
+
+    @SerialEntry
+    public int farmzoneMultiBreakVolume = 100; // Percent
+
+    @SerialEntry
+    public int farmzoneMultiBreakStrength = 100; // Percent, 0 = minimal
+
+    @SerialEntry
+    public boolean farmzoneShockwavesEnabled = false;
+
+    @SerialEntry
+    public boolean farmzoneComboEnabled = true;
 
     // Clipboard Settings
     @SerialEntry
@@ -1127,6 +1318,29 @@ public class CCLiveUtilitiesConfig {
             this.clipboardId = clipboardId;
         }
     }
+
+    // Modern tooltip settings
+    @SerialEntry
+    public boolean modernTooltipsEnabled = true; // Dark flat design for every tooltip
+
+    @SerialEntry
+    public boolean modernTooltipsSmoothFont = false; // Smooth font instead of the Minecraft font
+
+    @SerialEntry
+    public boolean modernTooltipsGear = true; // Compact layout for equipment and blueprints
+
+    @SerialEntry
+    public int modernTooltipsScale = 75; // Size in percent, snapped to whole screen pixels
+
+    // Item marker settings
+    @SerialEntry
+    public boolean markEquippedItems = true; // Marks equipped items in the collections
+
+    @SerialEntry
+    public boolean markFullExperienceItems = true; // Marks items with 100% experience in the equipment selection
+
+    @SerialEntry
+    public boolean markUpgradableCrystals = true; // Marks power crystals whose upgrade costs are met
 
     // Search Bar Settings
     @SerialEntry
@@ -2052,7 +2266,7 @@ public class CCLiveUtilitiesConfig {
     public static Screen createConfigScreen(Screen parent) {
         // Beim erneuten Öffnen Availability an aktuellen Config-Stand anpassen
         dataTrackingUiBuilt = false;
-        return YetAnotherConfigLib.createBuilder()
+        YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
                 .title(Component.literal("CCLive Utilities Configuration"))
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Overall"))
@@ -2098,6 +2312,12 @@ public class CCLiveUtilitiesConfig {
                                         .binding(true, () -> HANDLER.instance().showItemViewer, newVal -> HANDLER.instance().showItemViewer = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Herstellungen anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt im Tooltip eines Bauplans, wie oft das Item schon hergestellt wurde")))
+                                        .binding(true, () -> HANDLER.instance().itemViewerCraftCount, newVal -> HANDLER.instance().itemViewerCraftCount = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .option(Option.<String>createBuilder()
                                         .name(Component.literal("Maximale Slot-Anzahl"))
                                         .description(OptionDescription.of(Component.literal(
@@ -2109,6 +2329,21 @@ public class CCLiveUtilitiesConfig {
                                                     net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.onMaxSlotsConfigChanged();
                                                 })
                                         .controller(StringControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Statistiken"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("CC-Statistiken aktiviert"))
+                                        .description(OptionDescription.of(Component.literal("Aktiviert die CactusClicker Statistik-Übersicht")))
+                                        .binding(true, () -> HANDLER.instance().statisticsTabEnabled, newVal -> HANDLER.instance().statisticsTabEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Statistiken im Escape-Menü ersetzen"))
+                                        .description(OptionDescription.of(Component.literal("Öffnet über \"Statistiken\" im Pausenmenü die CC-Statistiken statt der Minecraft-Statistiken")))
+                                        .binding(true, () -> HANDLER.instance().ccStatisticsReplaceVanilla, newVal -> HANDLER.instance().ccStatisticsReplaceVanilla = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
@@ -2186,11 +2421,94 @@ public class CCLiveUtilitiesConfig {
 
                                 .build())
                         .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Pricklets"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Pricklet Tracker"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in Aincraft, Fabrik und Farmzone, wie viele Pricklets und Dornen in dieser Session nach Seltenheit gedroppt sind. Die Session startet beim Bereichswechsel neu")))
+                                        .binding(true, () -> HANDLER.instance().prickletTrackerEnabled, newVal -> HANDLER.instance().prickletTrackerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<RateDisplayUnit>createBuilder()
+                                        .name(Component.literal("Rate"))
+                                        .description(OptionDescription.of(Component.literal("Pricklets und Dornen pro Minute oder pro Stunde")))
+                                        .binding(RateDisplayUnit.PER_HOUR, () -> HANDLER.instance().prickletTrackerRateUnit, newVal -> HANDLER.instance().prickletTrackerRateUnit = newVal)
+                                        .controller(opt -> EnumControllerBuilder.create(opt)
+                                                .enumClass(RateDisplayUnit.class)
+                                                .formatValue(v -> Component.literal(v.switcherLabel())))
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Seltenheit und Element in Menüs"))
+                                        .description(OptionDescription.of(Component.literal("Färbt den Slot-Hintergrund von Pricklets in ihrer Seltenheitsfarbe und zeigt unten rechts ein Icon für ihr Element")))
+                                        .binding(true, () -> HANDLER.instance().prickletSlotsEnabled, newVal -> HANDLER.instance().prickletSlotsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kompakter Tooltip"))
+                                        .description(OptionDescription.of(Component.literal("Lange Zeilen im Pricklet-Tooltip werden umgebrochen, damit er nicht über den ganzen Bildschirm geht (nur mit modernen Tooltips)")))
+                                        .binding(true, () -> HANDLER.instance().prickletTooltipEnabled, newVal -> HANDLER.instance().prickletTooltipEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Item-Markierungen"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ausgerüstete Items markieren"))
+                                        .description(OptionDescription.of(Component.literal("Markiert ausgerüstete Items in der Waffen, Rüstungs und Werkzeug Sammlung sowie der Nebenhand mit grünen Ecken und einer Brustplatte")))
+                                        .binding(true, () -> HANDLER.instance().markEquippedItems, newVal -> HANDLER.instance().markEquippedItems = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Items mit 100% Erfahrung markieren"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in der Ausrüstungsauswahl und beim Aufwerten einen goldenen Pfeil an Items mit 100% Erfahrung")))
+                                        .binding(true, () -> HANDLER.instance().markFullExperienceItems, newVal -> HANDLER.instance().markFullExperienceItems = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aufwertbare Machtkristalle markieren"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt im Menü Machtkristalle Verbessern einen goldenen Pfeil an Machtkristallen, deren XP und Kosten erfüllt sind")))
+                                        .binding(true, () -> HANDLER.instance().markUpgradableCrystals, newVal -> HANDLER.instance().markUpgradableCrystals = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Tooltips"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Moderne Tooltips"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt alle Tooltips im modernen, dunklen Design mit Maus-Icons statt [Linksklick] usw.")))
+                                        .binding(true, () -> HANDLER.instance().modernTooltipsEnabled, newVal -> HANDLER.instance().modernTooltipsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Glatte Schrift"))
+                                        .description(OptionDescription.of(Component.literal("Verwendet in modernen Tooltips eine kleinere, glatte Schrift statt der Minecraft-Schrift")))
+                                        .binding(false, () -> HANDLER.instance().modernTooltipsSmoothFont, newVal -> HANDLER.instance().modernTooltipsSmoothFont = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kompakte Ausrüstung und Baupläne"))
+                                        .description(OptionDescription.of(Component.literal("Ordnet Tooltips von Ausrüstung und Bauplänen kompakt an: Modifier als Badges, Kosten mit Icons")))
+                                        .binding(true, () -> HANDLER.instance().modernTooltipsGear, newVal -> HANDLER.instance().modernTooltipsGear = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Tooltip Größe"))
+                                        .description(OptionDescription.of(Component.literal("Größe der modernen Tooltips in Prozent. Wird auf ganze Bildschirmpixel gerundet, zu große Tooltips werden automatisch verkleinert")))
+                                        .binding(75, () -> HANDLER.instance().modernTooltipsScale, newVal -> HANDLER.instance().modernTooltipsScale = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(50, 200).step(5))
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Animations"))
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Talismanfragment Animation"))
                                         .description(OptionDescription.of(Component.literal("Spielt die Totem-Animation mit einer Prismarinscherbe ab, wenn ein Talismanfragment gefunden wird")))
                                         .binding(true, () -> HANDLER.instance().fragmentDropAnimationEnabled, newVal -> HANDLER.instance().fragmentDropAnimationEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Sternengeschmiedet Animation"))
+                                        .description(OptionDescription.of(Component.literal("Spielt eine große Animation ab, wenn ein Item beim Schmied den Schmiedezustand Sternengeschmiedet erhält")))
+                                        .binding(true, () -> HANDLER.instance().starforgedAnimationEnabled, newVal -> HANDLER.instance().starforgedAnimationEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
@@ -2245,7 +2563,55 @@ public class CCLiveUtilitiesConfig {
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Schmiedezustand-Effekte"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Slot-Deko und Aura aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Dekoriert Slots und Items in jedem Inventar, in der Hotbar und am Mauszeiger passend zum Schmiedezustand. Ersetzt die Schmiedezustand-Rahmen und nutzt deren Farben")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraEnabled, newVal -> HANDLER.instance().smithingAuraEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Aura-Intensität"))
+                                        .description(OptionDescription.of(Component.literal("Stärke der Item-Kontur und Aura in Prozent. 0 blendet sie aus")))
+                                        .binding(100, () -> HANDLER.instance().smithingAuraIntensity, newVal -> HANDLER.instance().smithingAuraIntensity = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Slot-Effekt-Intensität"))
+                                        .description(OptionDescription.of(Component.literal("Stärke der Slot-Deko, Glut, Strahlen und Sterne in Prozent. 0 blendet sie aus")))
+                                        .binding(100, () -> HANDLER.instance().smithingSlotIntensity, newVal -> HANDLER.instance().smithingSlotIntensity = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura in der Hand"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura auch um Items in der Hand")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraHandEnabled, newVal -> HANDLER.instance().smithingAuraHandEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura an der Rüstung"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura auch um getragene Rüstung (Third-Person)")))
+                                        .binding(true, () -> HANDLER.instance().smithingAuraArmorEnabled, newVal -> HANDLER.instance().smithingAuraArmorEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Aura bei anderen Spielern"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt die Aura an Hand-Items und Rüstung auch bei anderen Spielern. Kostet FPS, vor allem wenn viele Spieler in der Nähe sind")))
+                                        .binding(false, () -> HANDLER.instance().smithingAuraOthersEnabled, newVal -> HANDLER.instance().smithingAuraOthersEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
                         .group(buildF6MenuGroup())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Commander"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Commander aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Command-Palette aktivieren oder deaktivieren. Die Taste ist unter Tastenbelegung frei wählbar.")))
+                                        .binding(true, () -> HANDLER.instance().commanderEnabled, newVal -> HANDLER.instance().commanderEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Fabrik"))
@@ -2654,6 +3020,160 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Fetzen Tracker"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Fetzen Tracker aktivieren"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in Aincraft-Ebenen die gefarmten Pergamentfetzen: jeder gefundene Bauplan zählt 1/3 seines Fetzen-Preises im Bauplan Shop")))
+                                        .binding(true, () -> HANDLER.instance().shredTrackerEnabled, newVal -> HANDLER.instance().shredTrackerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(rateUnitOption("Rate-Einheit",
+                                        "Rate-Einheit für Pergamentfetzen (X/min ↔ X/h)",
+                                        () -> HANDLER.instance().shredTrackerRateUnit,
+                                        v -> HANDLER.instance().shredTrackerRateUnit = v))
+                                .option(Option.<Color>createBuilder()
+                                        .name(Component.literal("Überschriftenfarbe"))
+                                        .description(OptionDescription.of(Component.literal("Farbe für die Überschrift im Fetzen Tracker")))
+                                        .binding(new Color(0xFFFFFF00), () -> HANDLER.instance().shredTrackerHeaderColor, newVal -> HANDLER.instance().shredTrackerHeaderColor = newVal)
+                                        .controller(ColorControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Color>createBuilder()
+                                        .name(Component.literal("Textfarbe"))
+                                        .description(OptionDescription.of(Component.literal("Farbe für den Text im Fetzen Tracker")))
+                                        .binding(new Color(0xE6FFFFFF), () -> HANDLER.instance().shredTrackerTextColor, newVal -> HANDLER.instance().shredTrackerTextColor = newVal)
+                                        .controller(ColorControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Hintergrund anzeigen"))
+                                        .description(OptionDescription.of(Component.literal("Schwarzen Hintergrund hinter dem Fetzen Tracker anzeigen oder ausblenden")))
+                                        .binding(true, () -> HANDLER.instance().shredTrackerShowBackground, newVal -> HANDLER.instance().shredTrackerShowBackground = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Kampf"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Alle Kampf-Animationen"))
+                                        .description(OptionDescription.of(Component.literal("Schaltet alle Kampf-Animationen und -Töne aus, ohne die einzelnen Einstellungen zu ändern")))
+                                        .binding(true, () -> HANDLER.instance().combatEffectsEnabled, newVal -> HANDLER.instance().combatEffectsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("HP-Leisten"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Namen der Gegner durch eine HP-Leiste mit Name, Stack und HP")))
+                                        .binding(true, () -> HANDLER.instance().combatMobBarsEnabled, newVal -> HANDLER.instance().combatMobBarsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Schadenszahlen durch animierte Zahlen direkt am Gegner")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersEnabled, newVal -> HANDLER.instance().combatDamageNumbersEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen bündeln"))
+                                        .description(OptionDescription.of(Component.literal("Fasst schnelle Treffer auf denselben Gegner zu einer Summe zusammen")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersMerged, newVal -> HANDLER.instance().combatDamageNumbersMerged = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schadenszahlen kürzen"))
+                                        .description(OptionDescription.of(Component.literal("Kürzt große Zahlen ab 10.000")))
+                                        .binding(true, () -> HANDLER.instance().combatDamageNumbersShort, newVal -> HANDLER.instance().combatDamageNumbersShort = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Treffer-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Das Fadenkreuz blitzt bei Treffern, Krits und Kills unterschiedlich auf")))
+                                        .binding(true, () -> HANDLER.instance().combatHitMarkerEnabled, newVal -> HANDLER.instance().combatHitMarkerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferungs-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Gegner, die durch den Machtkristall der Opferung sterben, schweben als Seelen nach oben")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeEnabled, newVal -> HANDLER.instance().combatSacrificeEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferung: Gegner schweben mit"))
+                                        .description(OptionDescription.of(Component.literal("Zusätzlich zum Seelen-Effekt schwebt der Gegner selbst nach oben. Ausgeschaltet stirbt er normal am Boden")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeMobs, newVal -> HANDLER.instance().combatSacrificeMobs = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Opferungs-Zähler"))
+                                        .description(OptionDescription.of(Component.literal("Ring um das Fadenkreuz mit den Kills bis zur nächsten Opferung. Mehrfachtreffer zählen mit. Verschwindet, wenn mehrere Opferungen ausbleiben")))
+                                        .binding(true, () -> HANDLER.instance().combatSacrificeCounterEnabled, newVal -> HANDLER.instance().combatSacrificeCounterEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Multikill-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt über dem Fadenkreuz, wie viele Gegner fast gleichzeitig gestorben sind (ab 3)")))
+                                        .binding(true, () -> HANDLER.instance().combatMultiKillEnabled, newVal -> HANDLER.instance().combatMultiKillEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Coins fliegen ins HUD"))
+                                        .description(OptionDescription.of(Component.literal("Besiegte Gegner lassen Coins fallen, die oben in die Coin-Anzeige fliegen")))
+                                        .binding(true, () -> HANDLER.instance().combatCoinsEnabled, newVal -> HANDLER.instance().combatCoinsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Materialien fliegen"))
+                                        .description(OptionDescription.of(Component.literal("Materialien fallen aus den Gegnern und fliegen zur Anzeige über der Hotbar")))
+                                        .binding(true, () -> HANDLER.instance().combatMaterialsEnabled, newVal -> HANDLER.instance().combatMaterialsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Übrige Partikel ausblenden"))
+                                        .description(OptionDescription.of(Component.literal("Blendet auf den Ebenen alle Partikel aus, die nicht zu den Kampf-Animationen gehören")))
+                                        .binding(false, () -> HANDLER.instance().combatHideParticles, newVal -> HANDLER.instance().combatHideParticles = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Meteor-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt den Feuerball vom Aspekt des Meteors")))
+                                        .binding(true, () -> HANDLER.instance().combatMeteorEnabled, newVal -> HANDLER.instance().combatMeteorEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Pyrolyse-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Flammen vom Aspekt der Pyrolyse durch eine Feuerexplosion")))
+                                        .binding(true, () -> HANDLER.instance().combatPyrolysisEnabled, newVal -> HANDLER.instance().combatPyrolysisEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Blitz-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt die Blitze vom Aspekt des Blitzes")))
+                                        .binding(true, () -> HANDLER.instance().combatLightningEnabled, newVal -> HANDLER.instance().combatLightningEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kaskaden-Animation"))
+                                        .description(OptionDescription.of(Component.literal("Ersetzt den Rauch vom Aspekt der Kaskade durch Energiebögen")))
+                                        .binding(true, () -> HANDLER.instance().combatCascadeEnabled, newVal -> HANDLER.instance().combatCascadeEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Töne"))
+                                        .description(OptionDescription.of(Component.literal("Töne zu den Animationen")))
+                                        .binding(true, () -> HANDLER.instance().combatSoundsEnabled, newVal -> HANDLER.instance().combatSoundsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Lautstärke der Töne"))
+                                        .description(OptionDescription.of(Component.literal("Lautstärke in Prozent. Hängt sonst nur von der Gesamtlautstärke ab")))
+                                        .binding(100, () -> HANDLER.instance().combatVolume, newVal -> HANDLER.instance().combatVolume = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Effektstärke"))
+                                        .description(OptionDescription.of(Component.literal("Menge der Details und Anzahl gleichzeitiger Effekte in Prozent. Weniger schont die FPS")))
+                                        .binding(100, () -> HANDLER.instance().combatEffectStrength, newVal -> HANDLER.instance().combatEffectStrength = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(10, 100).step(5))
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Karten"))
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Karten anzeigen"))
@@ -2895,6 +3415,63 @@ public class CCLiveUtilitiesConfig {
                                                 }))
                                         .build())
                                 .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Farmzone"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ressourcen-Anzeige"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt unter den Seelen den Bestand der Ressource im aktuellen Biom. Position und Größe im F6-Menü")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneResourceBarEnabled, newVal -> HANDLER.instance().farmzoneResourceBarEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Fliegende Blöcke"))
+                                        .description(OptionDescription.of(Component.literal("Abgebaute Blöcke fliegen in die Ressourcen-Anzeige")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneBlockFlightEnabled, newVal -> HANDLER.instance().farmzoneBlockFlightEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Ertrag pro Block"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt am fliegenden Block, wie viel er gebracht hat")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneBlockYieldEnabled, newVal -> HANDLER.instance().farmzoneBlockYieldEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Effekt für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Animation, wenn ein Modul mehrere Blöcke auf einmal abbaut")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneMultiBreakEffectEnabled, newVal -> HANDLER.instance().farmzoneMultiBreakEffectEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Schockwellen und Strahlen"))
+                                        .description(OptionDescription.of(Component.literal("Zusätzliche Schockwellen, Strahlen und ein Finale beim Effekt der Module")))
+                                        .binding(false, () -> HANDLER.instance().farmzoneShockwavesEnabled, newVal -> HANDLER.instance().farmzoneShockwavesEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kombo"))
+                                        .description(OptionDescription.of(Component.literal("Zählt neben der Ressourcen-Anzeige die Blöcke, die ohne längere Pause abgebaut wurden")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneComboEnabled, newVal -> HANDLER.instance().farmzoneComboEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Töne für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Aufsteigende Tonfolge zum Effekt der Module. Ersetzt den Ton des Servers")))
+                                        .binding(true, () -> HANDLER.instance().farmzoneMultiBreakSoundEnabled, newVal -> HANDLER.instance().farmzoneMultiBreakSoundEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Lautstärke der Modul-Töne"))
+                                        .description(OptionDescription.of(Component.literal("Lautstärke in Prozent. Hängt sonst nur von der Gesamtlautstärke ab")))
+                                        .binding(100, () -> HANDLER.instance().farmzoneMultiBreakVolume, newVal -> HANDLER.instance().farmzoneMultiBreakVolume = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 100).step(1))
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Effektstärke für Erzbrecher und Holzhacker"))
+                                        .description(OptionDescription.of(Component.literal("Menge der Details, Helligkeit und Größe des Moduleffekts in Prozent. 0 zeichnet nur einen minimalen Effekt")))
+                                        .binding(100, () -> HANDLER.instance().farmzoneMultiBreakStrength, newVal -> HANDLER.instance().farmzoneMultiBreakStrength = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(0, 200).step(5))
+                                        .build())
+                                .build())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Verschiedenes"))
@@ -2964,17 +3541,25 @@ public class CCLiveUtilitiesConfig {
                                 .build())
 
                         .option(Option.<Boolean>createBuilder()
+                                .name(Component.literal("Farmzone Debug Tracker"))
+                                .description(OptionDescription.of(Component.literal("Loggt in der Farmzone jeden Blockwechsel und jeden Modul-Ton mit der Entscheidung des Detektors. Standardmäßig aus")))
+                                .binding(false, () -> HANDLER.instance().farmzoneDebugTracker, newVal -> HANDLER.instance().farmzoneDebugTracker = newVal)
+                                .controller(TickBoxControllerBuilder::create)
+                                .build())
+                        .option(Option.<Boolean>createBuilder()
                                 .name(Component.literal("Debug Funktionen"))
                                 .description(OptionDescription.of(Component.literal("Debug Funktionen\n-ItemHoverLogger (F8)\n-InventoryNameLogger (F9)\n-ScoreboardLogger (F10)\n-BossBarLogger (F12)")))
                                 .binding(false, () -> HANDLER.instance().debugFunctionsEnabled, newVal -> HANDLER.instance().debugFunctionsEnabled = newVal)
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
+                .categories(net.felix.api.CCLiveAddons.configCategories())
                 .save(() -> {
                     HANDLER.save();
+                    net.felix.api.CCLiveAddons.saveOptions();
                 })
-                .build()
-                .generateScreen(parent);
+                .build();
+        return net.felix.utilities.Overall.ui.UiConfigScreen.createOrFallback(lib, parent);
     }
 
     private static Option<RateDisplayUnit> rateUnitOption(
