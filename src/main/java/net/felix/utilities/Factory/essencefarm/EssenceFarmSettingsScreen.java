@@ -1,6 +1,7 @@
 package net.felix.utilities.Factory.essencefarm;
 
 import dev.isxander.yacl3.api.ConfigCategory;
+import dev.isxander.yacl3.api.LabelOption;
 import dev.isxander.yacl3.api.Option;
 import dev.isxander.yacl3.api.OptionDescription;
 import dev.isxander.yacl3.api.OptionGroup;
@@ -9,12 +10,14 @@ import dev.isxander.yacl3.api.controller.TickBoxControllerBuilder;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.felix.CCLiveUtilitiesConfig;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
  * Settings of the essence farm planner: target level per power crystal, drop chance, auto detection.
- * Opened from the F6 detail menu; the groups are also part of the "Fabrik" category of the main config screen.
+ * Opened from the F6 detail menu; the same single group is also the "Essenzen-Farmplan" entry of the "Fabrik"
+ * category of the main config screen.
  */
 public final class EssenceFarmSettingsScreen {
 
@@ -37,8 +40,23 @@ public final class EssenceFarmSettingsScreen {
 	private static ConfigCategory category() {
 		return ConfigCategory.createBuilder()
 				.name(Component.literal("Essenzen-Farmplan"))
-				.groups(groups())
+				.group(group())
 				.build();
+	}
+
+	/**
+	 * All settings in one group, so the config screen shows one entry instead of three. Each former group becomes a
+	 * label row followed by its options.
+	 */
+	public static OptionGroup group() {
+		OptionGroup.Builder all = OptionGroup.createBuilder()
+				.name(Component.literal("Essenzen-Farmplan"));
+		for (OptionGroup section : groups()) {
+			String title = section.name().getString().replaceFirst("^Essenzen-Farmplan:\\s*", "");
+			all.option(LabelOption.create(Component.literal(title).withStyle(ChatFormatting.BOLD)));
+			section.options().forEach(all::option);
+		}
+		return all.build();
 	}
 
 	private static void save() {
@@ -48,7 +66,7 @@ public final class EssenceFarmSettingsScreen {
 	}
 
 	/** Option groups, built fresh so each label shows the crystal level from the current session. */
-	public static List<OptionGroup> groups() {
+	private static List<OptionGroup> groups() {
 		EssenceFarmCrystals.load();
 		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
 

@@ -552,7 +552,7 @@
    "type": "zombie_horse",
    "name": "Zombiepferd",
    "aliases": [],
-   "bagName": "Zombiepferde",
+   "bagName": "Zombiepferd",
    "tierWaves": [
     3310,
     4010,
