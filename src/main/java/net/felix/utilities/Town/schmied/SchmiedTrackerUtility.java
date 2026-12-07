@@ -49,11 +49,6 @@ public class SchmiedTrackerUtility {
 	
 	// Frame Toggle State
 	private static boolean framesVisible = true; // Standardmäßig sichtbar
-
-	/** Schmiedezustände und erfüllte Machtkristall-Kosten. */
-	public static boolean areStateFramesVisible() {
-		return framesVisible;
-	}
 	private static KeyMapping toggleFramesKeyMapping;
 	private static boolean framesKeyMigrationChecked;
 
