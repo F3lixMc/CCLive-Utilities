@@ -67,6 +67,7 @@ public final class HudOverlayVisibility {
             net.felix.utilities.DragOverlay.dock.OverlayDockLayout.prepareFrame();
             CoinTrackerUtility.onHudRender(context, tickCounter);
             net.felix.utilities.Aincraft.shreds.ShredTracker.onHudRender(context, tickCounter);
+            net.felix.utilities.Overall.pricklets.PrickletTracker.onHudRender(context, tickCounter);
             KillsUtility.onHudRender(context, tickCounter);
             MaterialTrackerUtility.onHudRender(context, tickCounter);
             CardsStatuesUtility.onHudRender(context, tickCounter);

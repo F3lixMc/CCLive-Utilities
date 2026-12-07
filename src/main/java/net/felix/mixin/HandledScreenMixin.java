@@ -208,6 +208,7 @@ public abstract class HandledScreenMixin {
     private void cclive$smithingAuraBack(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
         if (!cclive$slotsHidden()) {
             SmithingAura.drawSlotsBack(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+            net.felix.utilities.Overall.pricklets.PrickletDisplay.drawSlotsBack(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
         }
     }
 
@@ -215,6 +216,7 @@ public abstract class HandledScreenMixin {
     private void cclive$smithingAuraFront(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
         if (!cclive$slotsHidden()) {
             SmithingAura.drawSlotsFront(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+            net.felix.utilities.Overall.pricklets.PrickletDisplay.drawSlotsFront(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
         }
     }
 

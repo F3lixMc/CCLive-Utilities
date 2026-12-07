@@ -42,6 +42,7 @@ public abstract class ClientPlayNetworkHandlerTestMixin {
             net.felix.utilities.Overall.fragmentdrop.FragmentDropAnimationUtility.handleIncomingMessage(packet.content(), packet.overlay());
             net.felix.utilities.Overall.crafting.CraftTracker.handleIncomingMessage(packet.content(), packet.overlay());
             net.felix.utilities.Aincraft.shreds.ShredTracker.handleIncomingMessage(packet.content(), packet.overlay());
+            net.felix.utilities.Overall.pricklets.PrickletTracker.handleIncomingMessage(packet.content(), packet.overlay());
         }
 
         if (packet == null) {

@@ -59,6 +59,9 @@ public final class TrackerDetailSettings {
         if (overlay instanceof ShredTracker.Overlay) {
             return "Fetzen Tracker";
         }
+        if (overlay instanceof net.felix.utilities.Overall.pricklets.PrickletTracker.Overlay) {
+            return "Pricklet Tracker";
+        }
         if (overlay instanceof CardsDraggableOverlay) {
             return "Cards";
         }
@@ -116,6 +119,17 @@ public final class TrackerDetailSettings {
                             () -> config.shredTrackerHeaderColor, value -> config.shredTrackerHeaderColor = value),
                     color("Textfarbe", "Farbe für den Text im Fetzen Tracker", new Color(0xE6FFFFFF),
                             () -> config.shredTrackerTextColor, value -> config.shredTrackerTextColor = value))));
+        } else if (overlay instanceof net.felix.utilities.Overall.pricklets.PrickletTracker.Overlay) {
+            buttons.add(rateUnitToggle(
+                    () -> config.prickletTrackerRateUnit,
+                    value -> config.prickletTrackerRateUnit = value));
+            buttons.add(toggle("Hintergrund", () -> config.prickletTrackerShowBackground,
+                    () -> config.prickletTrackerShowBackground = !config.prickletTrackerShowBackground));
+            buttons.add(colors(returnTo, "Pricklet Tracker Farben", List.of(
+                    color("Überschriftenfarbe", "Farbe für die Überschrift im Pricklet Tracker", new Color(0xFFFFFF00),
+                            () -> config.prickletTrackerHeaderColor, value -> config.prickletTrackerHeaderColor = value),
+                    color("Textfarbe", "Farbe für den Text im Pricklet Tracker", new Color(0xE6FFFFFF),
+                            () -> config.prickletTrackerTextColor, value -> config.prickletTrackerTextColor = value))));
         } else if (overlay instanceof CardsDraggableOverlay) {
             buttons.add(action("Overlay-Typ: " + overlayTypeLabel(config.cardOverlayType),
                     () -> config.cardOverlayType = nextOverlayType(config.cardOverlayType)));

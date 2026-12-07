@@ -27,5 +27,6 @@ public enum StatIcon {
 	COLLECTION,
 	TIME,
 	CARDS,
+	PRICKLET,
 	WARNING
 }

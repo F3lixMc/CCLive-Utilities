@@ -33,6 +33,8 @@ import net.felix.utilities.Other.hud.HudNumberSuffixUtility;
 import net.felix.utilities.Other.util.NumberFormatting;
 import net.felix.utilities.Overall.crafting.CraftStats;
 import net.felix.utilities.Overall.crafting.CraftTracker;
+import net.felix.utilities.Overall.pricklets.PrickletTracker;
+import net.felix.utilities.Overall.pricklets.Pricklets;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +66,49 @@ public final class StatProviders {
 		registry.register("materials", "Materialien", StatIcon.CHEST, StatProviders::materialsCategory);
 		registry.register("factory", "Fabrik", StatIcon.FACTORY, StatProviders::factoryCategory);
 		registry.register("farmworld", "Farmworld", StatIcon.PICKAXE, StatProviders::farmworldCategory);
+		registry.register("pricklets", "Pricklets", StatIcon.PRICKLET, StatProviders::prickletCategory);
+	}
+
+	/** Pricklets and thorns found, all time: totals per area and one card per name with area and rarity counts. */
+	static StatCategory prickletCategory() {
+		Map<String, Map<String, int[]>> pricklets = PrickletTracker.allTime(Pricklets.Kind.PRICKLET);
+		Map<String, Map<String, int[]>> thorns = PrickletTracker.allTime(Pricklets.Kind.THORN);
+		Map<String, Map<String, int[]>> allPricklets = new java.util.TreeMap<>(pricklets);
+		Pricklets.KNOWN.keySet().forEach(name -> allPricklets.putIfAbsent(name, Map.of()));
+
+		List<StatEntry> totals = new ArrayList<>();
+		int[] prickletSum = Pricklets.sum(pricklets.values());
+		int[] thornSum = Pricklets.sum(thorns.values());
+		totals.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, "Pricklets gefunden",
+				() -> formatCount(Pricklets.total(prickletSum)), () -> Pricklets.raritySummary(prickletSum)));
+		totals.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, "Dornen gefunden",
+				() -> formatCount(Pricklets.total(thornSum)), () -> Pricklets.raritySummary(thornSum)));
+		for (Pricklets.Area area : Pricklets.Area.values()) {
+			int[] inArea = Pricklets.sumArea(pricklets.values(), area.label);
+			totals.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, "Pricklets in " + area.label,
+					() -> formatCount(Pricklets.total(inArea)), () -> Pricklets.raritySummary(inArea)));
+		}
+
+		return new StatCategory("pricklets", "Pricklets", StatIcon.PRICKLET, List.of(
+				new StatCategory.Section("Gesamt", totals),
+				new StatCategory.Section("Pricklets", "Fundorte und Seltenheiten", nameEntries(allPricklets)),
+				new StatCategory.Section("Dornen", "Fundorte und Seltenheiten", nameEntries(thorns))
+		));
+	}
+
+	private static List<StatEntry> nameEntries(Map<String, Map<String, int[]>> byName) {
+		List<StatEntry> entries = new ArrayList<>();
+		byName.forEach((name, areas) -> {
+			int[] sum = Pricklets.sum(areas.values());
+			String sub = Pricklets.areaSummary(areas) + " | " + Pricklets.raritySummary(sum);
+			entries.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, name,
+					() -> formatCount(Pricklets.total(sum)), () -> sub));
+		});
+		if (entries.isEmpty()) {
+			entries.add(StatEntry.of(StatIcon.PRICKLET, StatScope.ALL_TIME, "Noch nichts gefunden", () -> "-",
+					() -> "Wird ab jetzt aus dem Chat gezählt"));
+		}
+		return entries;
 	}
 
 	// ------------------------------------------------------------------ categories

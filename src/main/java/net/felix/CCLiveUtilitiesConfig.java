@@ -623,6 +623,37 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean killsUtilityShowNextLevel = true; // "Nächste Ebene" Zeile anzeigen
 
+    // Pricklet tracker settings
+    @SerialEntry
+    public boolean prickletTrackerEnabled = true;
+
+    @SerialEntry
+    public int prickletTrackerX = 734;
+
+    @SerialEntry
+    public int prickletTrackerY = 290;
+
+    @SerialEntry
+    public Color prickletTrackerHeaderColor = new Color(0xFFFFFF00);
+
+    @SerialEntry
+    public Color prickletTrackerTextColor = new Color(0xE6FFFFFF);
+
+    @SerialEntry
+    public boolean prickletTrackerShowBackground = true;
+
+    @SerialEntry
+    public float prickletTrackerScale = 1.0f;
+
+    @SerialEntry
+    public RateDisplayUnit prickletTrackerRateUnit = RateDisplayUnit.PER_HOUR;
+
+    @SerialEntry
+    public boolean prickletSlotsEnabled = true; // rarity background and element icon in menus
+
+    @SerialEntry
+    public boolean prickletTooltipEnabled = true; // compact Pricklet tooltip with wrapped lines
+
     // Shred tracker settings
     @SerialEntry
     public boolean shredTrackerEnabled = true;
@@ -2388,6 +2419,35 @@ public class CCLiveUtilitiesConfig {
                                                 }))
                                         .build())
 
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Pricklets"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Pricklet Tracker"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt in Aincraft, Fabrik und Farmzone, wie viele Pricklets und Dornen in dieser Session nach Seltenheit gedroppt sind. Die Session startet beim Bereichswechsel neu")))
+                                        .binding(true, () -> HANDLER.instance().prickletTrackerEnabled, newVal -> HANDLER.instance().prickletTrackerEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<RateDisplayUnit>createBuilder()
+                                        .name(Component.literal("Rate"))
+                                        .description(OptionDescription.of(Component.literal("Pricklets und Dornen pro Minute oder pro Stunde")))
+                                        .binding(RateDisplayUnit.PER_HOUR, () -> HANDLER.instance().prickletTrackerRateUnit, newVal -> HANDLER.instance().prickletTrackerRateUnit = newVal)
+                                        .controller(opt -> EnumControllerBuilder.create(opt)
+                                                .enumClass(RateDisplayUnit.class)
+                                                .formatValue(v -> Component.literal(v.switcherLabel())))
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Seltenheit und Element in Menüs"))
+                                        .description(OptionDescription.of(Component.literal("Färbt den Slot-Hintergrund von Pricklets in ihrer Seltenheitsfarbe und zeigt unten rechts ein Icon für ihr Element")))
+                                        .binding(true, () -> HANDLER.instance().prickletSlotsEnabled, newVal -> HANDLER.instance().prickletSlotsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kompakter Tooltip"))
+                                        .description(OptionDescription.of(Component.literal("Lange Zeilen im Pricklet-Tooltip werden umgebrochen, damit er nicht über den ganzen Bildschirm geht (nur mit modernen Tooltips)")))
+                                        .binding(true, () -> HANDLER.instance().prickletTooltipEnabled, newVal -> HANDLER.instance().prickletTooltipEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Item-Markierungen"))

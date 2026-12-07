@@ -298,6 +298,11 @@ public class OverlayEditorScreen extends Screen {
             overlays.add(new StarAspectDraggableOverlay());
         }
         
+        if (!isInBlueprintInventory
+                && net.felix.utilities.Overall.pricklets.PrickletTracker.currentArea(Minecraft.getInstance()) != null) {
+            overlays.add(new net.felix.utilities.Overall.pricklets.PrickletTracker.Overlay());
+        }
+
         if (!isInBlueprintInventory) {
             // Check if player is in a floor dimension
             boolean isInFloorDimension = isInFloorDimension();
@@ -2381,6 +2386,8 @@ public class OverlayEditorScreen extends Screen {
             config.showKillsUtility = newValue;
         } else if (overlay instanceof ShredTracker.Overlay) {
             config.shredTrackerEnabled = !config.shredTrackerEnabled;
+        } else if (overlay instanceof net.felix.utilities.Overall.pricklets.PrickletTracker.Overlay) {
+            config.prickletTrackerEnabled = !config.prickletTrackerEnabled;
         } else if (overlay instanceof CoinTrackerDraggableOverlay) {
             boolean newValue = !overlay.isConfigEnabled();
             config.coinTrackerEnabled = newValue;
