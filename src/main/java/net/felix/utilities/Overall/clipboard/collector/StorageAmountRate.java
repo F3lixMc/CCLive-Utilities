@@ -7,11 +7,15 @@ import java.util.Map;
  * Produktionsrate aus der aktuellen Menge im Lager-Tooltip.
  * Dieselbe Menge erneut gelesen ändert die Rate nicht.
  * Ein Rückgang, etwa beim Einsammeln, setzt Zähler und Berechnung gemeinsam auf null.
+ * Ab der zweiten Änderung gilt der Schnitt seit der ersten Änderung, damit die Rate nicht
+ * zwischen einzelnen Produktionsschüben schwankt (average since the first change).
  */
 public final class StorageAmountRate {
 
     private final Map<String, Sample> open = new HashMap<>();
     private final Map<String, Double> rates = new HashMap<>();
+    /** First moment the amount changed after a (re)start; the average runs from here. */
+    private final Map<String, Sample> anchors = new HashMap<>();
 
     /**
      * Wenn sich die Ressourcen in diesem Bereich ändern, beginnt die Rechnung neu.
@@ -40,6 +44,7 @@ public final class StorageAmountRate {
         if (!current.equals(next)) {
             open.keySet().removeIf(key -> key.startsWith(prefix));
             rates.keySet().removeIf(key -> key.startsWith(prefix));
+            anchors.keySet().removeIf(key -> key.startsWith(prefix));
         }
         if (amounts == null) {
             return;
@@ -88,7 +93,15 @@ public final class StorageAmountRate {
         if (elapsed < 1000L || amount == sample.amount) {
             return rates.getOrDefault(key, 0.0);
         }
-        double perMinute = (amount - sample.amount) * 60000.0 / elapsed;
+        Sample anchor = anchors.get(key);
+        double perMinute;
+        if (anchor == null) {
+            // Only one change seen: the time before it is a partial interval, so this is a first guess
+            perMinute = (amount - sample.amount) * 60000.0 / elapsed;
+            anchors.put(key, new Sample(now, amount));
+        } else {
+            perMinute = (amount - anchor.amount) * 60000.0 / (now - anchor.at);
+        }
         open.put(key, new Sample(now, amount));
         rates.put(key, perMinute);
         return perMinute;
@@ -96,6 +109,7 @@ public final class StorageAmountRate {
 
     private void restart(String key, long amount, long now) {
         open.put(key, new Sample(now, amount));
+        anchors.remove(key);
         rates.put(key, 0.0);
     }
 

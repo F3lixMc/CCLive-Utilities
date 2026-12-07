@@ -311,7 +311,22 @@ public final class StorageRateTooltip {
     }
 
     private static String rateSuffix(String rateKey) {
-        return " (" + MaterialRateUtility.formatRate(RATES.rate(rateKey), displayUnit(rateKey)) + ")";
+        return " (" + formatExactRate(RATES.rate(rateKey), displayUnit(rateKey)) + ")";
+    }
+
+    /**
+     * Full number instead of "1.1K", grouped like the server amount next to it ("1,084/min").
+     * Small rates keep one decimal.
+     */
+    static String formatExactRate(double ratePerMinute, RateDisplayUnit unit) {
+        RateDisplayUnit displayUnit = RateDisplayUnit.orDefault(unit);
+        if (ratePerMinute <= 0) {
+            return displayUnit.idlePlaceholder();
+        }
+        double value = displayUnit.fromPerMinute(ratePerMinute);
+        String pattern = value >= 10.0 ? "%,d" : "%.1f";
+        Object shown = value >= 10.0 ? (Object) Math.round(value) : (Object) value;
+        return String.format(java.util.Locale.US, pattern, shown) + displayUnit.suffix();
     }
 
     /** Amboss und Ofen haben eine eigene Einheit. Die Zeitrechnung bleibt pro Minute. */
