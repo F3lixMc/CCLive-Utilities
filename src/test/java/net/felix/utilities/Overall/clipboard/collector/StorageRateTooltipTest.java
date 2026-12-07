@@ -80,6 +80,25 @@ class StorageRateTooltipTest {
     }
 
     @Test
+    void storageRateIsShownAsFullNumber() {
+        var perMinute = net.felix.utilities.Other.hud.RateDisplayUnit.PER_MINUTE;
+        assertEquals("1,084" + perMinute.suffix(), StorageRateTooltip.formatExactRate(1084.4, perMinute));
+        assertEquals("2.5" + perMinute.suffix(), StorageRateTooltip.formatExactRate(2.5, perMinute));
+        assertEquals(perMinute.idlePlaceholder(), StorageRateTooltip.formatExactRate(0.0, perMinute));
+    }
+
+    @Test
+    void rateAveragesSinceTheFirstChangeInsteadOfJumping() {
+        StorageAmountRate rate = new StorageAmountRate();
+        rate.observe("anvil\u0000Ziegel", 0L, 0L);
+        rate.observe("anvil\u0000Ziegel", 18L, 1_000L);
+        // Production arrives in uneven chunks: 20 then 16 then 19 per second
+        rate.observe("anvil\u0000Ziegel", 38L, 2_000L);
+        rate.observe("anvil\u0000Ziegel", 54L, 3_000L);
+        assertEquals(1100.0, rate.observe("anvil\u0000Ziegel", 73L, 4_000L), 1e-9);
+    }
+
+    @Test
     void harvesterAmountLineKeepsTheCurrentCount() {
         var reading = net.felix.utilities.Overall.clipboard.collector.HarvesterLootRate.read(List.of(
                 Component.literal("Loot [Sammeln]"),
