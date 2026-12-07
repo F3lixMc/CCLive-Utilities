@@ -77,10 +77,26 @@ public final class EssenceFarmData {
 		return new ArrayList<>(merged.values());
 	}
 
-	/** Average duration of one run of this wave in ms, or 0 if never measured. */
-	public static synchronized long averageRunMs(int wave) {
+	/** Expected duration of one run; {@code measured} is false if it was estimated from other waves. 0 ms = unknown. */
+	public record RunTime(long ms, boolean measured) {
+	}
+
+	/** Measured duration of this wave, otherwise an estimate from the player's other waves. */
+	public static synchronized RunTime expectedRun(int wave) {
 		WaveObservation obs = observations.get(wave);
-		return obs != null ? obs.avgCycleMs : 0L;
+		long measured = obs != null ? obs.typicalCycleMs() : 0L;
+		return measured > 0 ? new RunTime(measured, true)
+				: new RunTime(WaveObservation.estimateCycleMs(observations, wave, knownMobs(wave)), false);
+	}
+
+	/** Mobs per run of this wave (wiki table first, then live observations), 0 if unknown. */
+	public static synchronized int knownMobs(int wave) {
+		EssenceFarmPlanner.WaveData known = staticWaves.get(wave);
+		if (known != null) {
+			return known.mobs();
+		}
+		WaveObservation obs = observations.get(wave);
+		return obs != null ? obs.medianMobs() : 0;
 	}
 
 	/**
@@ -144,6 +160,9 @@ public final class EssenceFarmData {
 				WaveObservation obs = GSON.fromJson(obj, WaveObservation.class);
 				if (obs.recent == null) {
 					obs.recent = new ArrayList<>();
+				}
+				if (obs.recentCycles == null) {
+					obs.recentCycles = new ArrayList<>();
 				}
 				observations.put(obj.get("wave").getAsInt(), obs);
 			}

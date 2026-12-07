@@ -44,6 +44,9 @@ public class MouseScrollMixin {
             if (net.felix.Community.chat.buildshare.BuildShareManager.getInstance().handleOverlayScroll(mouseX, mouseY, vertical)) {
                 return;
             }
+            if (net.felix.utilities.Factory.essencefarm.EssenceFarmWaveMenu.mouseScrolled(mouseX, mouseY, vertical)) {
+                return;
+            }
         }
         
         // Übergebe das Scroll-Event an die EquipmentDisplayUtility

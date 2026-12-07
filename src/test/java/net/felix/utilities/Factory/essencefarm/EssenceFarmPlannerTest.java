@@ -79,4 +79,16 @@ class EssenceFarmPlannerTest {
 		assertTrue(plan.steps().isEmpty());
 		assertTrue(plan.unreachable().isEmpty());
 	}
+
+	@Test
+	void limitKeepsCurrentWaveVisible() {
+		List<EssenceFarmPlanner.Step> steps = List.of(step(10), step(20), step(30));
+		assertEquals(steps, EssenceFarmPlanner.limit(steps, 0, 30));
+		assertEquals(List.of(step(10), step(20)), EssenceFarmPlanner.limit(steps, 2, 10));
+		assertEquals(List.of(step(10), step(30)), EssenceFarmPlanner.limit(steps, 2, 30));
+	}
+
+	private static EssenceFarmPlanner.Step step(int wave) {
+		return new EssenceFarmPlanner.Step(wave, 1, 10, List.of());
+	}
 }
