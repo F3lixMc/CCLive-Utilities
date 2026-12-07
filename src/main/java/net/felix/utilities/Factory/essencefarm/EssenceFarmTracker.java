@@ -131,6 +131,7 @@ public final class EssenceFarmTracker {
 		ClientTickEvents.END_CLIENT_TICK.register(EssenceFarmTracker::onClientTick);
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> resetRun());
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> gains.flush());
+		gains.setRebaseListener(EssenceFarmTracker::onBagRebase);
 		HudElementRegistry.addLast(
 				Identifier.fromNamespaceAndPath("cclive-utilities", "essence_farm"),
 				EssenceFarmTracker::onHudRender);
@@ -386,7 +387,8 @@ public final class EssenceFarmTracker {
 			EssenceFarmCrystalMenu.parse(lines).ifPresent(info -> {
 				onCrystalLevel(info.name(), info.level());
 				if (info.essenceKey() != null && info.owned() >= 0) {
-					setStock(info.essenceKey(), info.owned());
+					// Plain snapshot update: the replaced estimate then calibrates the yield like a bag check
+					CollectedMaterialsResourcesStorage.updateEssence(info.essenceKey(), info.owned());
 				}
 			});
 		}
@@ -445,10 +447,40 @@ public final class EssenceFarmTracker {
 		return value > 0 ? value : Double.NaN;
 	}
 
-	/** Average essences per kill: the stats value already includes the base drop (409 % = 4.09). */
+	/**
+	 * Average essences per kill: the stats value already includes the base drop (409 % = 4.09),
+	 * corrected by what the bag really gained in earlier checks.
+	 */
 	public static double dropMultiplier() {
+		return rawDropMultiplier() * yieldCalibration().factor();
+	}
+
+	private static double rawDropMultiplier() {
 		double percent = dropChancePercent();
 		return Double.isNaN(percent) ? 1.0 : percent / 100.0;
+	}
+
+	private static EssenceFarmGains.Calibration yieldCalibration() {
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		return new EssenceFarmGains.Calibration(config.essenceFarmYieldReal, config.essenceFarmYieldRaw);
+	}
+
+	/** A bag or crystal menu check replaced an estimate: learn how far the stats drop chance is off. */
+	private static void onBagRebase(String bagKey, long realGain, double estimatedGain) {
+		EssenceFarmGains.Calibration before = yieldCalibration();
+		// Estimates were made with the factor of that time; undo it to compare against the raw drop chance
+		EssenceFarmGains.Calibration after = before.add(realGain, estimatedGain / before.factor());
+		if (after.equals(before)) {
+			return;
+		}
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		config.essenceFarmYieldReal = after.real();
+		config.essenceFarmYieldRaw = after.raw();
+		CCLiveUtilitiesConfig.HANDLER.save();
+		LOGGER.info("[EssenceFarm] Yield check {}: real +{}, estimated +{}, factor {} -> {}", bagKey, realGain,
+				Math.round(estimatedGain), String.format(java.util.Locale.ROOT, "%.3f", before.factor()),
+				String.format(java.util.Locale.ROOT, "%.3f", after.factor()));
+		invalidate();
 	}
 
 	/** Bag snapshot plus essences estimated from kills since that snapshot. */
@@ -561,6 +593,8 @@ public final class EssenceFarmTracker {
 				+ runSpawns.values().stream().mapToInt(Set::size).sum(), DIM_COLOR));
 		out.add(new Line("Abschlüsse: " + completions + " | Kills: " + kills
 				+ String.format(Locale.GERMANY, " | +%.0f Ess.", gainedTotal), DIM_COLOR));
+		out.add(new Line(String.format(Locale.GERMANY, "Ausbeute: %.2f/Kill (Statistik %.2f x Korrektur %.3f)",
+				dropMultiplier(), rawDropMultiplier(), yieldCalibration().factor()), DIM_COLOR));
 		out.add(new Line("HUD: " + hudCalls + " Aufrufe, " + hudDrawn + " gezeichnet, Grund: " + hudSkipReason, DIM_COLOR));
 		if (lastError != null) {
 			out.add(new Line("Fehler: " + lastError, WARN_COLOR));

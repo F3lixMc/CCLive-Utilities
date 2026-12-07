@@ -133,6 +133,33 @@ class EssenceFarmStatsReaderTest {
 	}
 
 	@Test
+	void reconcileReportsReplacedEstimates() {
+		Map<String, EssenceFarmGains.Entry> loaded = Map.of(
+				"Lohen [Essenz] Tier 1", new EssenceFarmGains.Entry(200L, 8000.0));
+		List<String> seen = new ArrayList<>();
+		EssenceFarmGains.reconcile(loaded, key -> 2200L,
+				(key, real, estimated) -> seen.add(key + ":" + real + ":" + Math.round(estimated)));
+		assertEquals(List.of("Lohen [Essenz] Tier 1:2000:8000"), seen);
+	}
+
+	@Test
+	void yieldCalibrationLearnsFromBagChecks() {
+		EssenceFarmGains.Calibration none = new EssenceFarmGains.Calibration(0.0, 0.0);
+		assertEquals(1.0, none.factor(), 1e-9);
+		// Real gain a quarter of the estimate, as reported in game (8 h farmed, 2 h progress)
+		EssenceFarmGains.Calibration once = none.add(2_000L, 8_000.0);
+		assertEquals(0.25, once.factor(), 1e-9);
+		// Tiny estimates and spent essences say nothing
+		assertEquals(once, once.add(50L, 100.0));
+		assertEquals(once, once.add(-10L, 9_000.0));
+		// Newer samples weigh more than older ones
+		EssenceFarmGains.Calibration twice = once.add(8_000L, 8_000.0);
+		assertTrue(twice.factor() > 0.5 && twice.factor() < 1.0);
+		// Outliers are clamped
+		assertEquals(2.0, none.add(1_000_000L, 1_000.0).factor(), 1e-9);
+	}
+
+	@Test
 	void gainsSurviveSaveLoadRoundTrip(@TempDir Path tempDir) throws Exception {
 		Path file = tempDir.resolve("essence_farm_gains.json");
 		Map<String, Long> snapshots = new HashMap<>();
