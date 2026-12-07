@@ -32,8 +32,8 @@ public final class CcStatisticsScreen extends Screen {
 
 	private static final long REFRESH_INTERVAL_MS = 1000L;
 	private static final int ICON_SIZE = 16;
-	private static final int CARD_ICON_SIZE = 24;
-	private static final int CARD_PADDING_X = 7;
+	private static final int CARD_ICON_SIZE = StatisticsLayout.CARD_ICON_SIZE;
+	private static final int CARD_PADDING_X = StatisticsLayout.CARD_PADDING_X;
 	private static final int CARD_PADDING_Y = 5;
 	private static final int ERROR_BG = 0xFF28191C;
 	private static final int CONFIRM_MODAL_W = 280;
@@ -150,7 +150,7 @@ public final class CcStatisticsScreen extends Screen {
 	private void rebuildVisibleContent() {
 		visibleSections = StatisticsLayout.visibleSections(categories, selectedCategoryId, searchQuery);
 		contentScroll.setViewHeight(bodyHeight());
-		contentPlan = StatisticsLayout.planContent(visibleSections, rightContentWidth());
+		contentPlan = StatisticsLayout.planContent(visibleSections, rightContentWidth(), this::cardTextWidth);
 		contentScroll.setContentHeight(contentPlan.totalHeight());
 	}
 
@@ -446,7 +446,7 @@ public final class CcStatisticsScreen extends Screen {
 			int iconY = cy + (ch - CARD_ICON_SIZE) / 2;
 			drawScaledItem(context, resolveCardIcon(entry), iconX, iconY, CARD_ICON_SIZE);
 
-			int textX = iconX + CARD_ICON_SIZE + 6;
+			int textX = iconX + CARD_ICON_SIZE + StatisticsLayout.CARD_TEXT_GAP;
 			int textMaxW = Math.max(10, cx + cw - CARD_PADDING_X - textX);
 			boolean hasSub = entry.subLine() != null && !entry.subLine().isBlank();
 
@@ -648,6 +648,24 @@ public final class CcStatisticsScreen extends Screen {
 	private int rightContentWidth() {
 		int track = contentScroll.isScrollable() ? UiScrollArea.scrollbarWidth() + UiTheme.GAP : 0;
 		return Math.max(1, rightTotalWidth() - track);
+	}
+
+	/** Widest text line of a card as drawn: label, bold value and sub-line. */
+	private int cardTextWidth(StatEntry.Resolved entry) {
+		int width = this.font.width(entry.label() == null ? "" : entry.label());
+		if (entry.value() != null) {
+			width = Math.max(width, this.font.width(Component.literal(entry.value()).withStyle(ChatFormatting.BOLD)));
+		}
+		if (!entry.subSegments().isEmpty()) {
+			int segments = 0;
+			for (StatEntry.Segment segment : entry.subSegments()) {
+				segments += this.font.width(segment.text());
+			}
+			width = Math.max(width, segments);
+		} else if (entry.subLine() != null) {
+			width = Math.max(width, this.font.width(entry.subLine()));
+		}
+		return width;
 	}
 
 	private String trim(String value, int maxWidth) {

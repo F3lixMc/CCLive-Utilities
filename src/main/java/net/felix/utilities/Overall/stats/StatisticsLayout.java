@@ -3,6 +3,7 @@ package net.felix.utilities.Overall.stats;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 import net.felix.utilities.Overall.ui.UiPanel;
 import net.felix.utilities.Overall.ui.UiSearchField;
 import net.felix.utilities.Overall.ui.UiTheme;
@@ -27,6 +28,10 @@ public final class StatisticsLayout {
 	public static final int COMPACT_MIN_CARD_WIDTH = 105;
 	public static final int COMPACT_MAX_COLUMNS = 4;
 	public static final int SEARCH_HEIGHT = 20;
+	/** Card chrome: icon left, text right of it; shared by layout and drawing. */
+	public static final int CARD_ICON_SIZE = 24;
+	public static final int CARD_PADDING_X = 7;
+	public static final int CARD_TEXT_GAP = 6;
 
 	public record ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries, boolean compact) {
 		public ResolvedSection(String title, String subTitle, List<StatEntry.Resolved> entries) {
@@ -86,6 +91,23 @@ public final class StatisticsLayout {
 		int minWidth = compact ? COMPACT_MIN_CARD_WIDTH : MIN_CARD_WIDTH;
 		int maxColumns = compact ? COMPACT_MAX_COLUMNS : MAX_COLUMNS;
 		return Math.max(1, Math.min(maxColumns, (availableWidth + CARD_GAP) / (minWidth + CARD_GAP)));
+	}
+
+	/**
+	 * Column count where every card is at least {@code requiredCardWidth} wide, so its text fits without being
+	 * cut off. Never more columns than {@link #columnCount(int, boolean)} allows, never fewer than one.
+	 */
+	public static int columnCount(int availableWidth, boolean compact, int requiredCardWidth) {
+		int columns = columnCount(availableWidth, compact);
+		while (columns > 1 && cardWidth(availableWidth, columns) < requiredCardWidth) {
+			columns--;
+		}
+		return columns;
+	}
+
+	/** Card width needed to show text of width {@code textWidth} next to the icon. */
+	public static int requiredCardWidth(int textWidth) {
+		return CARD_PADDING_X + CARD_ICON_SIZE + CARD_TEXT_GAP + Math.max(0, textWidth) + CARD_PADDING_X;
 	}
 
 	public static int cardWidth(int availableWidth, int columns) {
@@ -153,6 +175,15 @@ public final class StatisticsLayout {
 
 	/** Computes relative card and header positions inside a scroll area of width {@code availableWidth}. */
 	public static ContentPlan planContent(List<ResolvedSection> sections, int availableWidth) {
+		return planContent(sections, availableWidth, entry -> 0);
+	}
+
+	/**
+	 * Like {@link #planContent(List, int)}, but uses fewer columns in a section while the widest card text
+	 * (measured by {@code textWidth}) would not fit.
+	 */
+	public static ContentPlan planContent(List<ResolvedSection> sections, int availableWidth,
+			ToIntFunction<StatEntry.Resolved> textWidth) {
 		if (sections == null || sections.isEmpty()) {
 			return new ContentPlan(List.of(), List.of(), 0);
 		}
@@ -181,7 +212,11 @@ public final class StatisticsLayout {
 				y += CARD_HEIGHT;
 				continue;
 			}
-			int columns = columnCount(width, section.compact());
+			int widestText = 0;
+			for (StatEntry.Resolved entry : entries) {
+				widestText = Math.max(widestText, textWidth.applyAsInt(entry));
+			}
+			int columns = columnCount(width, section.compact(), requiredCardWidth(widestText));
 			int tileWidth = cardWidth(width, columns);
 			int rows = (entries.size() + columns - 1) / columns;
 			for (int i = 0; i < entries.size(); i++) {

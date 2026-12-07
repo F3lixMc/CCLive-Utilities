@@ -190,6 +190,30 @@ class StatProvidersAndLayoutTest {
 	}
 
 	@Test
+	void columnCountDropsColumnsUntilTheWidestCardTextFits() {
+		// 4 compact columns at 480 px: cards are 115 px wide.
+		assertEquals(4, StatisticsLayout.columnCount(480, true, 0));
+		assertEquals(4, StatisticsLayout.columnCount(480, true, 115));
+		assertEquals(3, StatisticsLayout.columnCount(480, true, 116));
+		assertEquals(1, StatisticsLayout.columnCount(480, true, 10_000));
+		assertEquals(StatisticsLayout.requiredCardWidth(100),
+				100 + StatisticsLayout.CARD_ICON_SIZE + StatisticsLayout.CARD_TEXT_GAP + 2 * StatisticsLayout.CARD_PADDING_X);
+
+		List<StatEntry.Resolved> entries = List.of(
+				new StatEntry.Resolved(StatIcon.WARNING, null, StatScope.ALL_TIME, "kurz", "1", "", false),
+				new StatEntry.Resolved(StatIcon.WARNING, null, StatScope.ALL_TIME, "sehr lang", "2", "", false),
+				new StatEntry.Resolved(StatIcon.WARNING, null, StatScope.ALL_TIME, "kurz", "3", "", false));
+		List<StatisticsLayout.ResolvedSection> sections =
+				List.of(new StatisticsLayout.ResolvedSection("S", "", entries, true));
+		StatisticsLayout.ContentPlan wide = StatisticsLayout.planContent(sections, 480, entry -> entry.label().length() * 30);
+		// "sehr lang" needs 9 * 30 + 44 = 314 px, so only one column remains.
+		assertEquals(0, wide.cards().get(1).x());
+		assertEquals(480, wide.cards().get(1).width());
+		StatisticsLayout.ContentPlan unmeasured = StatisticsLayout.planContent(sections, 480);
+		assertTrue(unmeasured.cards().get(1).x() > 0);
+	}
+
+	@Test
 	void defaultProvidersContainOnlyAllTimeAndSeasonEntriesAndNoSessionOrRateText() {
 		List<StatisticsLayout.ResolvedCategory> categories =
 				StatisticsLayout.resolveAll(StatCategoryRegistry.defaults().buildAll());
