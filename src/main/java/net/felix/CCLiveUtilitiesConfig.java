@@ -1270,6 +1270,19 @@ public class CCLiveUtilitiesConfig {
         }
     }
 
+    // Modern tooltip settings
+    @SerialEntry
+    public boolean modernTooltipsEnabled = true; // Dark flat design for every tooltip
+
+    @SerialEntry
+    public boolean modernTooltipsSmoothFont = false; // Smooth font instead of the Minecraft font
+
+    @SerialEntry
+    public boolean modernTooltipsGear = true; // Compact layout for equipment and blueprints
+
+    @SerialEntry
+    public int modernTooltipsScale = 75; // Size in percent, snapped to whole screen pixels
+
     // Search Bar Settings
     @SerialEntry
     public boolean searchBarEnabled = true;
@@ -2347,6 +2360,33 @@ public class CCLiveUtilitiesConfig {
                                                 }))
                                         .build())
 
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Tooltips"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Moderne Tooltips"))
+                                        .description(OptionDescription.of(Component.literal("Zeigt alle Tooltips im modernen, dunklen Design mit Maus-Icons statt [Linksklick] usw.")))
+                                        .binding(true, () -> HANDLER.instance().modernTooltipsEnabled, newVal -> HANDLER.instance().modernTooltipsEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Glatte Schrift"))
+                                        .description(OptionDescription.of(Component.literal("Verwendet in modernen Tooltips eine kleinere, glatte Schrift statt der Minecraft-Schrift")))
+                                        .binding(false, () -> HANDLER.instance().modernTooltipsSmoothFont, newVal -> HANDLER.instance().modernTooltipsSmoothFont = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Kompakte Ausrüstung und Baupläne"))
+                                        .description(OptionDescription.of(Component.literal("Ordnet Tooltips von Ausrüstung und Bauplänen kompakt an: Modifier als Badges, Kosten mit Icons")))
+                                        .binding(true, () -> HANDLER.instance().modernTooltipsGear, newVal -> HANDLER.instance().modernTooltipsGear = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Integer>createBuilder()
+                                        .name(Component.literal("Tooltip Größe"))
+                                        .description(OptionDescription.of(Component.literal("Größe der modernen Tooltips in Prozent. Wird auf ganze Bildschirmpixel gerundet, zu große Tooltips werden automatisch verkleinert")))
+                                        .binding(75, () -> HANDLER.instance().modernTooltipsScale, newVal -> HANDLER.instance().modernTooltipsScale = newVal)
+                                        .controller(opt -> IntegerSliderControllerBuilder.create(opt).range(50, 200).step(5))
+                                        .build())
                                 .build())
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Animations"))

@@ -21,6 +21,7 @@
 		"PlayerNametagIconMixin",
 		"PlayerTextDisplayIconMixin",
 		"DrawContextMixin",
+		"ClientTextTooltipAccess",
 		"GuiRendererScissorMixin",
 		"ScreenMixin",
 		"ViewerSearchKeyboardMixin",
