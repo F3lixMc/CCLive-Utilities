@@ -34,40 +34,6 @@ public final class EssenceFarmGains {
 	public record Entry(long base, double gained) {
 	}
 
-	/** Told when a newer bag snapshot replaces an estimate: real stock change and the estimate it replaces. */
-	public interface RebaseListener {
-		void onRebase(String bagKey, long realGain, double estimatedGain);
-	}
-
-	/**
-	 * Ratio of real bag gains to uncalibrated kill estimates. Older samples fade so a changed drop rate
-	 * shows up after a few bag checks.
-	 */
-	public record Calibration(double real, double raw) {
-		/** Estimates below this many essences say too little about the rate. */
-		static final double MIN_RAW = 500.0;
-		/** Weight left for the older samples when a new one arrives. */
-		static final double DECAY = 0.7;
-		static final double MIN_FACTOR = 0.05;
-		static final double MAX_FACTOR = 2.0;
-
-		/** Factor applied to the stats drop chance, 1 while nothing was measured. */
-		public double factor() {
-			if (!(raw > 0.0) || !(real >= 0.0)) {
-				return 1.0;
-			}
-			return Math.max(MIN_FACTOR, Math.min(MAX_FACTOR, real / raw));
-		}
-
-		/** Adds one bag check; implausible samples (spent essences, tiny estimates) are ignored. */
-		public Calibration add(long realGain, double rawEstimate) {
-			if (realGain < 0L || !Double.isFinite(rawEstimate) || rawEstimate < MIN_RAW) {
-				return this;
-			}
-			return new Calibration(real * DECAY + realGain, raw * DECAY + rawEstimate);
-		}
-	}
-
 	private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String FILE = "essence_farm_gains.json";
@@ -83,16 +49,11 @@ public final class EssenceFarmGains {
 	private boolean saveScheduled;
 	private ScheduledExecutorService scheduler;
 	private ScheduledFuture<?> pendingSave;
-	private volatile RebaseListener rebaseListener;
 
 	public EssenceFarmGains(Path file, ToLongFunction<String> snapshotReader, long debounceMs) {
 		this.file = file;
 		this.snapshotReader = snapshotReader;
 		this.debounceMs = Math.max(0L, debounceMs);
-	}
-
-	public void setRebaseListener(RebaseListener listener) {
-		this.rebaseListener = listener;
 	}
 
 	static Path defaultPath() {
@@ -104,11 +65,6 @@ public final class EssenceFarmGains {
 	 * A changed snapshot means the bag was re-read and already includes the estimated gains.
 	 */
 	static Map<String, Entry> reconcile(Map<String, Entry> loaded, ToLongFunction<String> snapshotReader) {
-		return reconcile(loaded, snapshotReader, null);
-	}
-
-	static Map<String, Entry> reconcile(Map<String, Entry> loaded, ToLongFunction<String> snapshotReader,
-			RebaseListener listener) {
 		Map<String, Entry> kept = new TreeMap<>();
 		if (loaded == null || loaded.isEmpty()) {
 			return kept;
@@ -122,8 +78,6 @@ public final class EssenceFarmGains {
 			long stored = Math.max(0L, snapshotReader.applyAsLong(key));
 			if (stored == entry.base()) {
 				kept.put(key, entry);
-			} else {
-				notifyRebase(listener, key, entry, stored);
 			}
 		}
 		return kept;
@@ -148,17 +102,6 @@ public final class EssenceFarmGains {
 		return new Entry(base, delta);
 	}
 
-	private static void notifyRebase(RebaseListener listener, String key, Entry replaced, long stored) {
-		if (listener == null || replaced == null) {
-			return;
-		}
-		try {
-			listener.onRebase(key, stored - replaced.base(), replaced.gained());
-		} catch (RuntimeException e) {
-			LOGGER.warn("[EssenceFarm] Yield calibration failed: {}", e.getMessage());
-		}
-	}
-
 	private static boolean isValidEntry(String key, Entry entry) {
 		return key != null && !key.isBlank()
 				&& entry != null
@@ -179,7 +122,6 @@ public final class EssenceFarmGains {
 			if (existing != null && existing.base() != stored) {
 				entries.remove(bagKey);
 				scheduleSaveLocked();
-				notifyRebase(rebaseListener, bagKey, existing, stored);
 				return stored;
 			}
 			return effectiveStock(existing, stored);
@@ -195,9 +137,6 @@ public final class EssenceFarmGains {
 		synchronized (this) {
 			ensureLoadedLocked();
 			Entry existing = entries.get(bagKey);
-			if (existing != null && existing.base() != stored) {
-				notifyRebase(rebaseListener, bagKey, existing, stored);
-			}
 			entries.put(bagKey, mergeGain(existing, stored, delta));
 			scheduleSaveLocked();
 		}
@@ -257,7 +196,7 @@ public final class EssenceFarmGains {
 		if (raw.isEmpty()) {
 			return;
 		}
-		Map<String, Entry> valid = reconcile(raw, snapshotReader, rebaseListener);
+		Map<String, Entry> valid = reconcile(raw, snapshotReader);
 		entries.putAll(valid);
 		if (valid.size() != raw.size()) {
 			scheduleSaveLocked();

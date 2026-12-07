@@ -1223,12 +1223,6 @@ public class CCLiveUtilitiesConfig {
     public boolean essenceFarmAutoDropChance = true; // take the drop chance from the stats overview automatically
 
     @SerialEntry
-    public double essenceFarmYieldReal = 0.0; // decayed sum of real bag gains (yield calibration)
-
-    @SerialEntry
-    public double essenceFarmYieldRaw = 0.0; // decayed sum of uncalibrated estimates for the same gains
-
-    @SerialEntry
     public boolean essenceFarmDebug = false; // show diagnostic lines in the essence farm overlay
     
     // MkLevel Settings
