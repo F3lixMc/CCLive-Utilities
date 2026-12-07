@@ -5,6 +5,10 @@
 	"mixins": [
 		"BossBarMixin",
 		"HandledScreenMixin",
+		"EquipmentLayerRendererMixin",
+		"GuiRendererMixin",
+		"ItemModelResolverMixin",
+		"ItemStackRenderStateMixin",
 		"MouseScrollMixin",
 		"SearchBarMixin",
 		"SearchBarInputMixin",
