@@ -108,6 +108,9 @@ public final class Pricklets {
 	private static final Pattern FORMAT = Pattern.compile("§.");
 	private static final Pattern HEADER = Pattern.compile(
 			"(?i)(folgendes\\s+pricklet\\s+erhalten|received\\s+the\\s+following\\s+pricklet)");
+	/** One-line drop message: "[Legend] Du hast ein Carry Pricklet erhalten." */
+	private static final Pattern ONE_LINE = Pattern.compile(
+			"(?i)du\\s+hast\\s+eine?n?\\s+(.+?)\\s+pricklet\\s+erhalten");
 	private static final Pattern THORN = Pattern.compile("^\\+\\s*(.+?)\\s*$");
 	private static final Pattern LEVEL = Pattern.compile("\\s*\\[Lv\\.\\s*\\d+]\\s*$");
 	private static final Pattern ELEMENT_LINE = Pattern.compile("^\\s*Element:\\s*(.+?)\\s*$");
@@ -267,8 +270,9 @@ public final class Pricklets {
 	}
 
 	/**
-	 * Reads the drop messages: "[Legend] Du hast folgendes Pricklet erhalten:", then the name in its rarity color as
-	 * an own message, then optionally "+ Thorn" messages. Messages too far apart do not belong together.
+	 * Reads the drop messages. Current form: "[Legend] Du hast ein Carry Pricklet erhalten." with the name in its
+	 * rarity color. Older form: "[Legend] Du hast folgendes Pricklet erhalten:", then the name as an own message.
+	 * Both may be followed by "+ Thorn" messages. Messages too far apart do not belong together.
 	 */
 	public static final class ChatReader {
 		static final long MAX_GAP_MS = 3_000L;
@@ -278,13 +282,31 @@ public final class Pricklets {
 		private State state = State.IDLE;
 		private long lastAt;
 
+		/** Color of a part of the chat line, as the server styled it; null if unknown. */
+		@FunctionalInterface
+		public interface Colors {
+			Integer of(String part);
+		}
+
+		/** For lines whose only colored text is the name: every part gets the same color. */
+		public Drop feed(String text, Integer color, long now) {
+			return feed(text, part -> color, now);
+		}
+
 		/**
-		 * @param text  plain text of one chat line
-		 * @param color color of the first text that has letters, null if none
+		 * @param text   plain text of one chat line
+		 * @param colors color of a given part of the line (the Pricklet or thorn name)
 		 * @return the drop of this line or null
 		 */
-		public Drop feed(String text, Integer color, long now) {
+		public Drop feed(String text, Colors colors, long now) {
 			String line = clean(text);
+			Matcher oneLine = ONE_LINE.matcher(line);
+			if (oneLine.find()) {
+				String name = baseName(oneLine.group(1));
+				state = State.PRICKLET;
+				lastAt = now;
+				return new Drop(Kind.PRICKLET, name, rarityOf(colors.of(name)));
+			}
 			if (HEADER.matcher(line).find()) {
 				state = State.HEADER;
 				lastAt = now;
@@ -297,12 +319,12 @@ public final class Pricklets {
 			Matcher thorn = THORN.matcher(line);
 			if (state == State.PRICKLET && thorn.matches()) {
 				lastAt = now;
-				return new Drop(Kind.THORN, thorn.group(1), rarityOf(color));
+				return new Drop(Kind.THORN, thorn.group(1), rarityOf(colors.of(thorn.group(1))));
 			}
 			if (state == State.HEADER && !line.startsWith("[") && !thorn.matches()) {
 				state = State.PRICKLET;
 				lastAt = now;
-				return new Drop(Kind.PRICKLET, baseName(line), rarityOf(color));
+				return new Drop(Kind.PRICKLET, baseName(line), rarityOf(colors.of(line)));
 			}
 			state = State.IDLE;
 			return null;

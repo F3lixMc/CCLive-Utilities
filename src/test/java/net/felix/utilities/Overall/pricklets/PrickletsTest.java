@@ -23,14 +23,34 @@ class PrickletsTest {
 		assertEquals(new Drop(Kind.PRICKLET, "Net", Rarity.UNCOMMON), reader.feed("Net", 0x1EFF00, 10));
 		assertEquals(new Drop(Kind.THORN, "Dornenname", Rarity.RARE), reader.feed("+ Dornenname", 0x0070DD, 20));
 		// An unrelated message ends the drop
-		assertNull(reader.feed("[Legend] Daten erfolgreich geladen!", null, 30));
+		assertNull(reader.feed("[Legend] Daten erfolgreich geladen!", (Integer) null, 30));
 		assertNull(reader.feed("+ Später", 0xFFFFFF, 40));
+	}
+
+	@Test
+	void chatReaderReadsOneLineMessage() {
+		Pricklets.ChatReader reader = new Pricklets.ChatReader();
+		Map<String, Integer> colors = Map.of("Carry", 0xA335EE);
+		assertEquals(new Drop(Kind.PRICKLET, "Carry", Rarity.EPIC),
+				reader.feed("[Legend] Du hast ein Carry Pricklet erhalten.", colors::get, 0));
+		assertEquals(new Drop(Kind.THORN, "Dorn", Rarity.COMMON), reader.feed("+ Dorn", (Integer) null, 10));
+		assertEquals(new Drop(Kind.PRICKLET, "Brew", Rarity.COMMON),
+				reader.feed("§7[§602:14§7] §f[§6Legend§f] §aDu hast ein Brew §aPricklet erhalten.", part -> null, 20));
+	}
+
+	@Test
+	void nameColorComesFromItsOwnSegment() {
+		List<Map.Entry<String, Integer>> parts = List.of(Map.entry("Legend", 0xFFAA00),
+				Map.entry("Du hast ein", 0x55FF55), Map.entry("Carry", 0xFF8000), Map.entry("Pricklet erhalten.", 0x55FF55));
+		assertEquals(0xFF8000, PrickletTracker.colorOf(parts, "Carry"));
+		assertEquals(0xAAAAAA, PrickletTracker.colorOf(List.of(Map.entry("+ Dorn", 0xAAAAAA)), "Dorn"));
+		assertNull(PrickletTracker.colorOf(List.of(Map.entry("Legend", 0xFFAA00)), "Brew"));
 	}
 
 	@Test
 	void chatReaderIgnoresNamesTooLate() {
 		Pricklets.ChatReader reader = new Pricklets.ChatReader();
-		reader.feed("[Legend] Du hast folgendes Pricklet erhalten:", null, 0);
+		reader.feed("[Legend] Du hast folgendes Pricklet erhalten:", (Integer) null, 0);
 		assertNull(reader.feed("Yield", 0xFFFFFF, Pricklets.ChatReader.MAX_GAP_MS + 1));
 	}
 

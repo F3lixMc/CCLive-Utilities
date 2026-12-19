@@ -144,26 +144,46 @@ public final class PrickletTracker {
 				|| !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return;
 		}
-		Integer color = firstLetterColor(message);
+		List<Map.Entry<String, Integer>> parts = coloredParts(message);
 		long now = System.currentTimeMillis();
 		for (String line : message.getString().split("\n")) {
-			Drop drop = READER.feed(line, color, now);
+			Drop drop = READER.feed(line, part -> colorOf(parts, part), now);
 			if (drop != null) {
 				record(drop, currentArea(client));
 			}
 		}
 	}
 
-	/** Color of the first text with letters, which is the name of a Pricklet or thorn. */
-	private static Integer firstLetterColor(Component message) {
-		Optional<Integer> color = message.visit((style, text) -> {
-			if (text.chars().anyMatch(Character::isLetter)) {
+	/** Text segments with letters and their color (white if the segment has none). */
+	private static List<Map.Entry<String, Integer>> coloredParts(Component message) {
+		List<Map.Entry<String, Integer>> parts = new ArrayList<>();
+		message.visit((style, text) -> {
+			String trimmed = text.replaceAll("§.", "").trim();
+			if (trimmed.chars().anyMatch(Character::isLetter)) {
 				TextColor textColor = style.getColor();
-				return Optional.of(textColor != null ? textColor.getValue() : 0xFFFFFF);
+				parts.add(Map.entry(trimmed, textColor != null ? textColor.getValue() : 0xFFFFFF));
 			}
 			return Optional.empty();
 		}, Style.EMPTY);
-		return color.orElse(null);
+		return parts;
+	}
+
+	/**
+	 * Color of the name: first a segment that is (part of) the name, else the first segment that holds it.
+	 * Null if no segment fits, which counts as common.
+	 */
+	static Integer colorOf(List<Map.Entry<String, Integer>> parts, String name) {
+		for (Map.Entry<String, Integer> part : parts) {
+			if (name.contains(part.getKey())) {
+				return part.getValue();
+			}
+		}
+		for (Map.Entry<String, Integer> part : parts) {
+			if (part.getKey().contains(name)) {
+				return part.getValue();
+			}
+		}
+		return null;
 	}
 
 	static void record(Drop drop, Area area) {
