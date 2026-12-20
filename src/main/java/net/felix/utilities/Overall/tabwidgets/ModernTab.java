@@ -3,7 +3,10 @@ package net.felix.utilities.Overall.tabwidgets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Other.server.ServerConnectionGate;
 import net.felix.utilities.Overall.events.GameEvent;
 import net.felix.utilities.Overall.events.GameEventTracker;
 import net.felix.utilities.Overall.tabwidgets.TabWidgets.Widget;
@@ -28,6 +31,7 @@ public final class ModernTab {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger("cclive-utilities/tab");
 
+	private static final int MAX_TAB_ENTRIES = 80;
 	private static final int TOP = 10;
 	private static final int GAP = 4;
 	private static final int PAD = 4;
@@ -57,7 +61,55 @@ public final class ModernTab {
 			})
 			.thenComparing(p -> p.getProfile().name(), String::compareToIgnoreCase);
 
+	private static boolean initialized;
+	private static boolean labyModHintShown;
+
 	private ModernTab() {
+	}
+
+	public static void initialize() {
+		if (initialized) {
+			return;
+		}
+		ClientTickEvents.END_CLIENT_TICK.register(ModernTab::hintLabyModPlayerList);
+		initialized = true;
+	}
+
+	/**
+	 * LabyMod cancels the vanilla tab and draws its own list while its option "customPlayerList"
+	 * is on, so our tab never runs. Tell the player once per game start how to switch it off.
+	 */
+	private static void hintLabyModPlayerList(Minecraft client) {
+		if (labyModHintShown || client.player == null || !KeyBindingUtility.isPlayerListKeyPressed()
+				|| !CCLiveUtilitiesConfig.HANDLER.instance().modernTabEnabled
+				|| !ServerConnectionGate.isOnCactusClicker() || !labyModPlayerListActive()) {
+			return;
+		}
+		labyModHintShown = true;
+		client.player.sendSystemMessage(Component.literal(
+				"§6[CCLive] §7Die moderne Tab-Liste wird von der LabyMod-Spielerliste verdeckt. "
+						+ "Schalte in den LabyMod-Einstellungen unter Multiplayer die eigene Spielerliste aus."));
+	}
+
+	/** Reads LabyMod's option through its public API; false without LabyMod. */
+	static boolean labyModPlayerListActive() {
+		try {
+			Object api = Class.forName("net.labymod.api.Laby").getMethod("labyAPI").invoke(null);
+			Object config = Class.forName("net.labymod.api.LabyAPI").getMethod("config").invoke(api);
+			Object multiplayer = Class.forName("net.labymod.api.configuration.labymod.main.LabyConfig")
+					.getMethod("multiplayer").invoke(config);
+			Object property = Class.forName("net.labymod.api.configuration.labymod.main.laby.MultiplayerConfig")
+					.getMethod("customPlayerList").invoke(multiplayer);
+			Object value = Class.forName("net.labymod.api.configuration.loader.property.ConfigProperty")
+					.getMethod("get").invoke(property);
+			return Boolean.TRUE.equals(value);
+		} catch (ClassNotFoundException e) {
+			return false;
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			LOGGER.warn("Could not read the LabyMod player list option", e);
+			labyModHintShown = true;
+			return false;
+		}
 	}
 
 	/** One card: a server widget or one of our own. */
@@ -317,6 +369,10 @@ public final class ModernTab {
 		}
 		List<PlayerInfo> infos = new ArrayList<>(client.getConnection().getListedOnlinePlayers());
 		infos.sort(TAB_ORDER);
+		if (infos.size() > MAX_TAB_ENTRIES) {
+			// Vanilla shows only the first 80 entries; the real players come after the widgets.
+			infos = new ArrayList<>(infos.subList(0, MAX_TAB_ENTRIES));
+		}
 		List<String> rows = new ArrayList<>();
 		LOGGER.info("[TabDump] {} entries", infos.size());
 		for (int i = 0; i < infos.size(); i++) {
