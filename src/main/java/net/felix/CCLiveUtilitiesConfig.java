@@ -1216,6 +1216,10 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean essenceFarmShowBackground = true;
 
+    // Recycler
+    @SerialEntry
+    public boolean recyclerDecayEnabled = true; // remember the remaining recycler yield per material
+
     @SerialEntry
     public double essenceFarmDropChance = -1.0; // "Essn Drp Chc" in percent (409 = x4.09), -1 = unknown
 
@@ -2322,6 +2326,31 @@ public class CCLiveUtilitiesConfig {
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Stadt"))
                         .tooltip(Component.literal("Einstellungen für Stadt-bezogene Utilities"))
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Recycler"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Entwertung merken"))
+                                        .description(OptionDescription.of(Component.literal(
+                                                "Merkt sich nach jeder Bestätigung im Chat, wie viel % ein Material im Recycler noch bringt, und zeigt es im Menü 'Mob-Materialien' an")))
+                                        .binding(true, () -> HANDLER.instance().recyclerDecayEnabled, newVal -> HANDLER.instance().recyclerDecayEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(ButtonOption.createBuilder()
+                                        .name(Component.literal("Entwertung zurücksetzen"))
+                                        .text(Component.literal("Zurücksetzen"))
+                                        .description(OptionDescription.of(Component.literal(
+                                                "Setzt alle Materialien wieder auf 100 %. Nutzen, wenn der Spielmodus die Entwertung zum Monatswechsel zurückgesetzt hat")))
+                                        .action((screen, button) -> Minecraft.getInstance().gui.setScreen(
+                                                new net.minecraft.client.gui.screens.ConfirmScreen(confirmed -> {
+                                                    if (confirmed) {
+                                                        net.felix.utilities.Town.recycler.RecyclerDecay.reset();
+                                                    }
+                                                    Minecraft.getInstance().gui.setScreen(screen);
+                                                },
+                                                Component.literal("Recycler-Entwertung zurücksetzen?"),
+                                                Component.literal("Alle Materialien werden wieder auf 100 % gesetzt. Das kann nicht rückgängig gemacht werden."))))
+                                        .build())
+                                .build())
                         .group(OptionGroup.createBuilder()
                                 .name(Component.literal("Ausrüstungsanzeige"))
                                 .option(Option.<Boolean>createBuilder()

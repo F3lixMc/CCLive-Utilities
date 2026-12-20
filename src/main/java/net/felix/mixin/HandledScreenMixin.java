@@ -240,6 +240,11 @@ public abstract class HandledScreenMixin {
             return;
         }
 
+        if (button == 0) {
+            net.felix.utilities.Town.recycler.RecyclerDecay.onContainerClick(
+                    (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) (Object) this,
+                    net.felix.utilities.Overall.itemviewer.ui.ViewerState.getLastHoveredSlot());
+        }
         net.felix.utilities.Overall.itemviewer.search.SearchFieldState.blurSearchFieldFocusUnlessClickOnField(mouseX, mouseY, button);
         net.felix.utilities.Overall.searchbar.SearchBarUtility.blurSearchBarFocusUnlessClickOnBar(mouseX, mouseY, button);
 
