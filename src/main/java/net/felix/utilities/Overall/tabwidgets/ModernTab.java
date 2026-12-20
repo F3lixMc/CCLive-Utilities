@@ -38,7 +38,9 @@ public final class ModernTab {
 	private static final int LINE = 10;
 	private static final int BAR = 3;
 	private static final int MIN_CARD_WIDTH = 96;
-	private static final int MAX_CARD_WIDTH = 220;
+	private static final int MAX_CARD_WIDTH = 260;
+	/** Space between a card title and its right-aligned badge (level, remaining time). */
+	private static final int TITLE_GAP = 8;
 
 	private static final int PANEL = 0xB00B0E12;
 	private static final int CARD = 0xC01A2029;
@@ -259,19 +261,47 @@ public final class ModernTab {
 		return font.split(text, width);
 	}
 
+	/** Width of everything the card draws, with the same texts {@link #drawCard} uses. */
 	private static int cardWidth(Font font, Card c) {
 		int w = font.width(c.title());
-		for (String line : eventLines(c)) {
-			w = Math.max(w, font.width(line));
+		if (c.event() != null) {
+			GameEvent.Active active = GameEventTracker.current(c.event());
+			if (active != null) {
+				w += TITLE_GAP + font.width(GameEventTracker.remaining(active.endsAt() - System.currentTimeMillis()));
+			}
+			for (String line : eventLines(c)) {
+				w = Math.max(w, font.width(line));
+			}
 		}
 		for (int i = 0; i < c.lines().size(); i++) {
-			TabWidgetStyle.Progress p = TabWidgetStyle.progress(c.lines().get(i));
-			if (i == 0 && p != null && p.level() >= 0) {
-				w = Math.max(w, font.width(c.title()) + 6 + font.width("Lv " + p.level()));
+			String line = c.lines().get(i);
+			TabWidgetStyle.Progress p = TabWidgetStyle.progress(line);
+			TabWidgetStyle.Boost b = p == null ? TabWidgetStyle.boost(line) : null;
+			if (p != null) {
+				if (i == 0 && p.level() >= 0) {
+					w = Math.max(w, font.width(c.title()) + TITLE_GAP + font.width(levelText(p)));
+				}
+				w = Math.max(w, font.width(p.current() + progressRest(p)));
+			} else if (b != null) {
+				w = Math.max(w, font.width(boostText(b)));
+			} else {
+				w = Math.max(w, font.width(c.styled().get(i)));
 			}
-			w = Math.max(w, font.width(c.styled().get(i)));
 		}
 		return w + PAD * 2 + 3;
+	}
+
+	private static String levelText(TabWidgetStyle.Progress p) {
+		return "Lv " + p.level();
+	}
+
+	/** " / max rest" after the current value. */
+	private static String progressRest(TabWidgetStyle.Progress p) {
+		return " / " + p.max() + (p.rest().isEmpty() ? "" : " " + p.rest());
+	}
+
+	private static String boostText(TabWidgetStyle.Boost b) {
+		return "↑ " + b.percent() + "%" + (b.rest().isEmpty() ? "" : " " + b.rest());
 	}
 
 	private static int cardHeight(Card c) {
@@ -306,19 +336,19 @@ public final class ModernTab {
 			TabWidgetStyle.Boost b = p == null ? TabWidgetStyle.boost(line) : null;
 			if (p != null) {
 				if (p.level() >= 0) {
-					String lv = "Lv " + p.level();
+					String lv = levelText(p);
 					context.text(font, Component.literal(lv), x + width - PAD - font.width(lv), y + PAD, LEVEL, true);
 				}
 				int color = p.ratio() >= 1 ? FULL : VALUE;
 				String cur = p.current();
 				context.text(font, Component.literal(cur), tx, ty, color, true);
-				String rest = " / " + p.max() + (p.rest().isEmpty() ? "" : " " + p.rest());
+				String rest = progressRest(p);
 				context.text(font, Component.literal(rest), tx + font.width(cur), ty, MUTED, true);
 				if (barRatio < 0) {
 					barRatio = p.ratio();
 				}
 			} else if (b != null) {
-				String value = "↑ " + b.percent() + "%" + (b.rest().isEmpty() ? "" : " " + b.rest());
+				String value = boostText(b);
 				context.text(font, Component.literal(value), tx, ty, b.active() ? GOOD : MUTED, true);
 			} else {
 				context.text(font, c.styled().get(i), tx, ty, -1, true);
