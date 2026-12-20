@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * Remembers how much each material still yields in the recycler this month ("Verfallsrate").
  * Flow: the material clicked in the selection menu ("Materialien" behind a pack glyph, formerly
  * "Material auswählen") and the right value of "Verfallsrate" in "Materialien Anzahl" are kept as pending;
- * only the chat confirmation "You have added N X to the recycler slot K." stores the value.
+ * only the chat confirmation "You have added N X to the recycler slot K." (German: "Du hast N X zum
+ * Recycler-Slot K hinzugefügt.") stores the value.
  * Tooltips in the selection menu and in "Mob-Materialien" show it.
  */
 public final class RecyclerDecay {
@@ -52,8 +53,10 @@ public final class RecyclerDecay {
 	/** A pending value older than this no longer belongs to the confirmation. */
 	static final long PENDING_MAX_AGE_MS = 5 * 60_000L;
 
-	private static final Pattern ADDED = Pattern.compile(
-			"You have added (\\d+) (.+?) to the recycler slot \\d+\\.?");
+	/** Recycler confirmations per client language; group 2 is the material. */
+	private static final List<Pattern> ADDED = List.of(
+			Pattern.compile("You have added (\\d+) (.+?) to the recycler slot \\d+\\.?"),
+			Pattern.compile("Du hast (\\d+) (.+?) zum Recycler-Slot \\d+ hinzugefügt\\.?"));
 	private static final Pattern DECAY_LINE = Pattern.compile("^Verfallsrate:(.*)$");
 	private static final Pattern PERCENT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*%");
 	private static final Pattern OVERVIEW_LINE = Pattern.compile("^(.+?) \\((\\d[\\d.,]*)\\)$");
@@ -89,8 +92,14 @@ public final class RecyclerDecay {
 		if (chat == null) {
 			return null;
 		}
-		Matcher matcher = ADDED.matcher(chat.replaceAll("§.", ""));
-		return matcher.find() ? matcher.group(2).trim() : null;
+		String clean = chat.replaceAll("§.", "");
+		for (Pattern pattern : ADDED) {
+			Matcher matcher = pattern.matcher(clean);
+			if (matcher.find()) {
+				return matcher.group(2).trim();
+			}
+		}
+		return null;
 	}
 
 	/**

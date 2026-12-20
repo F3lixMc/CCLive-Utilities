@@ -17,6 +17,8 @@ class RecyclerDecayTest {
 		assertEquals("Herz des Titanen",
 				RecyclerDecay.parseAddedMaterial("[Legend] You have added 500 Herz des Titanen to the recycler slot 3."));
 		assertNull(RecyclerDecay.parseAddedMaterial("[Legend] The recycler slot is already at full capacity."));
+		assertEquals("Wardenrippe",
+				RecyclerDecay.parseAddedMaterial("[Legend] Du hast 500 Wardenrippe zum Recycler-Slot 1 hinzugefügt."));
 	}
 
 	@Test
