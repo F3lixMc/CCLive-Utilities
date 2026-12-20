@@ -45,6 +45,11 @@ public final class GameEventSchedule {
 		}
 	}
 
+	/** Exact observation (travel menu): replaces the current event but leaves the queue alone. */
+	public void onObserved(Active event) {
+		current.put(event.world(), event);
+	}
+
 	/** Sidebar fallback: only fills a gap, never overrides a known event. */
 	public void onSeen(Active event, long now) {
 		Active known = current(event.world(), now);
