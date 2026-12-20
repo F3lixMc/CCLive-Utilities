@@ -2,7 +2,9 @@ package net.felix.utilities.Overall.tabwidgets;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
@@ -11,6 +13,7 @@ import net.felix.utilities.Overall.events.GameEvent;
 import net.felix.utilities.Overall.customtextures.CustomItemModelUtility;
 import net.felix.utilities.Overall.customtextures.PowerCrystalCatalog;
 import net.felix.utilities.Overall.events.GameEventTracker;
+import net.felix.utilities.Overall.npcalerts.overlay.AlertIcons;
 import net.felix.utilities.Overall.tabwidgets.TabWidgets.Widget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -18,6 +21,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.scores.PlayerTeam;
@@ -272,7 +276,7 @@ public final class ModernTab {
 		if (crystal != null) {
 			int text = Math.max(font.width(c.title()),
 					font.width(crystalLevelText(crystal) + crystalPercentText(crystal)));
-			return ICON_SIZE + ICON_GAP + text + PAD * 2 + 3;
+			return iconOffset(c) + text + PAD * 2 + 3;
 		}
 		int w = font.width(c.title());
 		if (c.event() != null) {
@@ -299,7 +303,7 @@ public final class ModernTab {
 				w = Math.max(w, font.width(c.styled().get(i)));
 			}
 		}
-		return w + PAD * 2 + 3;
+		return iconOffset(c) + w + PAD * 2 + 3;
 	}
 
 	private static String levelText(TabWidgetStyle.Progress p) {
@@ -313,6 +317,80 @@ public final class ModernTab {
 
 	private static String boostText(TabWidgetStyle.Boost b) {
 		return "↑ " + b.percent() + "%" + (b.rest().isEmpty() ? "" : " " + b.rest());
+	}
+
+	/** Square icon texture of {@code size} pixels; drawn at {@link #ICON_SIZE}. */
+	private record Icon(Identifier texture, int size) {
+		static Icon tab(String name) {
+			return new Icon(Identifier.fromNamespaceAndPath("cclive-utilities", "textures/tab/" + name + ".png"), 16);
+		}
+
+		static Icon alert(Identifier texture) {
+			return new Icon(texture, 64);
+		}
+	}
+
+	/**
+	 * Icon per widget title (German and English server titles). A new icon is one entry here;
+	 * capacities reuse the NPC alert icons, the rest comes from the Cactus Clicker pack.
+	 */
+	private static final Map<String, Icon> ICONS = new HashMap<>();
+
+	private static void icon(Icon icon, String... titles) {
+		for (String title : titles) {
+			ICONS.put(title, icon);
+		}
+	}
+
+	static {
+		icon(Icon.alert(AlertIcons.FORSCHUNG_ICON), "Forschung", "Research");
+		icon(Icon.alert(AlertIcons.AMBOSS_ICON), "Amboss Kapazität", "Anvil capacity");
+		icon(Icon.alert(AlertIcons.SCHMELZOFEN_ICON), "Schmelzofen Kapazität", "Furnace Capacity");
+		icon(Icon.alert(AlertIcons.JAEGER_ICON), "Jäger Kapazität", "Hunter capacity");
+		icon(Icon.alert(AlertIcons.SEELEN_ICON), "Seelen Kapazität", "Soul Capacity");
+		icon(Icon.alert(AlertIcons.ESSENZEN_ICON), "Essenzen Kapazität", "Essence Capacity");
+		icon(Icon.alert(AlertIcons.RECYCLER_ICON), "Recycler Slot 1", "Recycler Slot 2", "Recycler Slot 3");
+		icon(Icon.tab("blacksmith"), "Schmiede Skill", "Blacksmith Skill");
+		icon(Icon.tab("mining"), "Bergbau", "Mining");
+		icon(Icon.tab("lumberjack"), "Holzfäller", "Lumberjack");
+		icon(Icon.tab("fishing"), "Angeln", "Fishing");
+		icon(Icon.tab("talent_point"), "Kosten Talentpunkt", "Talent point cost");
+		icon(Icon.tab("booster_block_yield"), "Blockertrag Booster", "Blockyield Booster");
+		icon(Icon.tab("booster_block_chance"), "Blockchance Booster", "Block Chance Booster");
+		icon(Icon.tab("booster_skill_xp"), "Fähigkeiten-XP Booster", "Skill-XP Booster");
+		icon(Icon.tab("booster_equipment_xp"), "Ausrüstungs-XP Booster", "Equipment-XP Booster");
+		icon(Icon.tab("booster_materials"), "Materialien Boost", "Material Booster");
+		icon(Icon.tab("booster_cactus"), "Kaktus Booster", "Cactus Booster");
+		icon(Icon.tab("booster_time"), "Zeit Booster", "Time Booster");
+		icon(Icon.tab("booster_souls"), "Seelen Booster", "Soul Booster");
+		icon(Icon.tab("booster_coins"), "Münz Booster", "Coin Booster");
+	}
+
+	/** Icon of a card, or null. Power crystals use their own texture per crystal. */
+	private static Icon icon(Card c) {
+		if (c.event() != null) {
+			return null;
+		}
+		String crystalKey = PowerCrystalCatalog.matchName(c.title());
+		if (crystalKey != null) {
+			return new Icon(CustomItemModelUtility.powerCrystalTexture(crystalKey), 16);
+		}
+		return ICONS.get(c.title());
+	}
+
+	/** Horizontal room the icon column takes from the text. */
+	private static int iconOffset(Card c) {
+		return icon(c) == null ? 0 : ICON_SIZE + ICON_GAP;
+	}
+
+	private static void drawIcon(GuiGraphicsExtractor context, Icon icon, int x, int y) {
+		Matrix3x2fStack pose = context.pose();
+		pose.pushMatrix();
+		pose.translate(x, y);
+		pose.scale(ICON_SIZE / (float) icon.size(), ICON_SIZE / (float) icon.size());
+		context.blit(RenderPipelines.GUI_TEXTURED, icon.texture(), 0, 0, 0.0f, 0.0f,
+				icon.size(), icon.size(), icon.size(), icon.size());
+		pose.popMatrix();
 	}
 
 	/** Crystal data when the card is a power crystal widget, else null. */
@@ -348,11 +426,16 @@ public final class ModernTab {
 		int accent = c.event() != null ? c.event().color : ACCENT;
 		context.fill(x, y, x + width, y + height, CARD);
 		context.fill(x, y, x + 2, y + height, accent);
-		int tx = x + PAD + 1;
+		int barX = x + PAD + 1;
 		int ty = y + PAD;
+		Icon icon = icon(c);
+		if (icon != null) {
+			drawIcon(context, icon, barX, ty + 2);
+		}
+		int tx = barX + iconOffset(c);
 		TabWidgetStyle.Crystal crystal = crystal(c);
 		if (crystal != null) {
-			drawCrystal(context, font, c, crystal, tx, ty, width);
+			drawCrystal(context, font, c, crystal, barX, tx, ty, width);
 			return;
 		}
 		context.text(font, Component.literal(c.title()), tx, ty, c.event() != null ? accent : TITLE, true);
@@ -388,26 +471,20 @@ public final class ModernTab {
 			ty += LINE;
 		}
 		if (barRatio >= 0) {
-			drawBar(context, tx, ty + 1, width - PAD * 2 - 1, barRatio, barRatio >= 1 ? FULL : ACCENT);
+			drawBar(context, barX, ty + 1, width - PAD * 2 - 1, barRatio, barRatio >= 1 ? FULL : ACCENT);
 		}
 	}
 
 	/** Power crystal: icon, name, level and progress to the next level; the raw XP stay hidden. */
 	private static void drawCrystal(GuiGraphicsExtractor context, Font font, Card c, TabWidgetStyle.Crystal crystal,
-			int tx, int ty, int width) {
-		String key = PowerCrystalCatalog.matchName(c.title());
-		if (key != null) {
-			context.blit(RenderPipelines.GUI_TEXTURED, CustomItemModelUtility.powerCrystalTexture(key), tx, ty + 2,
-					0.0f, 0.0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
-		}
-		int textX = tx + ICON_SIZE + ICON_GAP;
+			int barX, int textX, int ty, int width) {
 		context.text(font, Component.literal(c.title()), textX, ty, TITLE, true);
 		String level = crystalLevelText(crystal);
 		boolean ready = crystal.percent() >= 100;
 		context.text(font, Component.literal(level), textX, ty + LINE, LEVEL, true);
 		context.text(font, Component.literal(crystalPercentText(crystal)), textX + font.width(level), ty + LINE,
 				ready ? GOOD : MUTED, true);
-		drawBar(context, tx, ty + LINE * 2 + 1, width - PAD * 2 - 1, crystal.percent() / 100.0, ready ? GOOD : LEVEL);
+		drawBar(context, barX, ty + LINE * 2 + 1, width - PAD * 2 - 1, crystal.percent() / 100.0, ready ? GOOD : LEVEL);
 	}
 
 	private static void drawEvent(GuiGraphicsExtractor context, Font font, Card c, int x, int titleY, int width) {
