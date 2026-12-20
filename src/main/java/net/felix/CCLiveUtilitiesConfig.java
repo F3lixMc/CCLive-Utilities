@@ -1197,6 +1197,34 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public boolean factoryLevelShowBackground = true;
 
+    // Server events (Aincraft and Farmzone): one widget per world
+    @SerialEntry
+    public boolean eventAincraftWidget = true;
+
+    @SerialEntry
+    public boolean eventFarmzoneWidget = true;
+
+    @SerialEntry
+    public boolean eventWidgetShowQueue = true;
+
+    @SerialEntry
+    public int eventAincraftX = 8;
+
+    @SerialEntry
+    public int eventAincraftY = 120;
+
+    @SerialEntry
+    public float eventAincraftScale = 1.0f;
+
+    @SerialEntry
+    public int eventFarmzoneX = 8;
+
+    @SerialEntry
+    public int eventFarmzoneY = 165;
+
+    @SerialEntry
+    public float eventFarmzoneScale = 1.0f;
+
     // Essence farm planner (best waves for the selected power crystals)
     @SerialEntry
     public boolean essenceFarmEnabled = true;
@@ -2049,6 +2077,30 @@ public class CCLiveUtilitiesConfig {
                 .build();
     }
 
+    private static OptionGroup buildEventsGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.literal("Events"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Aincraft Event Widget"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das laufende Aincraft Event mit Restzeit an")))
+                        .binding(true, () -> HANDLER.instance().eventAincraftWidget, newVal -> HANDLER.instance().eventAincraftWidget = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Farmzone Event Widget"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das laufende Farmzone Event mit Restzeit an")))
+                        .binding(true, () -> HANDLER.instance().eventFarmzoneWidget, newVal -> HANDLER.instance().eventFarmzoneWidget = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Gevotete Events anzeigen"))
+                        .description(OptionDescription.of(Component.literal("Zeigt gewählte Events mit ihrer Startzeit unter dem laufenden Event an. Öffne das Event-Abstimmungsmenü für genaue Zeiten.")))
+                        .binding(true, () -> HANDLER.instance().eventWidgetShowQueue, newVal -> HANDLER.instance().eventWidgetShowQueue = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .build();
+    }
+
     public static Screen createConfigScreen(Screen parent) {
         // Beim erneuten Öffnen Availability an aktuellen Config-Stand anpassen
         dataTrackingUiBuilt = false;
@@ -2246,6 +2298,7 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .build())
                         .group(buildF6MenuGroup())
+                        .group(buildEventsGroup())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Fabrik"))

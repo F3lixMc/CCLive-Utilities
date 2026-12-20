@@ -276,6 +276,13 @@ public class OverlayEditorScreen extends Screen {
             }
         }
         
+        // Server event widgets (Aincraft and Farmzone) - everywhere outside inventories and chat
+        if (!isInAnyInventory && !isInChatScreen) {
+            for (net.felix.utilities.Overall.events.GameEvent.World world : net.felix.utilities.Overall.events.GameEvent.World.values()) {
+                overlays.add(new net.felix.utilities.Overall.events.GameEventTracker.Widget(world));
+            }
+        }
+
         // NPC Alerts Overlays - nur außerhalb von Inventaren und außerhalb des Chats anzeigen
         if (CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsUtilityEnabled && !isInAnyInventory && !isInChatScreen) {
             // Haupt-Overlay - immer hinzufügen wenn NPC Alerts Utility aktiviert ist (wird nur gerendert wenn enabled)
