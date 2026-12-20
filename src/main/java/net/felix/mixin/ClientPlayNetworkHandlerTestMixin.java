@@ -21,6 +21,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientPlayNetworkHandlerTestMixin {
     
     /**
+     * Tab header/footer packet. Read here and not in PlayerTabOverlay: in game with LabyMod
+     * our injections into PlayerTabOverlay never fired. TAIL fires only on the render thread pass.
+     */
+    @Inject(method = "handleTabListCustomisation", at = @At("TAIL"))
+    private void cclive$tabListTexts(net.minecraft.network.protocol.game.ClientboundTabListPacket packet, CallbackInfo ci) {
+        net.felix.utilities.Other.server.ServerConnectionGate.onTabFooter(packet.footer());
+        net.felix.utilities.Overall.tabwidgets.ModernTab.onTabTexts(packet.header(), packet.footer());
+    }
+
+    /**
      * Intercepts onGameMessage to modify messages with hover events.
      * Cancels the original packet and sends a modified version instead.
      */

@@ -24,6 +24,7 @@ public abstract class PlayerListHudMixin {
     @Shadow
     @Final
     private Minecraft minecraft;
+
     
     /**
      * Render icon after the player name text (right side).

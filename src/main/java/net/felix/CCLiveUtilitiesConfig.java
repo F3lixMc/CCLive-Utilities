@@ -961,7 +961,13 @@ public class CCLiveUtilitiesConfig {
     public Color sternengeschmiedetColor = new Color(0xFF00FF); // Normale Farbe (wenn Regenbogen aus)
 
     @SerialEntry
-    public boolean fragmentDropAnimationEnabled = true; // Totem animation with prismarine shard on fragment drop
+    public boolean fragmentDropAnimationEnabled = true; // Custom HUD + particle animation on talisman fragment drop
+
+    @SerialEntry
+    public boolean charmTexturesEnabled = true; // Bundled custom textures for backpack charms and their fragments
+
+    @SerialEntry
+    public boolean powerCrystalTexturesEnabled = true; // Bundled custom textures for power crystals (Machtkristalle)
 
     // Material Tracker Settings
     @SerialEntry
@@ -1196,6 +1202,41 @@ public class CCLiveUtilitiesConfig {
 
     @SerialEntry
     public boolean factoryLevelShowBackground = true;
+
+    // Server events (Aincraft and Farmzone): one widget per world
+    @SerialEntry
+    public boolean eventAincraftWidget = false;
+
+    @SerialEntry
+    public boolean eventFarmzoneWidget = false;
+
+    @SerialEntry
+    public boolean eventWidgetShowQueue = true;
+
+    @SerialEntry
+    public int eventAincraftX = 8;
+
+    @SerialEntry
+    public int eventAincraftY = 120;
+
+    @SerialEntry
+    public float eventAincraftScale = 1.0f;
+
+    @SerialEntry
+    public int eventFarmzoneX = 8;
+
+    @SerialEntry
+    public int eventFarmzoneY = 165;
+
+    @SerialEntry
+    public float eventFarmzoneScale = 1.0f;
+
+    // Modern tab list: Cactus Clicker widgets as cards
+    @SerialEntry
+    public boolean modernTabEnabled = true;
+
+    @SerialEntry
+    public boolean modernTabShowEvents = true;
 
     // Essence farm planner (best waves for the selected power crystals)
     @SerialEntry
@@ -2049,6 +2090,48 @@ public class CCLiveUtilitiesConfig {
                 .build();
     }
 
+    private static OptionGroup buildEventsGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.literal("Events"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Aincraft Event Widget"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das laufende Aincraft Event mit Restzeit an")))
+                        .binding(false, () -> HANDLER.instance().eventAincraftWidget, newVal -> HANDLER.instance().eventAincraftWidget = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Farmzone Event Widget"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das laufende Farmzone Event mit Restzeit an")))
+                        .binding(false, () -> HANDLER.instance().eventFarmzoneWidget, newVal -> HANDLER.instance().eventFarmzoneWidget = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Gevotete Events anzeigen"))
+                        .description(OptionDescription.of(Component.literal("Zeigt gewählte Events mit ihrer Startzeit unter dem laufenden Event an. Öffne das Event-Abstimmungsmenü für genaue Zeiten.")))
+                        .binding(true, () -> HANDLER.instance().eventWidgetShowQueue, newVal -> HANDLER.instance().eventWidgetShowQueue = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .build();
+    }
+
+    private static OptionGroup buildModernTabGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.literal("Tab-Liste"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Moderne Tab-Liste"))
+                        .description(OptionDescription.of(Component.literal("Zeigt die Kaktus Klicker Widgets im Tab als Karten mit Fortschrittsbalken an")))
+                        .binding(true, () -> HANDLER.instance().modernTabEnabled, newVal -> HANDLER.instance().modernTabEnabled = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Events im Tab"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das Aincraft und Farmzone Event als eigene Karten in der Tab-Liste an")))
+                        .binding(true, () -> HANDLER.instance().modernTabShowEvents, newVal -> HANDLER.instance().modernTabShowEvents = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .build();
+    }
+
     public static Screen createConfigScreen(Screen parent) {
         // Beim erneuten Öffnen Availability an aktuellen Config-Stand anpassen
         dataTrackingUiBuilt = false;
@@ -2189,8 +2272,23 @@ public class CCLiveUtilitiesConfig {
                                 .name(Component.literal("Animations"))
                                 .option(Option.<Boolean>createBuilder()
                                         .name(Component.literal("Talismanfragment Animation"))
-                                        .description(OptionDescription.of(Component.literal("Spielt die Totem-Animation mit einer Prismarinscherbe ab, wenn ein Talismanfragment gefunden wird")))
+                                        .description(OptionDescription.of(Component.literal("Spielt eine Fund-Animation (Lichtstrahlen, Funken, Klang und Partikel) ab, wenn ein Talismanfragment gefunden wird")))
                                         .binding(true, () -> HANDLER.instance().fragmentDropAnimationEnabled, newVal -> HANDLER.instance().fragmentDropAnimationEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .build())
+                        .group(OptionGroup.createBuilder()
+                                .name(Component.literal("Texturen"))
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Anhänger-Texturen"))
+                                        .description(OptionDescription.of(Component.literal("Eigene Texturen für Rucksack-Anhänger und ihre Fragmente (Inventar, Hand, Boden) und in der Fund-Animation")))
+                                        .binding(true, () -> HANDLER.instance().charmTexturesEnabled, newVal -> HANDLER.instance().charmTexturesEnabled = newVal)
+                                        .controller(TickBoxControllerBuilder::create)
+                                        .build())
+                                .option(Option.<Boolean>createBuilder()
+                                        .name(Component.literal("Machtkristall-Texturen"))
+                                        .description(OptionDescription.of(Component.literal("Eigene Texturen für Machtkristalle")))
+                                        .binding(true, () -> HANDLER.instance().powerCrystalTexturesEnabled, newVal -> HANDLER.instance().powerCrystalTexturesEnabled = newVal)
                                         .controller(TickBoxControllerBuilder::create)
                                         .build())
                                 .build())
@@ -2246,6 +2344,8 @@ public class CCLiveUtilitiesConfig {
                                         .build())
                                 .build())
                         .group(buildF6MenuGroup())
+                        .group(buildEventsGroup())
+                        .group(buildModernTabGroup())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Fabrik"))

@@ -66,6 +66,8 @@ public class CCLiveUtilities implements ModInitializer {
 		MaterialTrackerUtility.initialize();
 		BossHPUtility.initialize();
 		FactoryLevelTracker.initialize();
+		net.felix.utilities.Overall.events.GameEventTracker.initialize();
+		net.felix.utilities.Overall.tabwidgets.ModernTab.initialize();
 		net.felix.utilities.Factory.essencefarm.EssenceFarmTracker.initialize();
 		CardsStatuesUtility.initialize();
 		KillsUtility.initialize();
@@ -80,6 +82,7 @@ public class CCLiveUtilities implements ModInitializer {
 		KitFilterUtility.initialize();
 		DamageTrackingUtility.initialize();
 		net.felix.utilities.Aincraft.cointracker.CoinTrackerUtility.initialize();
+		net.felix.utilities.Overall.fragmentdrop.FragmentDropAnimationUtility.initialize();
 		NpcAlertsFeature.initialize();
 		net.felix.utilities.Other.debug.DebugUtility.initializeItemLogger();
 		net.felix.utilities.Overall.clipboard.ClipboardUtility.initialize();

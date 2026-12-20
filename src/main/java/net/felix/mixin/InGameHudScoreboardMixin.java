@@ -24,6 +24,23 @@ public abstract class InGameHudScoreboardMixin {
     @Shadow
     public abstract Font getFont();
 
+    /**
+     * Modern tab list: Hud calls PlayerTabOverlay.extractRenderState here; we draw instead when
+     * Cactus Clicker widgets are present. Wrapped in Hud because injections into PlayerTabOverlay
+     * never fired in game with LabyMod.
+     */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+            method = "extractTabList",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V")
+    )
+    private void cclive$modernTab(net.minecraft.client.gui.components.PlayerTabOverlay tabList, GuiGraphicsExtractor context,
+            int screenWidth, net.minecraft.world.scores.Scoreboard scoreboard, Objective objective,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        if (!net.felix.utilities.Overall.tabwidgets.ModernTab.render(context, screenWidth, minecraft)) {
+            original.call(tabList, context, screenWidth, scoreboard, objective);
+        }
+    }
+
     @Inject(
             method = "displayScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/scores/Objective;)V",
             at = @At("HEAD"),
