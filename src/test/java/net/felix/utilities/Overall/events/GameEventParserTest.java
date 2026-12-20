@@ -121,6 +121,25 @@ class GameEventParserTest {
 		assertEquals(at(16, 0), up.get(0).startsAt());
 	}
 
+	@Test
+	void travelMenuItemGivesWorldTypeAndExactEnd() {
+		long now = at(18, 58);
+		Active farm = GameEventParser.parseMenuItem("[Farmzone]", List.of(
+				"Transport zur Farmzone", "", "Aktuelles Event (01:54):", "+100% XP (Tier 3)", "", "[Linksklick] Farmzone"), now)
+				.orElseThrow();
+		assertEquals(Type.FARM_XP, farm.type());
+		assertEquals(3, farm.tier());
+		assertEquals(now + 114_000L, farm.endsAt());
+
+		Active ain = GameEventParser.parseMenuItem("[Aincraft]", List.of(
+				"Transport nach Aincraft", "", "Aktuelles Event (1:01:54):", "-50 Badluck (Tier 1)"), now).orElseThrow();
+		assertEquals(Type.LUCK, ain.type());
+		assertEquals(now + 3_714_000L, ain.endsAt());
+
+		assertFalse(GameEventParser.parseMenuItem("[Aincraft]", List.of("Aktuelles Event (01:54):", "+40% Fruchtiger Boden (Tier 2)"), now).isPresent());
+		assertFalse(GameEventParser.parseMenuItem("[Bauplan]", List.of("Aktuelles Event (01:54):", "+50% Coin (Tier 2)"), now).isPresent());
+	}
+
 	private static Active start(String text) {
 		return GameEventParser.parseStart(text, at(14, 0), ZONE).orElseThrow();
 	}

@@ -99,7 +99,7 @@ public final class GameEventTracker {
 		scanCooldown = SCAN_INTERVAL_TICKS;
 		try {
 			readSidebar(client);
-			readVoteMenu(client);
+			readMenus(client);
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not read event state", e);
 		}
@@ -115,8 +115,11 @@ public final class GameEventTracker {
 		}
 	}
 
-	/** Any open menu whose lore lists queue entries ("1. Münz-Event (T2) - ca. 14:00 Uhr"). */
-	private static synchronized void readVoteMenu(Minecraft client) {
+	/**
+	 * Any open menu: travel items ("[Aincraft]" with "Aktuelles Event (01:54):") give the running
+	 * event, lore lines like "1. Münz-Event (T2) - ca. 14:00 Uhr" the voted queue.
+	 */
+	private static synchronized void readMenus(Minecraft client) {
 		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
 			return;
 		}
@@ -128,9 +131,13 @@ public final class GameEventTracker {
 			if (lore == null) {
 				continue;
 			}
+			List<String> lines = new ArrayList<>();
 			for (Component line : lore.lines()) {
-				GameEventParser.parseQueueEntry(strip(line.getString()), now, ZoneId.systemDefault()).ifPresent(entries::add);
+				lines.add(strip(line.getString()));
+				GameEventParser.parseQueueEntry(lines.get(lines.size() - 1), now, ZoneId.systemDefault()).ifPresent(entries::add);
 			}
+			GameEventParser.parseMenuItem(strip(stack.getHoverName().getString()), lines, now)
+					.ifPresent(SCHEDULE::onObserved);
 		}
 		SCHEDULE.onMenuQueue(entries, now);
 	}

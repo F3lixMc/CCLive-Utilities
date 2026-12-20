@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +35,10 @@ public final class GameEventParser {
 	private static final Pattern QUEUE_ENTRY = Pattern.compile(
 			"^\\s*\\d+\\. (.+?) \\((?:T|Tier )?(\\d+)[^)]*\\) - (?:ca\\.|approx\\.) (\\d{1,2}):(\\d{2})(?: ?(AM|PM))?",
 			Pattern.CASE_INSENSITIVE);
+
+	/** Travel menu lore "Aktuelles Event (01:54):" with the time left as mm:ss or h:mm:ss. */
+	private static final Pattern MENU_CURRENT = Pattern.compile(
+			"(?:Aktuelles Event|Current event) \\((?:(\\d+):)?(\\d+):(\\d{2})\\)", Pattern.CASE_INSENSITIVE);
 
 	/** A start message may arrive a little late; its end time is never further back than this. */
 	private static final long END_TIME_TOLERANCE_MS = 10 * 60_000L;
@@ -114,6 +119,32 @@ public final class GameEventParser {
 		}
 		int value = Math.abs(Integer.parseInt(m.group(1)));
 		return Optional.of(new Active(match, Integer.parseInt(m.group(3)), value, nextFullHour(now, zone)));
+	}
+
+	/**
+	 * Running event from a travel menu item: name "[Aincraft]" or "[Farmzone]", lore with
+	 * "Aktuelles Event (01:54):" and the sidebar-style line "-50 Badluck (Tier 1)" after it.
+	 */
+	public static Optional<Active> parseMenuItem(String name, List<String> lore, long now) {
+		if (name == null || lore == null) {
+			return Optional.empty();
+		}
+		World world = World.byName(name.replace("[", "").replace("]", ""));
+		if (world == null) {
+			return Optional.empty();
+		}
+		for (int i = 0; i + 1 < lore.size(); i++) {
+			Matcher m = MENU_CURRENT.matcher(lore.get(i));
+			if (!m.find()) {
+				continue;
+			}
+			long hours = m.group(1) == null ? 0 : Long.parseLong(m.group(1));
+			long left = ((hours * 60 + Long.parseLong(m.group(2))) * 60 + Long.parseLong(m.group(3))) * 1000L;
+			Optional<Active> event = parseSidebar(lore.get(i + 1), world, now, ZoneId.systemDefault());
+			return event.filter(e -> e.world() == world)
+					.map(e -> new Active(e.type(), e.tier(), e.value(), now + left));
+		}
+		return Optional.empty();
 	}
 
 	/** Entry of the vote menu queue with its announced start. */
