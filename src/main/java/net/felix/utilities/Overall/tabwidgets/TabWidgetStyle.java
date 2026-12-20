@@ -18,14 +18,16 @@ public enum TabWidgetStyle {
 	private static final Pattern FRACTION = Pattern.compile(
 			"^([\\d.,]+)([a-zA-Z]*)\\s*/\\s*([\\d.,]+)([a-zA-Z]*)\\s*(.*)$");
 	private static final Pattern LEVEL = Pattern.compile("\\[(\\d+)]");
-	private static final Pattern PERCENT = Pattern.compile("\\[(\\d+(?:[.,]\\d+)?)%]");
 	private static final Pattern BOOST = Pattern.compile("^↑\\s*([\\d.,]+)%\\s*(.*)$");
 
 	/** Parsed "current / max" value; {@code ratio} is -1 when the units differ. */
 	public record Progress(String current, String max, double ratio, String rest, int level) {
 	}
 
-	/** Power crystal widget: level from the required XP, progress in percent (100 = level up ready). */
+	/**
+	 * Power crystal widget: level from the required XP, progress in percent. Above 100 the crystal
+	 * holds XP for further levels (same math as the MK widget); the server caps its own value at 100.
+	 */
 	public record Crystal(int level, double percent) {
 	}
 
@@ -79,10 +81,7 @@ public enum TabWidgetStyle {
 		long current = (long) number(p.current());
 		long required = (long) number(p.max());
 		int level = PowerCrystalLevelUtility.levelFromRequiredXp(required);
-		Matcher m = PERCENT.matcher(p.rest());
-		double percent = m.find() ? Double.parseDouble(m.group(1).replace(',', '.'))
-				: PowerCrystalLevelUtility.calculatePercent(current, required);
-		return new Crystal(level, percent);
+		return new Crystal(level, PowerCrystalLevelUtility.calculatePercent(current, required));
 	}
 
 	public static Boost boost(String line) {

@@ -92,7 +92,9 @@ class TabWidgetsTest {
 	@Test
 	void crystalTakesLevelFromRequiredXpAndPercentFromServer() {
 		TabWidgetStyle.Crystal zeit = TabWidgetStyle.crystal("Machtkristall der Zeit", "29796274896/39005629900 XP [76%]");
-		assertEquals(76.0, zeit.percent(), 1e-9);
+		assertEquals(29_796_274_896.0 / 39_005_629_900.0 * 100.0, zeit.percent(), 1e-6);
+		TabWidgetStyle.Crystal gier = TabWidgetStyle.crystal("Machtkristall der Gier", "79916425235/69453766050 XP [100%]");
+		assertTrue(gier.percent() > 100, "server caps at 100%, our value must not");
 		assertEquals(net.felix.utilities.Factory.mklevel.data.PowerCrystalLevelUtility.levelFromRequiredXp(39_005_629_900L),
 				zeit.level());
 		assertTrue(zeit.level() > 0);

@@ -325,7 +325,7 @@ public final class ModernTab {
 	}
 
 	private static String crystalPercentText(TabWidgetStyle.Crystal crystal) {
-		return "  " + Math.round(crystal.percent()) + "%";
+		return "  " + net.felix.utilities.Factory.mklevel.data.PowerCrystalLevelUtility.formatPercent(crystal.percent());
 	}
 
 	private static int cardHeight(Card c) {
