@@ -321,8 +321,12 @@ public final class ModernTab {
 
 	/** Square icon texture of {@code size} pixels; drawn at {@link #ICON_SIZE}. */
 	private record Icon(Identifier texture, int size) {
-		static Icon tab(String name) {
-			return new Icon(Identifier.fromNamespaceAndPath("cclive-utilities", "textures/tab/" + name + ".png"), 16);
+		/**
+		 * Texture of the Cactus Clicker server pack (minecraft:textures/custom/...). Players always
+		 * have it loaded there, and the modern tab only draws on Cactus Clicker.
+		 */
+		static Icon pack(String path) {
+			return new Icon(Identifier.withDefaultNamespace("textures/custom/" + path + ".png"), 16);
 		}
 
 		static Icon alert(Identifier texture) {
@@ -332,7 +336,7 @@ public final class ModernTab {
 
 	/**
 	 * Icon per widget title (German and English server titles). A new icon is one entry here;
-	 * capacities reuse the NPC alert icons, the rest comes from the Cactus Clicker pack.
+	 * capacities reuse the NPC alert icons, the rest comes from the Cactus Clicker server pack.
 	 */
 	private static final Map<String, Icon> ICONS = new HashMap<>();
 
@@ -350,20 +354,20 @@ public final class ModernTab {
 		icon(Icon.alert(AlertIcons.SEELEN_ICON), "Seelen Kapazität", "Soul Capacity");
 		icon(Icon.alert(AlertIcons.ESSENZEN_ICON), "Essenzen Kapazität", "Essence Capacity");
 		icon(Icon.alert(AlertIcons.RECYCLER_ICON), "Recycler Slot 1", "Recycler Slot 2", "Recycler Slot 3");
-		icon(Icon.tab("blacksmith"), "Schmiede Skill", "Blacksmith Skill");
-		icon(Icon.tab("mining"), "Bergbau", "Mining");
-		icon(Icon.tab("lumberjack"), "Holzfäller", "Lumberjack");
-		icon(Icon.tab("fishing"), "Angeln", "Fishing");
-		icon(Icon.tab("talent_point"), "Kosten Talentpunkt", "Talent point cost");
-		icon(Icon.tab("booster_block_yield"), "Blockertrag Booster", "Blockyield Booster");
-		icon(Icon.tab("booster_block_chance"), "Blockchance Booster", "Block Chance Booster");
-		icon(Icon.tab("booster_skill_xp"), "Fähigkeiten-XP Booster", "Skill-XP Booster");
-		icon(Icon.tab("booster_equipment_xp"), "Ausrüstungs-XP Booster", "Equipment-XP Booster");
-		icon(Icon.tab("booster_materials"), "Materialien Boost", "Material Booster");
-		icon(Icon.tab("booster_cactus"), "Kaktus Booster", "Cactus Booster");
-		icon(Icon.tab("booster_time"), "Zeit Booster", "Time Booster");
-		icon(Icon.tab("booster_souls"), "Seelen Booster", "Soul Booster");
-		icon(Icon.tab("booster_coins"), "Münz Booster", "Coin Booster");
+		icon(Icon.pack("icons/teleport/icon_blacksmith"), "Schmiede Skill", "Blacksmith Skill");
+		icon(Icon.pack("icons/gadgets/icon_gadget_booster_pick"), "Bergbau", "Mining");
+		icon(Icon.pack("icons/gadgets/icon_gadget_booster_axe"), "Holzfäller", "Lumberjack");
+		icon(Icon.pack("icons/cosmetics/equipment/icon_fishing_rod_active"), "Angeln", "Fishing");
+		icon(Icon.pack("icons/teleport/icon_soulroom"), "Kosten Talentpunkt", "Talent point cost");
+		icon(Icon.pack("boosters/icon_boost_resource_yield"), "Blockertrag Booster", "Blockyield Booster");
+		icon(Icon.pack("boosters/icon_boost_block_chance"), "Blockchance Booster", "Block Chance Booster");
+		icon(Icon.pack("boosters/icon_boost_skill_exp"), "Fähigkeiten-XP Booster", "Skill-XP Booster");
+		icon(Icon.pack("boosters/icon_boost_experience"), "Ausrüstungs-XP Booster", "Equipment-XP Booster");
+		icon(Icon.pack("boosters/icon_boost_materials"), "Materialien Boost", "Material Booster");
+		icon(Icon.pack("boosters/icon_boost_cactus_yield"), "Kaktus Booster", "Cactus Booster");
+		icon(Icon.pack("boosters/icon_boost_time"), "Zeit Booster", "Time Booster");
+		icon(Icon.pack("boosters/icon_boost_soul_yield"), "Seelen Booster", "Soul Booster");
+		icon(Icon.pack("boosters/icon_boost_coins"), "Münz Booster", "Coin Booster");
 	}
 
 	/** Icon of a card, or null. Power crystals use their own texture per crystal. */
