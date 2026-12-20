@@ -44,12 +44,6 @@ public abstract class PlayerListHudMixin {
         }
     }
     
-    /** Remembers whether the footer names a Cactus Clicker server. */
-    @Inject(method = "setFooter", at = @At("TAIL"))
-    private void cclive$rememberServer(Component footer, CallbackInfo ci) {
-        net.felix.utilities.Other.server.ServerConnectionGate.onTabFooter(footer);
-    }
-
     /**
      * Render icon after the player name text (right side).
      * This uses the renderLatencyIcon method as a hook point and calculates position from name width.
