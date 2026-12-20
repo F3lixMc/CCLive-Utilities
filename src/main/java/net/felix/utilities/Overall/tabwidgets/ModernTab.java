@@ -13,7 +13,6 @@ import net.felix.utilities.Overall.events.GameEvent;
 import net.felix.utilities.Overall.customtextures.CustomItemModelUtility;
 import net.felix.utilities.Overall.customtextures.PowerCrystalCatalog;
 import net.felix.utilities.Overall.events.GameEventTracker;
-import net.felix.utilities.Overall.npcalerts.overlay.AlertIcons;
 import net.felix.utilities.Overall.tabwidgets.TabWidgets.Widget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -329,14 +328,11 @@ public final class ModernTab {
 			return new Icon(Identifier.withDefaultNamespace("textures/custom/" + path + ".png"), 16);
 		}
 
-		static Icon alert(Identifier texture) {
-			return new Icon(texture, 64);
-		}
 	}
 
 	/**
-	 * Icon per widget title (German and English server titles). A new icon is one entry here;
-	 * capacities reuse the NPC alert icons, the rest comes from the Cactus Clicker server pack.
+	 * Icon per widget title (German and English server titles), all from the Cactus Clicker server
+	 * pack. A new icon is one entry here.
 	 */
 	private static final Map<String, Icon> ICONS = new HashMap<>();
 
@@ -347,13 +343,13 @@ public final class ModernTab {
 	}
 
 	static {
-		icon(Icon.alert(AlertIcons.FORSCHUNG_ICON), "Forschung", "Research");
-		icon(Icon.alert(AlertIcons.AMBOSS_ICON), "Amboss Kapazität", "Anvil capacity");
-		icon(Icon.alert(AlertIcons.SCHMELZOFEN_ICON), "Schmelzofen Kapazität", "Furnace Capacity");
-		icon(Icon.alert(AlertIcons.JAEGER_ICON), "Jäger Kapazität", "Hunter capacity");
-		icon(Icon.alert(AlertIcons.SEELEN_ICON), "Seelen Kapazität", "Soul Capacity");
-		icon(Icon.alert(AlertIcons.ESSENZEN_ICON), "Essenzen Kapazität", "Essence Capacity");
-		icon(Icon.alert(AlertIcons.RECYCLER_ICON), "Recycler Slot 1", "Recycler Slot 2", "Recycler Slot 3");
+		icon(Icon.pack("icons/menu/icon_research"), "Forschung", "Research");
+		icon(Icon.pack("icons/modifier/icon_modifier_anvilcapacity"), "Amboss Kapazität", "Anvil capacity");
+		icon(Icon.pack("icons/modifier/icon_modifier_furnacecapacity"), "Schmelzofen Kapazität", "Furnace Capacity");
+		icon(Icon.pack("icons/modifier/icon_modifier_bowdamage"), "Jäger Kapazität", "Hunter capacity");
+		icon(Icon.pack("icons/modifier/icon_modifier_soulsyield"), "Seelen Kapazität", "Soul Capacity");
+		icon(Icon.pack("icons/menu/icon_essence_bag"), "Essenzen Kapazität", "Essence Capacity");
+		icon(Icon.pack("icons/recycler/icon_recycler_container"), "Recycler Slot 1", "Recycler Slot 2", "Recycler Slot 3");
 		icon(Icon.pack("icons/teleport/icon_blacksmith"), "Schmiede Skill", "Blacksmith Skill");
 		icon(Icon.pack("icons/gadgets/icon_gadget_booster_pick"), "Bergbau", "Mining");
 		icon(Icon.pack("icons/gadgets/icon_gadget_booster_axe"), "Holzfäller", "Lumberjack");
