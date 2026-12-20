@@ -128,6 +128,11 @@ public class CCLiveCommands {
                         .executes(CCLiveCommands::openIgnoreList))))
             .then(literal("chatrules")
                 .executes(CCLiveCommands::openChatRules))
+            .then(literal("tabdump")
+                .executes(context -> {
+                    context.getSource().sendFeedback(Component.literal("§7[Tab] " + net.felix.utilities.Overall.tabwidgets.ModernTab.dump(net.minecraft.client.Minecraft.getInstance())));
+                    return 1;
+                }))
             .then(literal("MKs")
                 .executes(CCLiveCommands::openMkOverview))
             .then(literal("report")

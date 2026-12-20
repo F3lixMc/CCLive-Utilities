@@ -24,6 +24,25 @@ public abstract class PlayerListHudMixin {
     @Shadow
     @Final
     private Minecraft minecraft;
+
+    @Shadow
+    private Component header;
+
+    @Shadow
+    private Component footer;
+
+    @Shadow
+    protected abstract java.util.List<PlayerInfo> getPlayerInfos();
+
+    /** Draws the Cactus Clicker widgets as cards; vanilla runs when the modern tab declines. */
+    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
+    private void cclive$modernTab(GuiGraphicsExtractor context, int screenWidth,
+            net.minecraft.world.scores.Scoreboard scoreboard, net.minecraft.world.scores.Objective objective,
+            CallbackInfo ci) {
+        if (net.felix.utilities.Overall.tabwidgets.ModernTab.render(context, screenWidth, getPlayerInfos(), header, footer)) {
+            ci.cancel();
+        }
+    }
     
     /**
      * Render icon after the player name text (right side).

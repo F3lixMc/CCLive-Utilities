@@ -1225,6 +1225,13 @@ public class CCLiveUtilitiesConfig {
     @SerialEntry
     public float eventFarmzoneScale = 1.0f;
 
+    // Modern tab list: Cactus Clicker widgets as cards
+    @SerialEntry
+    public boolean modernTabEnabled = true;
+
+    @SerialEntry
+    public boolean modernTabShowEvents = true;
+
     // Essence farm planner (best waves for the selected power crystals)
     @SerialEntry
     public boolean essenceFarmEnabled = true;
@@ -2101,6 +2108,24 @@ public class CCLiveUtilitiesConfig {
                 .build();
     }
 
+    private static OptionGroup buildModernTabGroup() {
+        return OptionGroup.createBuilder()
+                .name(Component.literal("Tab-Liste"))
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Moderne Tab-Liste"))
+                        .description(OptionDescription.of(Component.literal("Zeigt die Kaktus Klicker Widgets im Tab als Karten mit Fortschrittsbalken an")))
+                        .binding(true, () -> HANDLER.instance().modernTabEnabled, newVal -> HANDLER.instance().modernTabEnabled = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .option(Option.<Boolean>createBuilder()
+                        .name(Component.literal("Events im Tab"))
+                        .description(OptionDescription.of(Component.literal("Zeigt das Aincraft und Farmzone Event als eigene Karten in der Tab-Liste an")))
+                        .binding(true, () -> HANDLER.instance().modernTabShowEvents, newVal -> HANDLER.instance().modernTabShowEvents = newVal)
+                        .controller(TickBoxControllerBuilder::create)
+                        .build())
+                .build();
+    }
+
     public static Screen createConfigScreen(Screen parent) {
         // Beim erneuten Öffnen Availability an aktuellen Config-Stand anpassen
         dataTrackingUiBuilt = false;
@@ -2299,6 +2324,7 @@ public class CCLiveUtilitiesConfig {
                                 .build())
                         .group(buildF6MenuGroup())
                         .group(buildEventsGroup())
+                        .group(buildModernTabGroup())
                         .build())
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Fabrik"))

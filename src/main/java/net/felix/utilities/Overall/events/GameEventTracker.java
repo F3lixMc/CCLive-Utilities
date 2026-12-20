@@ -166,7 +166,7 @@ public final class GameEventTracker {
 		if (active == null) {
 			rows.add(Row.text("Kein Event bekannt", COLOR_MUTED, "", 0));
 		} else {
-			rows.add(Row.text(active.type().displayName() + " T" + active.tier(), COLOR_TEXT, "", 0));
+			rows.add(Row.text(label(active), COLOR_TEXT, "", 0));
 			String effect = active.type().effect(active.value());
 			if (!effect.isEmpty()) {
 				rows.add(Row.text(effect, COLOR_MUTED, "", 0));
@@ -175,15 +175,25 @@ public final class GameEventTracker {
 		}
 		if (CCLiveUtilitiesConfig.HANDLER.instance().eventWidgetShowQueue) {
 			for (Upcoming u : upcoming(world)) {
-				String time = Instant.ofEpochMilli(u.startsAt()).atZone(ZoneId.systemDefault()).format(CLOCK);
-				rows.add(Row.text((u.exact() ? "" : "~") + time + "  " + u.type().displayName() + " T" + u.tier(),
-						COLOR_TEXT, "gevotet", world.color));
+				rows.add(Row.text(label(u), COLOR_TEXT, "gevotet", world.color));
 			}
 		}
 		return rows;
 	}
 
-	static String remaining(long ms) {
+	/** "Portal-Event T2". */
+	public static String label(Active active) {
+		return active.type().displayName() + " T" + active.tier();
+	}
+
+	/** "14:00 Münz-Event T2"; "~" marks a start we estimated from chat. */
+	public static String label(Upcoming upcoming) {
+		String time = Instant.ofEpochMilli(upcoming.startsAt()).atZone(ZoneId.systemDefault()).format(CLOCK);
+		return (upcoming.exact() ? "" : "~") + time + " " + upcoming.type().displayName() + " T" + upcoming.tier();
+	}
+
+	/** Remaining time such as "23 min" or "1 h 5 min". */
+	public static String remaining(long ms) {
 		long minutes = Math.max(0, ms) / 60_000L;
 		if (minutes < 1) {
 			return "<1 min";
