@@ -1205,10 +1205,10 @@ public class CCLiveUtilitiesConfig {
 
     // Server events (Aincraft and Farmzone): one widget per world
     @SerialEntry
-    public boolean eventAincraftWidget = true;
+    public boolean eventAincraftWidget = false;
 
     @SerialEntry
-    public boolean eventFarmzoneWidget = true;
+    public boolean eventFarmzoneWidget = false;
 
     @SerialEntry
     public boolean eventWidgetShowQueue = true;
@@ -2096,13 +2096,13 @@ public class CCLiveUtilitiesConfig {
                 .option(Option.<Boolean>createBuilder()
                         .name(Component.literal("Aincraft Event Widget"))
                         .description(OptionDescription.of(Component.literal("Zeigt das laufende Aincraft Event mit Restzeit an")))
-                        .binding(true, () -> HANDLER.instance().eventAincraftWidget, newVal -> HANDLER.instance().eventAincraftWidget = newVal)
+                        .binding(false, () -> HANDLER.instance().eventAincraftWidget, newVal -> HANDLER.instance().eventAincraftWidget = newVal)
                         .controller(TickBoxControllerBuilder::create)
                         .build())
                 .option(Option.<Boolean>createBuilder()
                         .name(Component.literal("Farmzone Event Widget"))
                         .description(OptionDescription.of(Component.literal("Zeigt das laufende Farmzone Event mit Restzeit an")))
-                        .binding(true, () -> HANDLER.instance().eventFarmzoneWidget, newVal -> HANDLER.instance().eventFarmzoneWidget = newVal)
+                        .binding(false, () -> HANDLER.instance().eventFarmzoneWidget, newVal -> HANDLER.instance().eventFarmzoneWidget = newVal)
                         .controller(TickBoxControllerBuilder::create)
                         .build())
                 .option(Option.<Boolean>createBuilder()
