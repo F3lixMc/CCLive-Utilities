@@ -251,7 +251,7 @@ public final class GameEventTracker {
 		for (World world : World.values()) {
 			Widget widget = new Widget(world);
 			if (widget.isConfigEnabled()) {
-				draw(context, world, widget.getX(), widget.getY(), widget.scale());
+				draw(context, world, widget.getX(), widget.getY(), widget.getScale());
 			}
 		}
 	}
@@ -281,7 +281,8 @@ public final class GameEventTracker {
 			return world == World.AINCRAFT ? c.eventAincraftY : c.eventFarmzoneY;
 		}
 
-		float scale() {
+		/** Public so it also implements getScale/setScale where DraggableOverlay declares them. */
+		public float getScale() {
 			CCLiveUtilitiesConfig c = CCLiveUtilitiesConfig.HANDLER.instance();
 			float s = world == World.AINCRAFT ? c.eventAincraftScale : c.eventFarmzoneScale;
 			return s <= 0f ? 1f : s;
@@ -289,12 +290,12 @@ public final class GameEventTracker {
 
 		@Override
 		public int getWidth() {
-			return Math.round(unscaledWidth(rows(world), Minecraft.getInstance().font) * scale());
+			return Math.round(unscaledWidth(rows(world), Minecraft.getInstance().font) * getScale());
 		}
 
 		@Override
 		public int getHeight() {
-			return Math.round(unscaledHeight(rows(world)) * scale());
+			return Math.round(unscaledHeight(rows(world)) * getScale());
 		}
 
 		@Override
@@ -317,7 +318,7 @@ public final class GameEventTracker {
 			setScale(s);
 		}
 
-		private void setScale(float s) {
+		public void setScale(float s) {
 			CCLiveUtilitiesConfig c = CCLiveUtilitiesConfig.HANDLER.instance();
 			if (world == World.AINCRAFT) {
 				c.eventAincraftScale = s;
@@ -328,7 +329,7 @@ public final class GameEventTracker {
 
 		@Override
 		public void renderInEditMode(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-			draw(context, world, getX(), getY(), scale());
+			draw(context, world, getX(), getY(), getScale());
 			context.outline(getX(), getY(), getWidth(), getHeight(), 0xFFFF0000);
 		}
 
