@@ -8,12 +8,15 @@ import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Other.server.ServerConnectionGate;
 import net.felix.utilities.Overall.events.GameEvent;
+import net.felix.utilities.Overall.customtextures.CustomItemModelUtility;
+import net.felix.utilities.Overall.customtextures.PowerCrystalCatalog;
 import net.felix.utilities.Overall.events.GameEventTracker;
 import net.felix.utilities.Overall.tabwidgets.TabWidgets.Widget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.GameType;
@@ -41,6 +44,8 @@ public final class ModernTab {
 	private static final int MAX_CARD_WIDTH = 260;
 	/** Space between a card title and its right-aligned badge (level, remaining time). */
 	private static final int TITLE_GAP = 8;
+	private static final int ICON_SIZE = 16;
+	private static final int ICON_GAP = 4;
 
 	private static final int PANEL = 0xB00B0E12;
 	private static final int CARD = 0xC01A2029;
@@ -263,6 +268,12 @@ public final class ModernTab {
 
 	/** Width of everything the card draws, with the same texts {@link #drawCard} uses. */
 	private static int cardWidth(Font font, Card c) {
+		TabWidgetStyle.Crystal crystal = crystal(c);
+		if (crystal != null) {
+			int text = Math.max(font.width(c.title()),
+					font.width(crystalLevelText(crystal) + crystalPercentText(crystal)));
+			return ICON_SIZE + ICON_GAP + text + PAD * 2 + 3;
+		}
 		int w = font.width(c.title());
 		if (c.event() != null) {
 			GameEvent.Active active = GameEventTracker.current(c.event());
@@ -304,7 +315,23 @@ public final class ModernTab {
 		return "↑ " + b.percent() + "%" + (b.rest().isEmpty() ? "" : " " + b.rest());
 	}
 
+	/** Crystal data when the card is a power crystal widget, else null. */
+	private static TabWidgetStyle.Crystal crystal(Card c) {
+		return c.event() != null || c.lines().isEmpty() ? null : TabWidgetStyle.crystal(c.title(), c.lines().get(0));
+	}
+
+	private static String crystalLevelText(TabWidgetStyle.Crystal crystal) {
+		return crystal.level() > 0 ? "Level " + crystal.level() : "Level ?";
+	}
+
+	private static String crystalPercentText(TabWidgetStyle.Crystal crystal) {
+		return "  " + Math.round(crystal.percent()) + "%";
+	}
+
 	private static int cardHeight(Card c) {
+		if (crystal(c) != null) {
+			return PAD + LINE + LINE + BAR + 2 + PAD - 1;
+		}
 		int lines = c.event() != null ? eventLines(c).size() : c.lines().size();
 		boolean bar = c.event() != null ? GameEventTracker.current(c.event()) != null
 				: c.lines().stream().anyMatch(l -> ratio(l) >= 0);
@@ -323,6 +350,11 @@ public final class ModernTab {
 		context.fill(x, y, x + 2, y + height, accent);
 		int tx = x + PAD + 1;
 		int ty = y + PAD;
+		TabWidgetStyle.Crystal crystal = crystal(c);
+		if (crystal != null) {
+			drawCrystal(context, font, c, crystal, tx, ty, width);
+			return;
+		}
 		context.text(font, Component.literal(c.title()), tx, ty, c.event() != null ? accent : TITLE, true);
 		if (c.event() != null) {
 			drawEvent(context, font, c, x, ty, width);
@@ -358,6 +390,24 @@ public final class ModernTab {
 		if (barRatio >= 0) {
 			drawBar(context, tx, ty + 1, width - PAD * 2 - 1, barRatio, barRatio >= 1 ? FULL : ACCENT);
 		}
+	}
+
+	/** Power crystal: icon, name, level and progress to the next level; the raw XP stay hidden. */
+	private static void drawCrystal(GuiGraphicsExtractor context, Font font, Card c, TabWidgetStyle.Crystal crystal,
+			int tx, int ty, int width) {
+		String key = PowerCrystalCatalog.matchName(c.title());
+		if (key != null) {
+			context.blit(RenderPipelines.GUI_TEXTURED, CustomItemModelUtility.powerCrystalTexture(key), tx, ty + 2,
+					0.0f, 0.0f, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+		}
+		int textX = tx + ICON_SIZE + ICON_GAP;
+		context.text(font, Component.literal(c.title()), textX, ty, TITLE, true);
+		String level = crystalLevelText(crystal);
+		boolean ready = crystal.percent() >= 100;
+		context.text(font, Component.literal(level), textX, ty + LINE, LEVEL, true);
+		context.text(font, Component.literal(crystalPercentText(crystal)), textX + font.width(level), ty + LINE,
+				ready ? GOOD : MUTED, true);
+		drawBar(context, tx, ty + LINE * 2 + 1, width - PAD * 2 - 1, crystal.percent() / 100.0, ready ? GOOD : LEVEL);
 	}
 
 	private static void drawEvent(GuiGraphicsExtractor context, Font font, Card c, int x, int titleY, int width) {

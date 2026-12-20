@@ -2,6 +2,7 @@ package net.felix.utilities.Overall.tabwidgets;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.felix.utilities.Factory.mklevel.data.PowerCrystalLevelUtility;
 
 /**
  * How a widget value is shown. A new look is one constant plus its case in the renderer;
@@ -17,10 +18,15 @@ public enum TabWidgetStyle {
 	private static final Pattern FRACTION = Pattern.compile(
 			"^([\\d.,]+)([a-zA-Z]*)\\s*/\\s*([\\d.,]+)([a-zA-Z]*)\\s*(.*)$");
 	private static final Pattern LEVEL = Pattern.compile("\\[(\\d+)]");
+	private static final Pattern PERCENT = Pattern.compile("\\[(\\d+(?:[.,]\\d+)?)%]");
 	private static final Pattern BOOST = Pattern.compile("^↑\\s*([\\d.,]+)%\\s*(.*)$");
 
 	/** Parsed "current / max" value; {@code ratio} is -1 when the units differ. */
 	public record Progress(String current, String max, double ratio, String rest, int level) {
+	}
+
+	/** Power crystal widget: level from the required XP, progress in percent (100 = level up ready). */
+	public record Crystal(int level, double percent) {
 	}
 
 	/** Parsed booster value. */
@@ -59,6 +65,24 @@ public enum TabWidgetStyle {
 			ratio = current / max;
 		}
 		return new Progress(m.group(1) + m.group(2), m.group(3) + m.group(4), ratio, rest, level);
+	}
+
+	/** Crystal data for a "[Machtkristall der Gier]" widget with "79916425235/69453766050 XP [100%]". */
+	public static Crystal crystal(String title, String line) {
+		if (title == null || !(title.startsWith("Machtkristall ") || title.startsWith("Power Crystal "))) {
+			return null;
+		}
+		Progress p = progress(line);
+		if (p == null) {
+			return null;
+		}
+		long current = (long) number(p.current());
+		long required = (long) number(p.max());
+		int level = PowerCrystalLevelUtility.levelFromRequiredXp(required);
+		Matcher m = PERCENT.matcher(p.rest());
+		double percent = m.find() ? Double.parseDouble(m.group(1).replace(',', '.'))
+				: PowerCrystalLevelUtility.calculatePercent(current, required);
+		return new Crystal(level, percent);
 	}
 
 	public static Boost boost(String line) {

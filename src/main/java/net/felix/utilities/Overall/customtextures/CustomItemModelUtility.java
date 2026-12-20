@@ -56,6 +56,11 @@ public final class CustomItemModelUtility {
 	}
 
 	/** Raw texture file of a charm fragment, for direct blits (fragment drop animation). */
+	/** 16x16 texture of a power crystal, key from {@link PowerCrystalCatalog#matchName}. */
+	public static Identifier powerCrystalTexture(String key) {
+		return Identifier.fromNamespaceAndPath(NAMESPACE, "textures/item/powercrystal/" + key + ".png");
+	}
+
 	public static Identifier fragmentTexture(String key) {
 		return Identifier.fromNamespaceAndPath(NAMESPACE, "textures/item/charm/fragment/" + key + ".png");
 	}

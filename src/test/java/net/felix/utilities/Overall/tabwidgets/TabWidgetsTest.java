@@ -90,6 +90,17 @@ class TabWidgetsTest {
 	}
 
 	@Test
+	void crystalTakesLevelFromRequiredXpAndPercentFromServer() {
+		TabWidgetStyle.Crystal zeit = TabWidgetStyle.crystal("Machtkristall der Zeit", "29796274896/39005629900 XP [76%]");
+		assertEquals(76.0, zeit.percent(), 1e-9);
+		assertEquals(net.felix.utilities.Factory.mklevel.data.PowerCrystalLevelUtility.levelFromRequiredXp(39_005_629_900L),
+				zeit.level());
+		assertTrue(zeit.level() > 0);
+		assertNull(TabWidgetStyle.crystal("Bergbau", "46,392,029 / 85,245,159 [38]"));
+		assertNull(TabWidgetStyle.crystal("Kein Machtkristall ausgewählt", ""));
+	}
+
+	@Test
 	void boosterIsActiveOnlyAboveZero() {
 		assertFalse(TabWidgetStyle.boost("↑ 0%").active());
 		TabWidgetStyle.Boost active = TabWidgetStyle.boost("↑ 25% [F3lix 12:00]");
