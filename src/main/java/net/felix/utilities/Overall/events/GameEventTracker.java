@@ -14,6 +14,7 @@ import net.felix.utilities.Farmworld.collections.tracker.CollectionTracker;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Other.hud.HudOverlayVisibility;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Other.server.ServerConnectionGate;
 import net.felix.utilities.Overall.events.GameEvent.Active;
 import net.felix.utilities.Overall.events.GameEvent.Upcoming;
 import net.felix.utilities.Overall.events.GameEvent.World;
@@ -244,6 +245,7 @@ public final class GameEventTracker {
 	private static void onHudRender(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
 		Minecraft client = Minecraft.getInstance();
 		if (client == null || client.player == null || !CCLiveUtilitiesConfig.isModRuntimeEnabled()
+				|| !ServerConnectionGate.isOnCactusClicker()
 				|| !HudOverlayVisibility.shouldRenderWorldHudOverlays()
 				|| KeyBindingUtility.isPlayerListKeyPressed() || client.gui.hud.isHidden()) {
 			return;
@@ -340,7 +342,7 @@ public final class GameEventTracker {
 
 		@Override
 		public boolean isEnabled() {
-			return CCLiveUtilitiesConfig.isModRuntimeEnabled() && isConfigEnabled();
+			return CCLiveUtilitiesConfig.isModRuntimeEnabled() && ServerConnectionGate.isOnCactusClicker() && isConfigEnabled();
 		}
 
 		@Override
