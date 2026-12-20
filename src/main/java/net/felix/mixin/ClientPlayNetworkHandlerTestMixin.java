@@ -27,6 +27,7 @@ public abstract class ClientPlayNetworkHandlerTestMixin {
     @Inject(method = "handleTabListCustomisation", at = @At("TAIL"))
     private void cclive$tabListTexts(net.minecraft.network.protocol.game.ClientboundTabListPacket packet, CallbackInfo ci) {
         net.felix.utilities.Other.server.ServerConnectionGate.onTabFooter(packet.footer());
+        net.felix.utilities.Overall.tabwidgets.ModernTab.onTabTexts(packet.header(), packet.footer());
     }
 
     /**

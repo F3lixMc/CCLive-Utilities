@@ -61,6 +61,8 @@ public final class ModernTab {
 			})
 			.thenComparing(p -> p.getProfile().name(), String::compareToIgnoreCase);
 
+	private static volatile Component header;
+	private static volatile Component footer;
 	private static boolean initialized;
 	private static boolean labyModHintShown;
 
@@ -116,15 +118,30 @@ public final class ModernTab {
 	private record Card(String title, int column, List<Component> styled, List<String> lines, GameEvent.World event) {
 	}
 
+	/** Header and footer as the server last sent them (tab list packet). */
+	public static void onTabTexts(Component newHeader, Component newFooter) {
+		header = newHeader;
+		footer = newFooter;
+	}
+
+	/** Entries in tab order, cut to the 80 vanilla shows; the real players come after the widgets. */
+	static List<PlayerInfo> tabEntries(Minecraft client) {
+		if (client == null || client.getConnection() == null) {
+			return List.of();
+		}
+		List<PlayerInfo> infos = new ArrayList<>(client.getConnection().getListedOnlinePlayers());
+		infos.sort(TAB_ORDER);
+		return infos.size() > MAX_TAB_ENTRIES ? new ArrayList<>(infos.subList(0, MAX_TAB_ENTRIES)) : infos;
+	}
+
 	/** Draws the whole tab; false when vanilla should draw instead. */
-	public static boolean render(GuiGraphicsExtractor context, int screenWidth, List<PlayerInfo> infos,
-			Component header, Component footer) {
+	public static boolean render(GuiGraphicsExtractor context, int screenWidth, Minecraft client) {
 		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
-		if (!config.modernTabEnabled || !CCLiveUtilitiesConfig.isModRuntimeEnabled() || infos == null) {
+		if (!config.modernTabEnabled || !CCLiveUtilitiesConfig.isModRuntimeEnabled()) {
 			return false;
 		}
 		try {
-			List<Card> cards = cards(infos, config.modernTabShowEvents);
+			List<Card> cards = cards(tabEntries(client), config.modernTabShowEvents);
 			if (cards.stream().noneMatch(c -> c.event() == null)) {
 				return false;
 			}
@@ -367,12 +384,7 @@ public final class ModernTab {
 		if (client == null || client.getConnection() == null) {
 			return "Nicht verbunden.";
 		}
-		List<PlayerInfo> infos = new ArrayList<>(client.getConnection().getListedOnlinePlayers());
-		infos.sort(TAB_ORDER);
-		if (infos.size() > MAX_TAB_ENTRIES) {
-			// Vanilla shows only the first 80 entries; the real players come after the widgets.
-			infos = new ArrayList<>(infos.subList(0, MAX_TAB_ENTRIES));
-		}
+		List<PlayerInfo> infos = tabEntries(client);
 		List<String> rows = new ArrayList<>();
 		LOGGER.info("[TabDump] {} entries", infos.size());
 		for (int i = 0; i < infos.size(); i++) {
