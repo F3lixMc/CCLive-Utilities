@@ -369,6 +369,16 @@ public final class GameEventTracker {
 		}
 
 		@Override
+		public void setConfigEnabled(boolean enabled) {
+			CCLiveUtilitiesConfig c = CCLiveUtilitiesConfig.HANDLER.instance();
+			if (world == World.AINCRAFT) {
+				c.eventAincraftWidget = enabled;
+			} else {
+				c.eventFarmzoneWidget = enabled;
+			}
+		}
+
+		@Override
 		public void resetToDefault() {
 			setPosition(8, world == World.AINCRAFT ? 120 : 165);
 			setScale(1f);

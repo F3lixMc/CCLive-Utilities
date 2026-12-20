@@ -126,6 +126,13 @@ public interface DraggableOverlay {
     }
 
     /**
+     * Sets the config flag behind {@link #isConfigEnabled()} when the F6 editor toggles the overlay.
+     * Overlays without their own branch in the editor override this; the default does nothing.
+     */
+    default void setConfigEnabled(boolean enabled) {
+    }
+
+    /**
      * Sichtbar und treffbar im F6-Editor. Die Overlay-Liste nutzt weiterhin {@link #isConfigEnabled()}.
      */
     default boolean isDrawnInEditor() {
