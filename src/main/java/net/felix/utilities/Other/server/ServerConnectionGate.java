@@ -41,6 +41,8 @@ public final class ServerConnectionGate {
     private static boolean initialized;
     private static volatile MatchState cachedState = MatchState.UNKNOWN;
     private static volatile String cachedRawAddress = "";
+    /** True while the tab footer names a Cactus Clicker server ("Aktueller Server - cactusclicker-..."). */
+    private static volatile boolean onCactusClicker;
 
     private ServerConnectionGate() {
     }
@@ -56,8 +58,19 @@ public final class ServerConnectionGate {
             client.execute(() -> {
                 cachedState = MatchState.DISALLOWED;
                 cachedRawAddress = "";
+                onCactusClicker = false;
             }));
         refresh();
+    }
+
+    /** Called whenever the server sends a new tab footer; it names the current sub-server. */
+    public static void onTabFooter(net.minecraft.network.chat.Component footer) {
+        onCactusClicker = footer != null && footer.getString().toLowerCase(java.util.Locale.ROOT).contains("cactusclicker");
+    }
+
+    /** True on a Cactus Clicker sub-server of PlayLegend (not in the lobby or other modes). */
+    public static boolean isOnCactusClicker() {
+        return onCactusClicker && areFeaturesAllowed();
     }
 
     public static void refresh() {
