@@ -32,9 +32,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Remembers how much each material still yields in the recycler this month ("Verfallsrate").
- * Flow: the material clicked in "Material auswählen" and the right value of "Verfallsrate" in
- * "Materialien Anzahl" are kept as pending; only the chat confirmation
- * "You have added N X to the recycler slot K." stores the value. "Mob-Materialien" tooltips show it.
+ * Flow: the material clicked in the selection menu ("Materialien" behind a pack glyph, formerly
+ * "Material auswählen") and the right value of "Verfallsrate" in "Materialien Anzahl" are kept as pending;
+ * only the chat confirmation "You have added N X to the recycler slot K." stores the value.
+ * Tooltips in the selection menu and in "Mob-Materialien" show it.
  */
 public final class RecyclerDecay {
 
@@ -42,7 +43,10 @@ public final class RecyclerDecay {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String FILE = "recycler-decay.json";
 
-	static final String SELECT_TITLE = "Material auswählen";
+	/** Old title of the selection menu. */
+	static final String SELECT_TITLE_OLD = "Material auswählen";
+	/** Current title of the selection menu once the pack glyphs are removed. */
+	static final String SELECT_TITLE = "Materialien";
 	static final String AMOUNT_TITLE = "Materialien Anzahl";
 	static final String OVERVIEW_TITLE = "Mob-Materialien";
 	/** A pending value older than this no longer belongs to the confirmation. */
@@ -75,7 +79,7 @@ public final class RecyclerDecay {
 				onChat(message.getString());
 			}
 		});
-		ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> decorateTooltip(lines));
+		ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> decorateTooltip(stack, lines));
 	}
 
 	// ---- pure parsing ----
@@ -119,6 +123,22 @@ public final class RecyclerDecay {
 			return Optional.of(new Decay(values.get(0), arrow ? values.get(values.size() - 1) : Double.NaN));
 		}
 		return Optional.empty();
+	}
+
+	/**
+	 * Whether a menu title is the material selection: "Materialien" behind a pack glyph, or the old title.
+	 * "Mob-Materialien" and "Materialien Anzahl" are not.
+	 */
+	static boolean isSelectTitle(String title) {
+		if (title == null) {
+			return false;
+		}
+		String clean = title.replaceAll("§.", "");
+		if (clean.contains(SELECT_TITLE_OLD)) {
+			return true;
+		}
+		// Pack glyphs are CJK code points; keep only Latin letters, spaces and dashes.
+		return clean.replaceAll("[^\\p{IsLatin}\\s-]", "").trim().equals(SELECT_TITLE);
 	}
 
 	/** Material name of a "Wardenpanzer (24963)" line in the overview, or null. */
@@ -172,7 +192,7 @@ public final class RecyclerDecay {
 		if (screen == null || hovered == null || !hovered.hasItem() || !enabled()) {
 			return;
 		}
-		if (screen.getTitle().getString().contains(SELECT_TITLE)) {
+		if (isSelectTitle(screen.getTitle().getString())) {
 			selectedMaterial = hovered.getItem().getHoverName().getString().trim();
 			pendingPercent = Double.NaN;
 		}
@@ -235,23 +255,36 @@ public final class RecyclerDecay {
 		save();
 	}
 
-	private static void decorateTooltip(List<Component> lines) {
+	private static void decorateTooltip(ItemStack stack, List<Component> lines) {
 		Minecraft client = Minecraft.getInstance();
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !enabled()
-				|| !screen.getTitle().getString().contains(OVERVIEW_TITLE)) {
+		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !enabled() || lines.isEmpty()) {
+			return;
+		}
+		String title = screen.getTitle().getString();
+		if (isSelectTitle(title)) {
+			// Selection menu: one material per item, the percentage goes behind its name.
+			if (stack != null && !stack.isEmpty()) {
+				appendPercent(lines, 0, stack.getHoverName().getString().trim());
+			}
+			return;
+		}
+		if (!title.contains(OVERVIEW_TITLE)) {
 			return;
 		}
 		for (int i = 0; i < lines.size(); i++) {
 			String material = parseOverviewMaterial(lines.get(i).getString());
-			if (material == null) {
-				continue;
+			if (material != null) {
+				appendPercent(lines, i, material);
 			}
-			double percent = remainingPercent(material);
-			MutableComponent line = lines.get(i).copy();
-			line.append(Component.literal(" " + formatPercent(percent))
-					.setStyle(Style.EMPTY.withColor(colorFor(percent)).withItalic(false)));
-			lines.set(i, line);
 		}
+	}
+
+	private static void appendPercent(List<Component> lines, int index, String material) {
+		double percent = remainingPercent(material);
+		MutableComponent line = lines.get(index).copy();
+		line.append(Component.literal(" " + formatPercent(percent))
+				.setStyle(Style.EMPTY.withColor(colorFor(percent)).withItalic(false)));
+		lines.set(index, line);
 	}
 
 	private static List<String> loreOf(ItemStack stack) {

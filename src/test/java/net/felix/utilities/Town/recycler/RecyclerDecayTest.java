@@ -41,6 +41,15 @@ class RecyclerDecayTest {
 	}
 
 	@Test
+	void selectionMenuIsRecognizedBehindPackGlyphs() {
+		assertTrue(RecyclerDecay.isSelectTitle("§f\u3505\u34e9\u3509\u3507\u3506\u34fe\u3518§rMaterialien"));
+		assertTrue(RecyclerDecay.isSelectTitle("Material auswählen"));
+		assertFalse(RecyclerDecay.isSelectTitle("§fMaterialien Anzahl"));
+		assertFalse(RecyclerDecay.isSelectTitle("Mob-Materialien"));
+		assertFalse(RecyclerDecay.isSelectTitle(null));
+	}
+
+	@Test
 	void percentColorsFollowTheSteps() {
 		assertEquals(0x55FF55, RecyclerDecay.colorFor(100.0));
 		assertEquals(0xFFFF55, RecyclerDecay.colorFor(50.0));
