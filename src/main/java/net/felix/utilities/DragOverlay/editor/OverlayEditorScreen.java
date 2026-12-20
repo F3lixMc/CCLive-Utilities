@@ -277,7 +277,8 @@ public class OverlayEditorScreen extends Screen {
         }
         
         // Server event widgets (Aincraft and Farmzone) - everywhere outside inventories and chat
-        if (!isInAnyInventory && !isInChatScreen) {
+        if (!isInAnyInventory && !isInChatScreen
+                && net.felix.utilities.Other.server.ServerConnectionGate.isOnCactusClicker()) {
             for (net.felix.utilities.Overall.events.GameEvent.World world : net.felix.utilities.Overall.events.GameEvent.World.values()) {
                 overlays.add(new net.felix.utilities.Overall.events.GameEventTracker.Widget(world));
             }
