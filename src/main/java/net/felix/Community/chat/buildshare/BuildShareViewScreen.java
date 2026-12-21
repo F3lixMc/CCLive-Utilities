@@ -8,9 +8,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.felix.CCLiveUtilities;
+import net.felix.Community.chat.ChatTooltipLine;
+import net.felix.Community.chat.share.ShareKitImportHelper;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Overall.itemviewer.tooltip.ItemTooltipBuilder;
 import net.felix.utilities.Overall.itemviewer.ui.ItemStackCache;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.felix.utilities.Town.equipment.EquipmentDisplayUtility;
 import net.felix.utilities.Town.kits.data.BuildSlotMapping;
 import net.felix.utilities.Town.kits.data.BuildSlotMapping.EquipmentCategory;
@@ -22,8 +28,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.felix.Community.chat.ChatTooltipLine;
-import net.felix.Community.chat.share.ShareKitImportHelper;
 
 /**
  * Lokale Build-Share-Vorschau mit equipmentinventory_open_both.png.
@@ -35,6 +39,10 @@ public class BuildShareViewScreen extends Screen {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(
         CCLiveUtilities.MOD_ID, "textures/gui/equipmentinventory_open_both.png");
     private static final int TEX_SIZE = 256;
+    private static final int PANEL_PREFERRED_WIDTH =
+        TEX_SIZE + UiTheme.PADDING * 2 + UiScrollArea.scrollbarWidth() + UiTheme.GAP;
+    private static final int PANEL_PREFERRED_HEIGHT =
+        UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING * 2 + TEX_SIZE;
 
     /** Oberes Doppelkisten-Raster: Itemfläche Slot 0 relativ zum PNG. */
     private static final int EQUIP_ORIGIN_X = 48;
@@ -70,11 +78,10 @@ public class BuildShareViewScreen extends Screen {
     private final boolean kitPreviewMode;
     private final Map<Integer, ItemData> equipmentSlots = new HashMap<>();
     private final Map<Integer, ItemData> cardSlots = new HashMap<>();
+    private final UiScrollArea scrollArea = new UiScrollArea();
 
-    private float uiScale = 1f;
     private int leftPos;
     private int topPos;
-    private int drawSize;
     private ItemData hoveredItem;
     private boolean statsToggleHovered;
     private boolean saveKitHovered;
@@ -213,7 +220,7 @@ public class BuildShareViewScreen extends Screen {
             if (item == null) {
                 continue;
             }
-            List<net.minecraft.network.chat.Component> lines = new ArrayList<>();
+            List<Component> lines = new ArrayList<>();
             if (item.chatTooltip != null && !item.chatTooltip.isEmpty()) {
                 for (ChatTooltipLine tip : ChatTooltipLine.filterShareDisplayTooltipLines(item.chatTooltip)) {
                     if (tip != null) {
@@ -234,25 +241,56 @@ public class BuildShareViewScreen extends Screen {
         recomputeLayout();
     }
 
+    private int panelWidth() {
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
+    }
+
+    private int panelHeight() {
+        return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
+    }
+
+    private int panelX() {
+        return UiPanel.centeredOrigin(this.width, panelWidth());
+    }
+
+    private int panelY() {
+        return UiPanel.centeredOrigin(this.height, panelHeight());
+    }
+
+    private int viewX() {
+        return panelX() + UiTheme.PADDING;
+    }
+
+    private int viewY() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int viewWidth() {
+        int full = Math.max(1, panelWidth() - UiTheme.PADDING * 2);
+        return scrollArea.isScrollable()
+            ? Math.max(1, full - UiScrollArea.scrollbarWidth() - UiTheme.GAP)
+            : full;
+    }
+
+    private int viewHeight() {
+        return Math.max(1, panelHeight() - UiPanel.TITLE_BAR_HEIGHT - UiTheme.PADDING * 2);
+    }
+
     private void recomputeLayout() {
-        int availW = Math.max(1, this.width - 8);
-        int availH = Math.max(1, this.height - 8);
-        uiScale = Math.min(1f, Math.min(availW / (float) TEX_SIZE, availH / (float) TEX_SIZE));
-        drawSize = Math.max(1, Math.round(TEX_SIZE * uiScale));
-        leftPos = (this.width - drawSize) / 2;
-        topPos = (this.height - drawSize) / 2;
+        scrollArea.setViewHeight(viewHeight());
+        scrollArea.setContentHeight(TEX_SIZE);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+        int vw = viewWidth();
+        leftPos = viewX() + Math.max(0, (vw - TEX_SIZE) / 2);
+        topPos = viewY() - scrollArea.getScrollOffset();
     }
 
     private int slotScreenX(int texX) {
-        return leftPos + Math.round(texX * uiScale);
+        return leftPos + texX;
     }
 
     private int slotScreenY(int texY) {
-        return topPos + Math.round(texY * uiScale);
-    }
-
-    private int slotScreenSize() {
-        return Math.max(1, Math.round(ITEM_SIZE * uiScale));
+        return topPos + texY;
     }
 
     private int equipTexX(int containerSlot) {
@@ -272,7 +310,7 @@ public class BuildShareViewScreen extends Screen {
     }
 
     private int statsButtonX() {
-        return slotScreenX(cardTexX(STATS_TOGGLE_SLOT)) + Math.round(STATS_TOGGLE_X_NUDGE * uiScale);
+        return slotScreenX(cardTexX(STATS_TOGGLE_SLOT)) + STATS_TOGGLE_X_NUDGE;
     }
 
     private int statsButtonY() {
@@ -280,14 +318,16 @@ public class BuildShareViewScreen extends Screen {
     }
 
     private boolean isOverStatsToggle(double mouseX, double mouseY) {
+        if (!isInsideViewport(mouseX, mouseY)) {
+            return false;
+        }
         int x = statsButtonX();
         int y = statsButtonY();
-        int size = slotScreenSize();
-        return mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size;
+        return mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE;
     }
 
     private int saveKitButtonX() {
-        return slotScreenX(cardTexX(SAVE_KIT_SLOT)) + Math.round(SAVE_KIT_X_NUDGE * uiScale);
+        return slotScreenX(cardTexX(SAVE_KIT_SLOT)) + SAVE_KIT_X_NUDGE;
     }
 
     private int saveKitButtonY() {
@@ -295,10 +335,16 @@ public class BuildShareViewScreen extends Screen {
     }
 
     private boolean isOverSaveKit(double mouseX, double mouseY) {
+        if (!isInsideViewport(mouseX, mouseY)) {
+            return false;
+        }
         int x = saveKitButtonX();
         int y = saveKitButtonY();
-        int size = slotScreenSize();
-        return mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size;
+        return mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE;
+    }
+
+    private boolean isInsideViewport(double mouseX, double mouseY) {
+        return scrollArea.isMouseInViewport(mouseX, mouseY, viewX(), viewY(), viewWidth(), viewHeight());
     }
 
     @Override
@@ -308,57 +354,66 @@ public class BuildShareViewScreen extends Screen {
         statsToggleHovered = isOverStatsToggle(mouseX, mouseY);
         saveKitHovered = !kitPreviewMode && isOverSaveKit(mouseX, mouseY);
 
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, this.title.getString(), panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
+        int vx = viewX();
+        int vy = viewY();
+        int vw = viewWidth();
+        int vh = viewHeight();
+        context.enableScissor(vx, vy, vx + vw, vy + vh);
+
         try {
-            context.pose().pushMatrix();
-            context.pose().translate(leftPos, topPos);
-            context.pose().scale(uiScale, uiScale);
             context.blit(RenderPipelines.GUI_TEXTURED, TEXTURE,
-                0, 0, 0.0f, 0.0f, TEX_SIZE, TEX_SIZE, TEX_SIZE, TEX_SIZE);
-            context.pose().popMatrix();
+                leftPos, topPos, 0.0f, 0.0f, TEX_SIZE, TEX_SIZE, TEX_SIZE, TEX_SIZE);
         } catch (Exception e) {
-            context.fill(leftPos, topPos, leftPos + drawSize, topPos + drawSize, 0xFF2A2A2A);
+            context.fill(leftPos, topPos, leftPos + TEX_SIZE, topPos + TEX_SIZE, UiTheme.SURFACE);
         }
 
         // Stats-Toggle-Slot: Hover-Highlight (Icon steckt in der PNG)
         int btnX = statsButtonX();
         int btnY = statsButtonY() + 2; // Highlight 2px tiefer als Slot-Origin
-        int btnSize = slotScreenSize();
         if (statsToggleHovered) {
-            context.fill(btnX, btnY, btnX + btnSize, btnY + btnSize, 0x80FFFFFF);
+            context.fill(btnX, btnY, btnX + ITEM_SIZE, btnY + ITEM_SIZE, 0x80FFFFFF);
         }
         if (showStatOverlays) {
-            context.fill(btnX, btnY, btnX + btnSize, btnY + btnSize, 0x4022AAFF);
+            context.fill(btnX, btnY, btnX + ITEM_SIZE, btnY + ITEM_SIZE, 0x4022AAFF);
         }
 
         if (!kitPreviewMode) {
             int saveX = saveKitButtonX();
             int saveY = saveKitButtonY() + 2;
             if (System.currentTimeMillis() < saveKitFlashUntilMs) {
-                context.fill(saveX, saveY, saveX + btnSize, saveY + btnSize, 0x8022AA55);
+                context.fill(saveX, saveY, saveX + ITEM_SIZE, saveY + ITEM_SIZE, 0x8022AA55);
             } else if (saveKitHovered) {
-                context.fill(saveX, saveY, saveX + btnSize, saveY + btnSize, 0x80FFFFFF);
+                context.fill(saveX, saveY, saveX + ITEM_SIZE, saveY + ITEM_SIZE, 0x80FFFFFF);
             }
         }
 
+        boolean pointerInView = isInsideViewport(mouseX, mouseY);
         for (Map.Entry<Integer, ItemData> entry : equipmentSlots.entrySet()) {
             int slot = entry.getKey();
             int x = slotScreenX(equipTexX(slot));
             int y = slotScreenY(equipTexY(slot));
-            renderSlotItem(context, entry.getValue(), x, y, mouseX, mouseY);
+            renderSlotItem(context, entry.getValue(), x, y, mouseX, mouseY, pointerInView);
         }
 
         for (Map.Entry<Integer, ItemData> entry : cardSlots.entrySet()) {
             int slot = entry.getKey();
             int x = slotScreenX(cardTexX(slot));
             int y = slotScreenY(cardTexY(slot));
-            renderSlotItem(context, entry.getValue(), x, y, mouseX, mouseY);
+            renderSlotItem(context, entry.getValue(), x, y, mouseX, mouseY, pointerInView);
         }
 
+        context.disableScissor();
+
+        int trackX = panelX() + panelWidth() - UiTheme.PADDING - UiScrollArea.scrollbarWidth();
+        scrollArea.drawScrollbar(context, trackX, vy, vh);
+
         if (showStatOverlays && cachedStats != null) {
-            // Höhe = equipmentinventory_open_both (drawSize), bündig mit der PNG
             EquipmentDisplayUtility.renderOverlaysAt(
                 context,
-                leftPos, topPos, drawSize, drawSize,
+                panelX(), panelY(), panelWidth(), panelHeight(),
                 cachedStats.percentageStats,
                 cachedStats.absoluteStats,
                 cachedStats.totalArmor,
@@ -386,25 +441,16 @@ public class BuildShareViewScreen extends Screen {
     }
 
     private void renderSlotItem(
-            GuiGraphicsExtractor context, ItemData item, int x, int y, int mouseX, int mouseY) {
+            GuiGraphicsExtractor context, ItemData item, int x, int y, int mouseX, int mouseY, boolean pointerInView) {
         if (item == null) {
             return;
         }
         ItemStack stack = ItemStackCache.createDisplayStack(item);
-        int size = slotScreenSize();
         if (stack != null && !stack.isEmpty()) {
-            if (uiScale >= 0.99f) {
-                context.item(stack, x, y, 0);
-            } else {
-                context.pose().pushMatrix();
-                context.pose().translate(x, y);
-                context.pose().scale(uiScale, uiScale);
-                context.item(stack, 0, 0, 0);
-                context.pose().popMatrix();
-            }
+            context.item(stack, x, y, 0);
         }
-        if (mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size) {
-            context.fill(x, y, x + size, y + size, 0x80FFFFFF);
+        if (pointerInView && mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE) {
+            context.fill(x, y, x + ITEM_SIZE, y + ITEM_SIZE, 0x80FFFFFF);
             hoveredItem = item;
         }
     }
@@ -431,9 +477,11 @@ public class BuildShareViewScreen extends Screen {
         }
     }
 
-    private boolean isInsideTexture(double mouseX, double mouseY) {
-        return mouseX >= leftPos && mouseX < leftPos + drawSize
-            && mouseY >= topPos && mouseY < topPos + drawSize;
+    private boolean isInsidePanel(double mouseX, double mouseY) {
+        int px = panelX();
+        int py = panelY();
+        return mouseX >= px && mouseX < px + panelWidth()
+            && mouseY >= py && mouseY < py + panelHeight();
     }
 
     /** Scroll auf Prozent-/Flat-Overlays (wenn eingeblendet). */
@@ -443,7 +491,7 @@ public class BuildShareViewScreen extends Screen {
         }
         boolean[] hover = EquipmentDisplayUtility.computeOverlayHover(
             (int) mouseX, (int) mouseY,
-            leftPos, topPos, drawSize, drawSize,
+            panelX(), panelY(), panelWidth(), panelHeight(),
             cachedStats.percentageStats, cachedStats.absoluteStats,
             true);
         int scrollAmount = (int) (vertical * 12);
@@ -483,7 +531,17 @@ public class BuildShareViewScreen extends Screen {
         }
         double mx = event.x();
         double my = event.y();
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0 && UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mx, my)) {
+            onClose();
+            return true;
+        }
+        if (button == 0) {
+            int trackX = panelX() + panelWidth() - UiTheme.PADDING - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(mx, my, button, trackX, viewY(), viewHeight())) {
+                return true;
+            }
+        }
         if (!kitPreviewMode && button == 0 && isOverSaveKit(mx, my)) {
             ShareKitImportHelper.SaveResult result = ShareKitImportHelper.saveSnapshotAsCustomKit(snapshot);
             ShareKitImportHelper.sendFeedback(result);
@@ -502,7 +560,7 @@ public class BuildShareViewScreen extends Screen {
             }
             return true;
         }
-        if (!isInsideTexture(mx, my)) {
+        if (!isInsidePanel(mx, my)) {
             onClose();
             return true;
         }
@@ -512,12 +570,28 @@ public class BuildShareViewScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         acceptOutsideClose = true;
+        scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()));
         return true;
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), viewY(), viewHeight())) {
+            return true;
+        }
         return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (handleStatOverlayScroll(mouseX, mouseY, vertical)) {
+            return true;
+        }
+        if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, viewX(), viewY(),
+                panelWidth() - UiTheme.PADDING * 2, viewHeight())) {
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     @Override

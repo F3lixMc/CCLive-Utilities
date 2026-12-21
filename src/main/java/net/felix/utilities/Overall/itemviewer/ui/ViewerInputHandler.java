@@ -32,6 +32,7 @@ import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.cle
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.cursorPosition;
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.searchCursorBlinkTime;
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.searchCursorVisible;
+import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.searchFieldFocused;
 import static net.felix.utilities.Overall.itemviewer.search.SearchFieldState.setSearchFieldFocused;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.FILTER_BUTTON_SIZE;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.HELP_BUTTON_SIZE;
@@ -42,20 +43,28 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SORT_DROPDO
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SORT_OPTION_HEIGHT;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.SYMBOL_BUTTON_SIZE;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.VIEWER_PADDING;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computeMinimizedButtonBounds;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computePaginationLayout;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.computeSortDropdownListBounds;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getMinimizeButtonY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSearchFieldX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSideButtonX;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSymbolMenuButtonX;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSymbolMenuWidth;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getSymbolMenuX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsButtonY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsCostsButtonX;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsMenuWidth;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.getViewerSettingsOwnedButtonX;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridAvailableHeight;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridAvailableWidth;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.gridY;
+import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.paginationY;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.resolveAbstractContainerScreenForInput;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerLayout.resolveViewerPositionForMouseInput;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.activeCategoryOverlay;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.favoritesMode;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.helpScreenHovered;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.helpScreenOpen;
-import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.helpScreenScrollOffset;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.hoveredItemForClick;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isMinimized;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.isSymbolMenuOpen;
@@ -80,10 +89,9 @@ public final class ViewerInputHandler {
 
     /** Anzahl der Seiten für die aktuell gefilterten Items bei der aktuellen Viewer-Größe (mindestens 1). */
     private static int computeTotalPages(ViewerPosition pos) {
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int gridAvailableWidth = pos.viewerWidth - VIEWER_PADDING * 2;
-        int gridAvailableHeight = paginationY - (pos.viewerY + VIEWER_PADDING + SEARCH_HEIGHT + 5 + SORT_DROPDOWN_HEIGHT + 5);
-        int itemsPerPage = ItemViewerGrid.computeItemsPerPage(gridAvailableWidth, gridAvailableHeight);
+        int availableWidth = gridAvailableWidth(pos);
+        int availableHeight = gridAvailableHeight(pos);
+        int itemsPerPage = ItemViewerGrid.computeItemsPerPage(availableWidth, availableHeight);
         int totalPages = (int) Math.ceil((double) filteredItems.size() / (double) itemsPerPage);
         return totalPages == 0 ? 1 : totalPages;
     }
@@ -99,12 +107,8 @@ public final class ViewerInputHandler {
         if (FilterMenuInput.handleScroll(mouseX, mouseY, vertical)) {
             return true;
         }
-        // Prüfe zuerst ob Hilfe-Overlay geöffnet ist und Maus darüber ist
-        if (helpScreenOpen && helpScreenHovered) {
-            int scrollAmount = (int) (vertical * 12);
-            helpScreenScrollOffset -= scrollAmount;
-            helpScreenScrollOffset = Math.max(0, helpScreenScrollOffset);
-            return true;
+        if (HelpOverlay.isHelpOverlayOpen()) {
+            return HelpOverlay.handleHelpOverlayScroll(mouseX, mouseY, vertical);
         }
 
         if (!isVisible()) {
@@ -161,7 +165,7 @@ public final class ViewerInputHandler {
 
         // Hilfe-Overlay hat höchste Priorität und verbraucht alle Klicks, solange es geöffnet ist
         if (helpScreenOpen) {
-            handleHelpOverlayClick(client, mouseX, mouseY, button);
+            HelpOverlay.handleHelpOverlayClick(mouseX, mouseY, button);
             return true;
         }
 
@@ -183,13 +187,13 @@ public final class ViewerInputHandler {
         if (handleSearchFieldClick(client, pos, mouseX, mouseY, button)) {
             return true;
         }
-        if (handleFavoriteBlueprintClick(pos, mouseX, mouseY, button)) {
-            return true;
-        }
         if (handleToolbarButtonClick(pos, mouseX, mouseY, button)) {
             return true;
         }
-        if (handleSortDropdownListClick(pos, mouseX, mouseY, button)) {
+        if (handleSortDropdownListClick(client, pos, mouseX, mouseY, button)) {
+            return true;
+        }
+        if (handleFavoriteBlueprintClick(pos, mouseX, mouseY, button)) {
             return true;
         }
         if (handlePaginationClick(client, pos, mouseX, mouseY, button)) {
@@ -208,9 +212,8 @@ public final class ViewerInputHandler {
         }
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
-        int buttonX = screenWidth - MINIMIZE_BUTTON_SIZE - 10;
-        int buttonY = screenHeight - MINIMIZE_BUTTON_SIZE - 10;
-        if (isInside(mouseX, mouseY, buttonX, buttonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE)) {
+        int[] bounds = computeMinimizedButtonBounds(screenWidth, screenHeight);
+        if (isInside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) {
             isMinimized = false;
             return true;
         }
@@ -236,28 +239,6 @@ public final class ViewerInputHandler {
                     || helpScreenOpen;
         }
         return client.gui.screen() != null;
-    }
-
-    /** Klick bei geöffnetem Hilfe-Overlay: Schließen-Button oder Klick außerhalb schließt es (nur Linksklick). */
-    private static void handleHelpOverlayClick(Minecraft client, double mouseX, double mouseY, int button) {
-        int screenWidth = client.getWindow().getGuiScaledWidth();
-        int screenHeight = client.getWindow().getGuiScaledHeight();
-        int boxWidth = Math.min(400, screenWidth - 40);
-        int boxHeight = Math.min(450, screenHeight - 40);
-        int boxX = (screenWidth - boxWidth) / 2;
-        int boxY = (screenHeight - boxHeight) / 2;
-        int closeButtonX = boxX + boxWidth - 20;
-        int closeButtonY = boxY + 5;
-        int closeButtonSize = 15;
-
-        if (button != 0) {
-            return;
-        }
-        boolean onCloseButton = isInside(mouseX, mouseY, closeButtonX, closeButtonY, closeButtonSize, closeButtonSize);
-        boolean outsideBox = !isInside(mouseX, mouseY, boxX, boxY, boxWidth, boxHeight);
-        if (onCloseButton || outsideBox) {
-            helpScreenOpen = false;
-        }
     }
 
     /** Viewer-Einstellungen-Menü (Kosten/Besitz-Schalter) und Einklappen-Button neben dem Viewer. */
@@ -310,16 +291,14 @@ public final class ViewerInputHandler {
             return false;
         }
         char[] symbols = {'@', '<', '>'};
-        int menuButtonWidth = 20;
-        int menuButtonHeight = SYMBOL_BUTTON_SIZE; // Gleiche Höhe wie Stern-Button
-        int menuWidth = menuButtonWidth * symbols.length + 2;
-        int menuX = pos.symbolButtonX - menuWidth; // Links vom Button
+        int menuWidth = getSymbolMenuWidth();
+        int menuX = getSymbolMenuX(pos);
         int menuY = pos.symbolButtonY;
 
-        boolean withinMenuRows = mouseY >= menuY && mouseY <= menuY + menuButtonHeight;
+        boolean withinMenuRows = mouseY >= menuY && mouseY < menuY + SYMBOL_BUTTON_SIZE;
         for (int i = 0; i < symbols.length; i++) {
-            int buttonLeft = menuX + (menuButtonWidth + 1) * i;
-            if (mouseX >= buttonLeft && mouseX <= buttonLeft + menuButtonWidth && withinMenuRows) {
+            int buttonLeft = getSymbolMenuButtonX(menuX, i);
+            if (mouseX >= buttonLeft && mouseX < buttonLeft + SYMBOL_BUTTON_SIZE && withinMenuRows) {
                 insertCharacter(symbols[i]);
                 isSymbolMenuOpen = false;
                 return true;
@@ -327,31 +306,48 @@ public final class ViewerInputHandler {
         }
 
         // Klick im Menü-Bereich, aber nicht auf einem Button - verhindere andere Klicks
-        if (mouseX >= menuX && mouseX <= pos.symbolButtonX + SYMBOL_BUTTON_SIZE && withinMenuRows) {
+        if (mouseX >= menuX && mouseX < pos.symbolButtonX + SYMBOL_BUTTON_SIZE && withinMenuRows) {
             return true;
         }
 
         // Wenn außerhalb des Menüs geklickt wird, schließe es
         if (mouseX < menuX || mouseX >= pos.symbolButtonX + SYMBOL_BUTTON_SIZE
-                || mouseY < menuY || mouseY >= menuY + menuButtonHeight) {
+                || mouseY < menuY || mouseY >= menuY + SYMBOL_BUTTON_SIZE) {
             isSymbolMenuOpen = false;
         }
         return false;
     }
 
-    /** Linksklick setzt Fokus und Cursor im Suchfeld, Rechtsklick leert es. */
+    /** Linksklick setzt Fokus und Cursor im Suchfeld (oder löscht über das kleine X), Rechtsklick leert es. */
     private static boolean handleSearchFieldClick(Minecraft client, ViewerPosition pos, double mouseX, double mouseY, int button) {
         int searchX = getSearchFieldX(pos);
         int searchY = pos.viewerY + VIEWER_PADDING;
         if (!isInside(mouseX, mouseY, searchX, searchY, pos.searchWidth, SEARCH_HEIGHT)) {
             return false;
         }
-        if (button == 0) {
+        SearchFieldRenderer.SearchFieldLayout layout = SearchFieldRenderer.computeLayout(
+                searchX, searchY, pos.searchWidth, client.font.lineHeight, !currentSearch.isEmpty());
+        if (button == 0 && layout.hasClear()
+                && isInside(mouseX, mouseY, layout.clearX(), layout.clearY(), layout.clearSize(), layout.clearSize())) {
+            currentSearch = "";
+            cursorPosition = 0;
+            clearSelection();
+            applyFilters();
             setSearchFieldFocused(true);
             searchCursorVisible = true;
             searchCursorBlinkTime = System.currentTimeMillis();
-            // Cursor-Position aus der Klick-Position berechnen
-            int clickX = (int) (mouseX - searchX - 3); // 3px Padding links
+            return true;
+        }
+        if (button == 0) {
+            int clampedCursor = Math.max(0, Math.min(cursorPosition, currentSearch.length()));
+            int cursorPixelX = currentSearch.isEmpty() ? 0 : client.font.width(currentSearch.substring(0, clampedCursor));
+            int scrollOffset = (searchFieldFocused && !currentSearch.isEmpty())
+                    ? SearchFieldRenderer.computeTextScrollOffset(cursorPixelX, layout.textMaxWidth())
+                    : 0;
+            setSearchFieldFocused(true);
+            searchCursorVisible = true;
+            searchCursorBlinkTime = System.currentTimeMillis();
+            int clickX = (int) (mouseX - layout.textX() + scrollOffset);
             cursorPosition = calculateCursorPosition(clickX, currentSearch, client.font);
             clearSelection(); // Auswahl löschen beim Klick
             return true;
@@ -372,14 +368,13 @@ public final class ViewerInputHandler {
             return false;
         }
         int gridX = pos.viewerX + VIEWER_PADDING;
-        int gridY = pos.dropdownY + SORT_DROPDOWN_HEIGHT + 5;
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int gridAvailableHeight = paginationY - gridY;
+        int gridStartY = gridY(pos);
         int slotSize = ItemViewerGrid.getSlotSize();
-        int gridAvailableWidth = pos.viewerWidth - VIEWER_PADDING * 2;
-        int gridColumns = Math.max(1, gridAvailableWidth / slotSize);
-        int gridRows = Math.max(1, gridAvailableHeight / slotSize);
-        if (!isInside(mouseX, mouseY, gridX, gridY, gridColumns * slotSize, gridRows * slotSize)) {
+        int availableWidth = gridAvailableWidth(pos);
+        int availableHeight = gridAvailableHeight(pos);
+        int gridColumns = Math.max(1, availableWidth / slotSize);
+        int gridRows = Math.max(1, availableHeight / slotSize);
+        if (!isInside(mouseX, mouseY, gridX, gridStartY, gridColumns * slotSize, gridRows * slotSize)) {
             return false;
         }
 
@@ -418,6 +413,9 @@ public final class ViewerInputHandler {
             blurSearchFieldFocus();
             if (helpScreenOpen) {
                 FilterMenu.close();
+                sortDropdownOpen = false;
+                isSymbolMenuOpen = false;
+                isViewerSettingsMenuOpen = false;
             }
             return true;
         }
@@ -428,6 +426,9 @@ public final class ViewerInputHandler {
             if (FilterMenu.isOpen()) {
                 helpScreenOpen = false;
                 activeCategoryOverlay = null;
+                sortDropdownOpen = false;
+                isSymbolMenuOpen = false;
+                isViewerSettingsMenuOpen = false;
             }
             return true;
         }
@@ -505,24 +506,31 @@ public final class ViewerInputHandler {
      * Optionen der geöffneten Sortier-Liste (nur Linksklick).
      * Ein Klick außerhalb der Liste schließt sie, wird aber nicht verbraucht.
      */
-    private static boolean handleSortDropdownListClick(ViewerPosition pos, double mouseX, double mouseY, int button) {
+    private static boolean handleSortDropdownListClick(Minecraft client, ViewerPosition pos, double mouseX, double mouseY, int button) {
         if (!(button == 0 && sortDropdownOpen)) {
             return false;
         }
-        int dropdownListY = pos.dropdownY + SORT_DROPDOWN_HEIGHT;
-        int optionIndex = 0;
-        for (SortMode mode : SortMode.values()) {
-            int optionY = dropdownListY + optionIndex * SORT_OPTION_HEIGHT;
-            if (isInside(mouseX, mouseY, pos.dropdownX, optionY, pos.dropdownWidth, SORT_OPTION_HEIGHT)) {
-                setSortMode(mode);
+        SortMode[] modes = SortMode.values();
+        int screenHeight = client.getWindow() != null ? client.getWindow().getGuiScaledHeight() : Integer.MAX_VALUE;
+        int[] bounds = computeSortDropdownListBounds(
+                pos.dropdownX, pos.dropdownY, pos.dropdownWidth, modes.length, screenHeight);
+        int innerX = bounds[0] + 1;
+        int innerY = bounds[1] + 1;
+        int innerW = Math.max(1, bounds[2] - 2);
+        for (int i = 0; i < modes.length; i++) {
+            int optionY = innerY + i * SORT_OPTION_HEIGHT;
+            if (isInside(mouseX, mouseY, innerX, optionY, innerW, SORT_OPTION_HEIGHT)) {
+                setSortMode(modes[i]);
                 sortDropdownOpen = false;
                 return true;
             }
-            optionIndex++;
         }
 
-        if (mouseX < pos.dropdownX || mouseX >= pos.dropdownX + pos.dropdownWidth
-                || mouseY < pos.dropdownY || mouseY >= dropdownListY + SortMode.values().length * SORT_OPTION_HEIGHT) {
+        if (isInside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) {
+            return true;
+        }
+
+        if (!isInside(mouseX, mouseY, pos.dropdownX, pos.dropdownY, pos.dropdownWidth, SORT_DROPDOWN_HEIGHT)) {
             sortDropdownOpen = false;
         }
         return false;
@@ -533,24 +541,24 @@ public final class ViewerInputHandler {
         if (button != 0) {
             return false;
         }
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int paginationX = pos.viewerX + VIEWER_PADDING;
-        int paginationWidth = pos.viewerWidth - VIEWER_PADDING * 2;
+        int pagY = paginationY(pos);
+        int pagX = pos.viewerX + VIEWER_PADDING;
+        int pagWidth = gridAvailableWidth(pos);
         int totalPages = computeTotalPages(pos);
 
-        // Button-Breite dynamisch (gleiche Logik wie beim Rendering)
-        int prevTextWidth = client.font.width("< Zurück");
-        int nextTextWidth = client.font.width("Weiter >");
-        int buttonWidth = Math.max(prevTextWidth, nextTextWidth) + 10; // 10px Padding
+        String pageText = (currentPage + 1) + " / " + totalPages;
+        ViewerLayout.PaginationLayout layout = computePaginationLayout(
+                pagX, pagWidth,
+                client.font.width("< Zurück"),
+                client.font.width("Weiter >"),
+                client.font.width(pageText));
 
-        int prevX = paginationX;
-        if (isInside(mouseX, mouseY, prevX, paginationY, buttonWidth, PAGINATION_HEIGHT) && currentPage > 0) {
+        if (isInside(mouseX, mouseY, layout.prevX(), pagY, layout.buttonWidth(), PAGINATION_HEIGHT) && currentPage > 0) {
             currentPage--;
             return true;
         }
 
-        int nextX = paginationX + paginationWidth - buttonWidth;
-        if (isInside(mouseX, mouseY, nextX, paginationY, buttonWidth, PAGINATION_HEIGHT) && currentPage < totalPages - 1) {
+        if (isInside(mouseX, mouseY, layout.nextX(), pagY, layout.buttonWidth(), PAGINATION_HEIGHT) && currentPage < totalPages - 1) {
             currentPage++;
             return true;
         }
@@ -563,11 +571,10 @@ public final class ViewerInputHandler {
             return false;
         }
         int gridX = pos.viewerX + VIEWER_PADDING;
-        int gridY = pos.dropdownY + SORT_DROPDOWN_HEIGHT + 5;
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int gridWidth = pos.viewerWidth - VIEWER_PADDING * 2;
-        int gridHeight = paginationY - gridY;
-        if (!isInside(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight)) {
+        int gridStartY = gridY(pos);
+        int gridWidth = gridAvailableWidth(pos);
+        int gridHeight = gridAvailableHeight(pos);
+        if (!isInside(mouseX, mouseY, gridX, gridStartY, gridWidth, gridHeight)) {
             return false;
         }
         if (!"blueprints".equals(hoveredItemForClick.category)) {
@@ -583,11 +590,10 @@ public final class ViewerInputHandler {
             return false;
         }
         int gridX = pos.viewerX + VIEWER_PADDING;
-        int gridY = pos.dropdownY + SORT_DROPDOWN_HEIGHT + 5;
-        int paginationY = pos.viewerY + pos.viewerHeight - PAGINATION_HEIGHT - VIEWER_PADDING;
-        int gridWidth = pos.viewerWidth - VIEWER_PADDING * 2;
-        int gridHeight = paginationY - gridY;
-        if (isInside(mouseX, mouseY, gridX, gridY, gridWidth, gridHeight)) {
+        int gridStartY = gridY(pos);
+        int gridWidth = gridAvailableWidth(pos);
+        int gridHeight = gridAvailableHeight(pos);
+        if (isInside(mouseX, mouseY, gridX, gridStartY, gridWidth, gridHeight)) {
             kitEditorPickHandler.accept(hoveredItemForClick, kitEditorPickTarget);
             return true;
         }
@@ -615,9 +621,8 @@ public final class ViewerInputHandler {
         if (isMinimized) {
             int screenWidth = client.getWindow().getGuiScaledWidth();
             int screenHeight = client.getWindow().getGuiScaledHeight();
-            int buttonX = screenWidth - MINIMIZE_BUTTON_SIZE - 10;
-            int buttonY = screenHeight - MINIMIZE_BUTTON_SIZE - 10;
-            return isInside(mouseX, mouseY, buttonX, buttonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE);
+            int[] bounds = computeMinimizedButtonBounds(screenWidth, screenHeight);
+            return isInside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3]);
         }
         ViewerPosition pos = resolveViewerPositionForMouseInput(client);
         if (pos == null) {
@@ -631,26 +636,30 @@ public final class ViewerInputHandler {
         if (isInside(mouseX, mouseY, sideButtonX, minimizeButtonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE)) {
             return true;
         }
+        int settingsButtonY = getViewerSettingsButtonY(pos);
+        if (isInside(mouseX, mouseY, sideButtonX, settingsButtonY, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE)) {
+            return true;
+        }
         if (isViewerSettingsMenuOpen) {
             int menuWidth = getViewerSettingsMenuWidth();
             int menuX = sideButtonX - menuWidth;
-            int settingsButtonY = getViewerSettingsButtonY(pos);
             int menuAreaWidth = sideButtonX + MINIMIZE_BUTTON_SIZE - menuX;
             if (isInside(mouseX, mouseY, menuX, settingsButtonY, menuAreaWidth, MINIMIZE_BUTTON_SIZE)) {
                 return true;
             }
         }
         if (isSymbolMenuOpen) {
-            int menuButtonWidth = 20;
-            int menuWidth = menuButtonWidth * 3 + 2;
-            int menuX = pos.symbolButtonX - menuWidth;
-            if (isInside(mouseX, mouseY, menuX, pos.symbolButtonY, pos.symbolButtonX + SYMBOL_BUTTON_SIZE - menuX, SYMBOL_BUTTON_SIZE)) {
+            int menuX = getSymbolMenuX(pos);
+            int menuW = getSymbolMenuWidth();
+            if (isInside(mouseX, mouseY, menuX, pos.symbolButtonY, menuW + SYMBOL_BUTTON_SIZE, SYMBOL_BUTTON_SIZE)) {
                 return true;
             }
         }
         if (sortDropdownOpen) {
-            int listHeight = SortMode.values().length * SORT_OPTION_HEIGHT;
-            if (isInside(mouseX, mouseY, pos.dropdownX, pos.dropdownY, pos.dropdownWidth, SORT_DROPDOWN_HEIGHT + listHeight)) {
+            int screenHeight = client.getWindow().getGuiScaledHeight();
+            int[] bounds = computeSortDropdownListBounds(
+                    pos.dropdownX, pos.dropdownY, pos.dropdownWidth, SortMode.values().length, screenHeight);
+            if (isInside(mouseX, mouseY, bounds[0], bounds[1], bounds[2], bounds[3])) {
                 return true;
             }
         }

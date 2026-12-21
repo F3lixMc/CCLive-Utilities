@@ -215,6 +215,20 @@ return isConfigEnabled()
     }
 
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().coinTrackerScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().coinTrackerScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void resetSizeToDefault() {
         CCLiveUtilitiesConfig.HANDLER.instance().coinTrackerScale = 1.0f;
     }

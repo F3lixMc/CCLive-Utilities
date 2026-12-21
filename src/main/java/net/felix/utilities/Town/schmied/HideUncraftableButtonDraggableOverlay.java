@@ -103,6 +103,20 @@ public class HideUncraftableButtonDraggableOverlay implements DraggableOverlay {
         CCLiveUtilitiesConfig.HANDLER.instance().hideUncraftableButtonScale = scale;
         // Position stays the same - overlay grows from top-left corner
     }
+
+    @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().hideUncraftableButtonScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().hideUncraftableButtonScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
     
     @Override
     public void renderInEditMode(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {

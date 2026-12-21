@@ -3,6 +3,9 @@ package net.felix.utilities.Overall.itemviewer.kit;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Overall.itemviewer.inventory.InventoryFilter;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerPosition;
+import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -63,55 +66,38 @@ public final class KitEditorMode {
      */
     public static void renderKitButton(GuiGraphicsExtractor context, int x, int y) {
         Minecraft client = Minecraft.getInstance();
-        
-        // Prüfe ob Maus über Button ist
-        boolean isHovered = lastMouseX >= x && lastMouseX < x + KIT_BUTTON_SIZE &&
-                           lastMouseY >= y && lastMouseY < y + KIT_BUTTON_SIZE;
-        
-        // Hole aktuelle Kit-Auswahl
-        net.felix.utilities.Town.kits.filter.KitFilterUtility.KitSelection kitSelection = 
+
+        boolean isHovered = ViewerState.isViewerHoverAllowed()
+                && lastMouseX >= x && lastMouseX < x + KIT_BUTTON_SIZE
+                && lastMouseY >= y && lastMouseY < y + KIT_BUTTON_SIZE;
+
+        net.felix.utilities.Town.kits.filter.KitFilterUtility.KitSelection kitSelection =
             net.felix.utilities.Town.kits.filter.KitFilterUtility.getKitSelection(KIT_BUTTON_INDEX);
         boolean hasKitSelected = kitSelection != null;
-        
-        // Bestimme Kit-Farbe (basierend auf Kit-Typ)
+
         int kitColor = getKitColor(kitSelection);
-        
-        // Button-Hintergrund
+
         int bgColor;
+        int borderColor;
         if (kitFilterActive && hasKitSelected) {
-            // Kit aktiv: 50% transparenter Marker
-            bgColor = isHovered ? (kitColor & 0x80FFFFFF) | 0x80606060 : (kitColor & 0x80FFFFFF) | 0x80404040;
+            bgColor = UiTheme.lerpColor(UiTheme.SURFACE, kitColor, isHovered ? 0.45f : 0.30f);
+            borderColor = kitColor;
+        } else if (hasKitSelected) {
+            bgColor = isHovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+            borderColor = kitColor;
         } else {
-            // Kit nicht aktiv oder nicht ausgewählt: normal
-            bgColor = isHovered ? 0xFF404040 : 0xFF202020;
+            bgColor = isHovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+            borderColor = UiTheme.BORDER;
         }
         context.fill(x, y, x + KIT_BUTTON_SIZE, y + KIT_BUTTON_SIZE, bgColor);
-        
-        // Button-Rahmen
-        int borderColor;
-        if (hasKitSelected && !kitFilterActive) {
-            // Kit ausgewählt aber nicht aktiv: farbiger Rahmen
-            borderColor = kitColor;
-        } else if (kitFilterActive && hasKitSelected) {
-            // Kit aktiv: 50% transparenter Rahmen
-            borderColor = (kitColor & 0x80FFFFFF) | 0x80000000;
-        } else {
-            // Kein Kit ausgewählt: normal
-            borderColor = isHovered ? 0xFFFFFFFF : 0xFF808080;
-        }
-        context.fill(x, y, x + KIT_BUTTON_SIZE, y + 1, borderColor); // Oben
-        context.fill(x, y + KIT_BUTTON_SIZE - 1, x + KIT_BUTTON_SIZE, y + KIT_BUTTON_SIZE, borderColor); // Unten
-        context.fill(x, y, x + 1, y + KIT_BUTTON_SIZE, borderColor); // Links
-        context.fill(x + KIT_BUTTON_SIZE - 1, y, x + KIT_BUTTON_SIZE, y + KIT_BUTTON_SIZE, borderColor); // Rechts
-        
+        UiPanel.drawBorder(context, x, y, KIT_BUTTON_SIZE, KIT_BUTTON_SIZE, borderColor);
+
         // Rendere Kit-Icon (Textur)
         try {
-            // Versuche Textur zu rendern (16x16 Pixel, zentriert im 20x20 Button)
             int iconSize = 16;
             int iconX = x + (KIT_BUTTON_SIZE - iconSize) / 2;
             int iconY = y + (KIT_BUTTON_SIZE - iconSize) / 2;
-            
-            // Verwende drawTexture mit RenderPipeline
+
             context.blit(
                 RenderPipelines.GUI_TEXTURED,
                 KIT_ICON_TEXTURE,
@@ -121,47 +107,37 @@ public final class KitEditorMode {
                 iconSize, iconSize
             );
         } catch (Exception e) {
-            // Fallback: Zeige "K" als Text wenn Textur nicht geladen werden kann
             String kitSymbol = "K";
             int textWidth = client.font.width(kitSymbol);
             int textHeight = client.font.lineHeight;
             int textX = x + (KIT_BUTTON_SIZE - textWidth) / 2;
             int textY = y + (KIT_BUTTON_SIZE - textHeight) / 2;
-            context.text(client.font, Component.literal(kitSymbol), textX, textY, 0xFFFFFFFF, false);
+            context.text(client.font, Component.literal(kitSymbol), textX, textY, UiTheme.TEXT, false);
         }
     }
 
     public static int getApplyButtonWidth(Minecraft client) {
-        return client.font.width(APPLY_BUTTON_LABEL) + 10;
+        return client.font.width(APPLY_BUTTON_LABEL) + 12;
     }
 
     public static void renderApplyButton(GuiGraphicsExtractor context, int x, int y, int width) {
         Minecraft client = Minecraft.getInstance();
-        boolean isHovered = lastMouseX >= x && lastMouseX < x + width &&
-                           lastMouseY >= y && lastMouseY < y + SORT_DROPDOWN_HEIGHT;
+        boolean isHovered = ViewerState.isViewerHoverAllowed()
+                && lastMouseX >= x && lastMouseX < x + width
+                && lastMouseY >= y && lastMouseY < y + SORT_DROPDOWN_HEIGHT;
         boolean isActive = InventoryFilter.isFilterActive();
-        
-        int bgColor;
-        if (isActive) {
-            bgColor = isHovered ? 0x8060A060 : 0x80408040;
-        } else {
-            bgColor = isHovered ? 0xFF404040 : 0xFF202020;
-        }
+
+        int bgColor = isActive
+                ? (isHovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT)
+                : (isHovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int borderColor = isActive ? UiTheme.ACCENT : UiTheme.BORDER;
         context.fill(x, y, x + width, y + SORT_DROPDOWN_HEIGHT, bgColor);
-        
-        int borderColor = isActive
-            ? (isHovered ? 0xFF80FF80 : 0xFF40C040)
-            : (isHovered ? 0xFFFFFFFF : 0xFF808080);
-        context.fill(x, y, x + width, y + 1, borderColor);
-        context.fill(x, y + SORT_DROPDOWN_HEIGHT - 1, x + width, y + SORT_DROPDOWN_HEIGHT, borderColor);
-        context.fill(x, y, x + 1, y + SORT_DROPDOWN_HEIGHT, borderColor);
-        context.fill(x + width - 1, y, x + width, y + SORT_DROPDOWN_HEIGHT, borderColor);
-        
+        UiPanel.drawBorder(context, x, y, width, SORT_DROPDOWN_HEIGHT, borderColor);
+
         int textWidth = client.font.width(APPLY_BUTTON_LABEL);
         int textX = x + (width - textWidth) / 2;
         int textY = y + (SORT_DROPDOWN_HEIGHT - client.font.lineHeight) / 2;
-        int textColor = isActive ? 0xFFAAFFAA : 0xFFFFFFFF;
-        context.text(client.font, Component.literal(APPLY_BUTTON_LABEL), textX, textY, textColor, false);
+        context.text(client.font, Component.literal(APPLY_BUTTON_LABEL), textX, textY, UiTheme.TEXT, false);
     }
 
     /**

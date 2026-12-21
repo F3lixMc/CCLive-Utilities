@@ -239,6 +239,20 @@ return CCLiveUtilitiesConfig.HANDLER.instance().showCollectionOverlay;
     }
     
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().collectionOverlayScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().collectionOverlayScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void resetSizeToDefault() {
         CCLiveUtilitiesConfig.HANDLER.instance().collectionOverlayScale = 1.0f;
     }

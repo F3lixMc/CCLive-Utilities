@@ -80,6 +80,7 @@ public class ZeichenUtility {
     private static String[] equipmentDisplay = new String[4];
     private static String moblexicon = "";
     private static String pixelSpacer = "";
+    private static String aincraftHudBackground = "";
     private static String cardsMenu = "";
     private static String statuesMenu = "";
     private static String friendsRequestAcceptDeny = "";
@@ -339,6 +340,7 @@ public class ZeichenUtility {
         equipmentDisplay = new String[4];
         moblexicon = "";
         pixelSpacer = "";
+        aincraftHudBackground = "";
         cardsMenu = "";
         statuesMenu = "";
         friendsRequestAcceptDeny = "";
@@ -407,6 +409,7 @@ public class ZeichenUtility {
 
         moblexicon = singleChar(index, "cactusclicker_mob_lexicon", "main_gui");
         pixelSpacer = collectPixelSpacers(index);
+        aincraftHudBackground = singleChar(index, "cactusclicker_aincraft_overlay", "background");
         cardsMenu = singleChar(index, "cactusclicker_cards", "ui_background");
         statuesMenu = singleChar(index, "cactusclicker_statues", "ui_background");
         friendsRequestAcceptDeny = singleChar(index, "friends", "friends_request_accept_deny");
@@ -861,6 +864,12 @@ public class ZeichenUtility {
         com.google.gson.JsonArray array = new com.google.gson.JsonArray();
         array.add(chars);
         return array;
+    }
+
+    /** First glyph of the HUD background, empty if the pack has none. */
+    public static String getAincraftHudBackground() {
+        ensureInitialized();
+        return aincraftHudBackground;
     }
 
     public static String getAincraftBottomFont() {

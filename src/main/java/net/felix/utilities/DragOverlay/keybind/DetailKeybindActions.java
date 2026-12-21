@@ -61,18 +61,34 @@ public final class DetailKeybindActions {
         DetailKeybindCapture.pollRelease(down);
     }
 
+    public static String buttonLabel(KeyMapping mapping) {
+        if (mapping == null) {
+            return "—";
+        }
+        boolean thisRow = listeningTo(mapping);
+        return DetailKeybindCapture.bindingLabel(
+                thisRow,
+                mapping.isUnbound(),
+                mapping.getTranslatedKeyMessage().getString(),
+                thisRow && rejected);
+    }
+
     public static String rowLabel(KeyMapping mapping) {
         if (mapping == null) {
             return "—";
         }
         String name = Component.translatable(mapping.getName()).getString();
-        boolean thisRow = listeningTo(mapping);
-        String binding = DetailKeybindCapture.bindingLabel(
-                thisRow,
-                mapping.isUnbound(),
-                mapping.getTranslatedKeyMessage().getString(),
-                thisRow && rejected);
-        return name + ": " + binding;
+        return name + ": " + buttonLabel(mapping);
+    }
+
+    public static void resetToDefault(KeyMapping mapping) {
+        if (mapping == null) {
+            return;
+        }
+        if (listeningTo(mapping)) {
+            abort();
+        }
+        applyKey(mapping, mapping.getDefaultKey());
     }
 
     /**

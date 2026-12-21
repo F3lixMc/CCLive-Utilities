@@ -113,7 +113,8 @@ public class NpcAlertsSeparateDraggableOverlay implements DraggableOverlay {
     /**
      * Gibt den Scale-Wert für dieses Overlay zurück
      */
-    private float getScale() {
+    @Override
+    public float getScale() {
         switch (configKey) {
             case "forschung":
                 return CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsForschungScale;
@@ -155,7 +156,12 @@ public class NpcAlertsSeparateDraggableOverlay implements DraggableOverlay {
     /**
      * Setzt den Scale-Wert für dieses Overlay
      */
-    private void setScale(float scale) {
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        scale = Math.max(MIN_SCALE, Math.min(5.0f, scale));
         switch (configKey) {
             case "forschung":
                 CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsForschungScale = scale;

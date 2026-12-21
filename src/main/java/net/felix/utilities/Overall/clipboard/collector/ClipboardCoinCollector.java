@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Other.hud.BossBarHudValueDecoder;
+import net.felix.utilities.Other.hud.HudNumberSuffixUtility;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -45,6 +47,7 @@ public final class ClipboardCoinCollector {
             }
             lastHudUpdateTime = System.currentTimeMillis();
             currentCoins = coins.numericValue;
+            StatRecords.observeCoins(HudNumberSuffixUtility.toLongOrMax(coins.numericValue));
             if (coins.display != null && !coins.display.isEmpty()) {
                 currentCoinsDisplay = coins.display;
             }

@@ -107,6 +107,20 @@ public class EssenceFarmDraggableOverlay implements DraggableOverlay {
 	}
 
 	@Override
+	public float getScale() {
+		float scale = CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmScale;
+		return scale <= 0f ? 1.0f : scale;
+	}
+
+	@Override
+	public void setScale(float scale) {
+		if (!Float.isFinite(scale)) {
+			return;
+		}
+		CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmScale = Math.max(0.1f, Math.min(5.0f, scale));
+	}
+
+	@Override
 	public void resetSizeToDefault() {
 		CCLiveUtilitiesConfig.HANDLER.instance().essenceFarmScale = 1.0f;
 	}

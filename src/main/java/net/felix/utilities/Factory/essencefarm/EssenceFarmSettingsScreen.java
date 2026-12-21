@@ -9,6 +9,7 @@ import dev.isxander.yacl3.api.controller.TickBoxControllerBuilder;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -25,12 +26,12 @@ public final class EssenceFarmSettingsScreen {
 	}
 
 	public static Screen create(Screen parent) {
-		return YetAnotherConfigLib.createBuilder()
+		YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
 				.title(Component.literal("Essenzen-Farmplan"))
 				.category(category())
 				.save(EssenceFarmSettingsScreen::save)
-				.build()
-				.generateScreen(parent);
+				.build();
+		return UiConfigScreen.createOrFallback(lib, parent);
 	}
 
 	/** Built fresh on every open so each label shows the crystal level from the current session. */

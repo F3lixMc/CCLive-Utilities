@@ -1,5 +1,6 @@
 package net.felix.mixin;
 
+import net.felix.utilities.Aincraft.combat.SacrificeVictims;
 import net.felix.utilities.Aincraft.kills.KillAnimationUtility;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -9,6 +10,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @SuppressWarnings("unused")
 @Mixin(LivingEntity.class)
@@ -97,4 +99,12 @@ public abstract class LivingEntityMixin {
             // Silently fail to prevent crashes
         }
     }
-} 
+
+    /** The crosshair goes through the copies of sacrificed mobs, and they push nobody. */
+    @Inject(method = {"isPickable", "isPushable"}, at = @At("HEAD"), cancellable = true)
+    private void cclive$ignoreCopies(CallbackInfoReturnable<Boolean> cir) {
+        if (SacrificeVictims.isCopy((LivingEntity) (Object) this)) {
+            cir.setReturnValue(false);
+        }
+    }
+}

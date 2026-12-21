@@ -8,6 +8,7 @@ import java.util.List;
  */
 public class SearchQuery {
     public List<String> tags = new ArrayList<>();      // #tag
+    public List<List<List<String>>> tagAlternatives = new ArrayList<>(); // OR-Blöcke (#a|#b&#c)
     public String aspect;                              // Aspekt-Name
     public String nameSearch = "";                     // Name-Suche
     public Integer floor;                              // Floor/Ebene (z.B. 49) - exakte Suche

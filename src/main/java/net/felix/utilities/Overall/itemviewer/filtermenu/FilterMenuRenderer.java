@@ -2,37 +2,45 @@ package net.felix.utilities.Overall.itemviewer.filtermenu;
 
 import java.util.List;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.FILTER_ROW_TITLES;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu.open;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.CLOSE_BUTTON_SIZE;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.COLUMN_GAP;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_BUTTON_SIZE;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.ROW_HEIGHT;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.TITLE_Y;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.FIELD_PAD_X;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuInput.findClearButtonAt;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuInput.findOperatorFieldAt;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuLayout.computePanelLayout;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.hovered;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputFieldText;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.openPickerKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.scrollOffset;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.displayGroupTitle;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.getRowGroups;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawCenteredButtonLabel;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawCheckbox;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawPanel;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawSmallButton;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.countActiveFilters;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isAttributeRowActive;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isCostRowActive;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isOptionSelected;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.optionKey;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawCard;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawChip;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawFooterButton;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawOperatorButton;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawPickerButton;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawRowClearButton;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.drawTextBox;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterWidgets.trimToWidth;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.ItemPicker.isMouseOverItemPickerDropdown;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.ItemPicker.pickerListDisplayName;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.ItemPicker.renderOpenItemPicker;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.MainScrollbar.clampScrollOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.MainScrollbar.finalizeScrollLayout;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.MainScrollbar.renderScrollbar;
 
 /**
- * Zeichnet das Filter-Menue.
+ * Zeichnet das Filter-Menue im flachen dunklen UI-Kit-Look.
  */
 public final class FilterMenuRenderer {
 
@@ -49,53 +57,39 @@ public final class FilterMenuRenderer {
         }
         PanelLayout layout = computePanelLayout(client);
         Font tr = client.font;
+        int mouseX = (int) ViewerState.getLastMouseX();
+        int mouseY = (int) ViewerState.getLastMouseY();
 
-        context.fill(0, 0, layout.screenWidth, layout.screenHeight, 0x80000000);
-        drawPanel(context, layout.boxX, layout.boxY, layout.boxWidth, layout.boxHeight);
+        UiPanel.drawBackdrop(context, layout.screenWidth, layout.screenHeight);
+        int activeCount = countActiveFilters();
+        String title = activeCount > 0 ? "Filter (" + activeCount + " aktiv)" : "Filter";
+        UiPanel.drawPanel(context, tr, title, layout.boxX, layout.boxY, layout.boxWidth, layout.boxHeight, mouseX, mouseY);
 
-        boolean closeHovered = ViewerState.getLastMouseX() >= layout.closeX && ViewerState.getLastMouseX() < layout.closeX + CLOSE_BUTTON_SIZE
-                && ViewerState.getLastMouseY() >= layout.closeY && ViewerState.getLastMouseY() < layout.closeY + CLOSE_BUTTON_SIZE;
-        drawCloseButton(context, layout.closeX, layout.closeY, closeHovered);
-
-        String title = "Filter";
-        int titleWidth = tr.width(title);
-        int titleY = layout.boxY + TITLE_Y;
-        context.text(tr, title, layout.boxX + (layout.boxWidth - titleWidth) / 2, titleY, 0xFFFFFF00, true);
-
-        hovered = ViewerState.getLastMouseX() >= layout.boxX && ViewerState.getLastMouseX() < layout.boxX + layout.boxWidth
-                && ViewerState.getLastMouseY() >= layout.boxY && ViewerState.getLastMouseY() < layout.boxY + layout.boxHeight;
+        hovered = mouseX >= layout.boxX && mouseX < layout.boxX + layout.boxWidth
+                && mouseY >= layout.boxY && mouseY < layout.boxY + layout.boxHeight;
 
         finalizeScrollLayout(layout, tr);
-        scrollOffset = clampScrollOffset(scrollOffset);
+
+        boolean pickerCoversMouse = isMouseOverItemPickerDropdown(mouseX, mouseY);
+        boolean inViewport = !pickerCoversMouse
+                && mouseX >= layout.contentX && mouseX < layout.contentScrollRight
+                && mouseY >= layout.contentTop && mouseY < layout.contentBottom;
 
         context.enableScissor(layout.contentX, layout.contentTop, layout.contentScrollRight, layout.contentBottom);
-        for (int row = 0; row < FILTER_ROW_TITLES.size(); row++) {
-            List<FilterGroup> rowGroups = getRowGroups(row);
-            for (int i = 0; i < rowGroups.size(); i++) {
-                FilterGroup group = rowGroups.get(i);
-                int headerY = group.headerY - scrollOffset;
-                if (headerY + tr.lineHeight >= layout.contentTop && headerY <= layout.contentBottom) {
-                    context.text(tr, displayGroupTitle(group.title), group.columnX, headerY, 0xFFFFFF55, false);
-                }
-                if (i < rowGroups.size() - 1) {
-                    FilterGroup next = rowGroups.get(i + 1);
-                    int dividerX = group.columnX + group.columnWidth + COLUMN_GAP / 2;
-                    int dividerTop = Math.min(group.headerY, next.headerY) - scrollOffset;
-                    int dividerBottom = Math.max(group.bottomY, next.bottomY) - scrollOffset;
-                    if (dividerBottom > layout.contentTop && dividerTop < layout.contentBottom) {
-                        context.fill(dividerX, Math.max(dividerTop, layout.contentTop),
-                                dividerX + 1, Math.min(dividerBottom, layout.contentBottom), 0xFF505050);
-                    }
-                }
-            }
-        }
         for (FilterGroup group : groups) {
+            int cardTop = group.cardY - scrollOffset;
+            int cardBottom = cardTop + group.cardHeight;
+            if (cardBottom <= layout.contentTop || cardTop >= layout.contentBottom) {
+                continue;
+            }
+            drawCard(context, tr, group, scrollOffset);
+
             for (FilterOption option : group.options) {
                 int drawY = option.y - scrollOffset;
-                if (drawY + ROW_HEIGHT < layout.contentTop || drawY > layout.contentBottom) {
+                if (drawY + option.height <= layout.contentTop || drawY >= layout.contentBottom) {
                     continue;
                 }
-                drawCheckbox(context, tr, group, option, drawY);
+                renderOption(context, tr, group, option, drawY, mouseX, mouseY, inViewport);
             }
         }
         context.disableScissor();
@@ -104,20 +98,130 @@ public final class FilterMenuRenderer {
             renderScrollbar(context, layout);
         }
 
-        boolean clearHovered = ViewerState.getLastMouseX() >= layout.clearX && ViewerState.getLastMouseX() < layout.clearX + layout.clearW
-                && ViewerState.getLastMouseY() >= layout.clearY && ViewerState.getLastMouseY() < layout.clearY + 16;
-        drawSmallButton(context, layout.clearX, layout.clearY, layout.clearW, 16, clearHovered);
-        drawCenteredButtonLabel(context, tr, "Alle löschen", layout.clearX, layout.clearY, layout.clearW, 16);
+        context.fill(layout.boxX + 1, layout.contentBottom, layout.boxX + layout.boxWidth - 1, layout.contentBottom + 1,
+                UiTheme.BORDER);
+        boolean clearHovered = !pickerCoversMouse
+                && mouseX >= layout.clearX && mouseX < layout.clearX + layout.clearW
+                && mouseY >= layout.clearY && mouseY < layout.clearY + layout.clearH;
+        drawFooterButton(context, tr, layout.clearX, layout.clearY, layout.clearW, layout.clearH,
+                "Alle löschen", activeCount > 0, clearHovered);
+
         renderOpenItemPicker(context, tr, layout);
-        renderHoverTooltips(context, tr);
+        if (!pickerCoversMouse) {
+            renderHoverTooltips(context, tr, layout, mouseX, mouseY);
+        }
     }
 
-    private static void renderHoverTooltips(GuiGraphicsExtractor context, Font tr) {
-        double mouseX = ViewerState.getLastMouseX();
-        double mouseY = ViewerState.getLastMouseY();
+    private static void renderOption(GuiGraphicsExtractor context, Font tr, FilterGroup group, FilterOption option,
+                                     int drawY, int mouseX, int mouseY, boolean inViewport) {
+        switch (group.kind) {
+            case CHIPS -> {
+                boolean selected = isOptionSelected(group, option);
+                boolean chipHovered = inViewport
+                        && mouseX >= option.x && mouseX < option.x + option.chipWidth
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawChip(context, tr, option.x, drawY, option.chipWidth, option.height,
+                        option.label, selected, chipHovered);
+            }
+            case MODIFIERS -> {
+                boolean selected = isOptionSelected(group, option);
+                boolean chipHovered = inViewport
+                        && mouseX >= option.x && mouseX < option.x + option.chipWidth
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawChip(context, tr, option.x, drawY, option.chipWidth, option.height,
+                        option.label, selected, chipHovered);
+
+                String fieldKey = optionKey("Modifier", option.label);
+                boolean focused = fieldKey.equals(focusedInputKey);
+                String digitText = inputFieldText.getOrDefault(fieldKey, "");
+                drawTextBox(context, tr, option.countFieldX, drawY, option.countFieldW, option.height,
+                        fieldKey, digitText, "#", RowInputType.MODIFIER_DIGIT, focused, 2);
+            }
+            case COST_ROWS -> {
+                boolean active = isCostRowActive(option.label);
+                String labelText = trimToWidth(tr, option.label, option.chipWidth);
+                int labelY = drawY + (option.height - tr.lineHeight) / 2;
+                context.text(tr, labelText, option.x, labelY, active ? UiTheme.TEXT : UiTheme.TEXT_MUTED, false);
+
+                String itemKey = optionKey("Item", option.label);
+                boolean itemFocused = itemKey.equals(focusedInputKey);
+                String itemText = inputFieldText.getOrDefault(itemKey, "");
+                drawTextBox(context, tr, option.itemFieldX, drawY, option.itemFieldW, option.height,
+                        itemKey, itemText, "Item...", RowInputType.COST_ITEM, itemFocused, FIELD_PAD_X);
+
+                boolean pickerOpen = itemKey.equals(openPickerKey);
+                boolean pickerHovered = inViewport
+                        && mouseX >= option.pickerButtonX && mouseX < option.pickerButtonX + option.pickerButtonW
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawPickerButton(context, option.pickerButtonX, drawY, option.pickerButtonW, option.height,
+                        pickerOpen, pickerHovered);
+
+                String opKey = optionKey("Operator", option.label);
+                String opText = inputFieldText.getOrDefault(opKey, "=");
+                boolean opHovered = inViewport
+                        && mouseX >= option.operatorX && mouseX < option.operatorX + option.operatorW
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawOperatorButton(context, tr, option.operatorX, drawY, option.operatorW, option.height,
+                        opText, active, opHovered);
+
+                String amountKey = optionKey("Anzahl", option.label);
+                boolean amountFocused = amountKey.equals(focusedInputKey);
+                String amountText = inputFieldText.getOrDefault(amountKey, "");
+                drawTextBox(context, tr, option.countFieldX, drawY, option.countFieldW, option.height,
+                        amountKey, amountText, "Anz.", RowInputType.COST_AMOUNT, amountFocused, FIELD_PAD_X);
+
+                if (active) {
+                    int clearY = drawY + (option.height - option.clearButtonW) / 2;
+                    boolean clearHovered = inViewport
+                            && mouseX >= option.clearButtonX && mouseX < option.clearButtonX + option.clearButtonW
+                            && mouseY >= clearY && mouseY < clearY + option.clearButtonW;
+                    drawRowClearButton(context, option.clearButtonX, clearY, option.clearButtonW, option.clearButtonW,
+                            clearHovered);
+                }
+            }
+            case ATTRIBUTE_ROWS -> {
+                boolean active = isAttributeRowActive(option.label);
+                boolean chipHovered = inViewport
+                        && mouseX >= option.x && mouseX < option.x + option.chipWidth
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawChip(context, tr, option.x, drawY, option.chipWidth, option.height,
+                        option.label, active, chipHovered);
+
+                String opKey = optionKey("Att.-Operator", option.label);
+                String opText = inputFieldText.getOrDefault(opKey, "=");
+                boolean opHovered = inViewport
+                        && mouseX >= option.operatorX && mouseX < option.operatorX + option.operatorW
+                        && mouseY >= drawY && mouseY < drawY + option.height;
+                drawOperatorButton(context, tr, option.operatorX, drawY, option.operatorW, option.height,
+                        opText, active, opHovered);
+
+                String amountKey = optionKey("Att.-Anzahl", option.label);
+                boolean amountFocused = amountKey.equals(focusedInputKey);
+                String amountText = inputFieldText.getOrDefault(amountKey, "");
+                drawTextBox(context, tr, option.countFieldX, drawY, option.countFieldW, option.height,
+                        amountKey, amountText, "Wert", RowInputType.COST_AMOUNT, amountFocused, FIELD_PAD_X);
+
+                if (active) {
+                    int clearY = drawY + (option.height - option.clearButtonW) / 2;
+                    boolean clearHovered = inViewport
+                            && mouseX >= option.clearButtonX && mouseX < option.clearButtonX + option.clearButtonW
+                            && mouseY >= clearY && mouseY < clearY + option.clearButtonW;
+                    drawRowClearButton(context, option.clearButtonX, clearY, option.clearButtonW, option.clearButtonW,
+                            clearHovered);
+                }
+            }
+        }
+    }
+
+    private static void renderHoverTooltips(GuiGraphicsExtractor context, Font tr, PanelLayout layout,
+                                            int mouseX, int mouseY) {
+        if (mouseX < layout.contentX || mouseX >= layout.contentScrollRight
+                || mouseY < layout.contentTop || mouseY >= layout.contentBottom) {
+            return;
+        }
 
         for (FilterGroup group : groups) {
-            if (!"Item".equals(group.title)) {
+            if (group.kind != FilterGroup.SectionKind.COST_ROWS) {
                 continue;
             }
             for (FilterOption option : group.options) {
@@ -125,13 +229,12 @@ public final class FilterMenuRenderer {
                     continue;
                 }
                 int rowY = option.y - scrollOffset;
-                int pickerY = rowY + (ROW_HEIGHT - PICKER_BUTTON_SIZE) / 2;
-                if (mouseX >= option.pickerButtonX && mouseX < option.pickerButtonX + PICKER_BUTTON_SIZE
-                        && mouseY >= pickerY && mouseY < pickerY + PICKER_BUTTON_SIZE) {
+                if (mouseX >= option.pickerButtonX && mouseX < option.pickerButtonX + option.pickerButtonW
+                        && mouseY >= rowY && mouseY < rowY + option.height) {
                     String listName = pickerListDisplayName(option.label);
                     context.setComponentTooltipForNextFrame(tr,
                             List.of(Component.literal("Klicken um " + listName + "-Liste zu öffnen")),
-                            (int) mouseX, (int) mouseY);
+                            mouseX, mouseY);
                     return;
                 }
             }
@@ -140,23 +243,14 @@ public final class FilterMenuRenderer {
         if (findOperatorFieldAt(mouseX, mouseY) != null) {
             context.setComponentTooltipForNextFrame(tr,
                     List.of(Component.literal("Klicken zum wechseln (=, >=, <=)")),
-                    (int) mouseX, (int) mouseY);
+                    mouseX, mouseY);
+            return;
         }
-    }
 
-    private static void drawCloseButton(GuiGraphicsExtractor context, int x, int y, boolean hovered) {
-        drawSmallButton(context, x, y, CLOSE_BUTTON_SIZE, hovered);
-        drawCloseX(context, x, y, CLOSE_BUTTON_SIZE);
-    }
-
-    private static void drawCloseX(GuiGraphicsExtractor context, int boxX, int boxY, int size) {
-        int color = 0xFFFFFFFF;
-        int margin = 4;
-        int span = size - margin * 2;
-        for (int i = 0; i < span; i++) {
-            int px = boxX + margin + i;
-            context.fill(px, boxY + margin + i, px + 1, boxY + margin + i + 1, color);
-            context.fill(px, boxY + size - margin - 1 - i, px + 1, boxY + size - margin - i, color);
+        if (findClearButtonAt(mouseX, mouseY) != null) {
+            context.setComponentTooltipForNextFrame(tr,
+                    List.of(Component.literal("Filterzeile zurücksetzen")),
+                    mouseX, mouseY);
         }
     }
 }

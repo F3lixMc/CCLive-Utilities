@@ -89,6 +89,11 @@ public final class ViewerState {
         return showCosts;
     }
 
+    /** Hover states and tooltips on the viewer are suppressed while Help or FilterMenu covers it. */
+    public static boolean isViewerHoverAllowed() {
+        return !FilterOverlayControls.isOverlayOpen();
+    }
+
     /**
      * Aktualisiert die Maus-Position (wird vom Mixin aufgerufen)
      */

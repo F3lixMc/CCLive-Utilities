@@ -7,20 +7,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class MkUpgradeFramesTest {
+class MkUpgradeCostsTest {
     @Test
     void frameWhenXpCoinsEssenceAndXpCostReachTheirTargets() {
-        assertTrue(MkUpgradeFrames.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "20/20", "80/80")));
-        assertTrue(MkUpgradeFrames.costsFulfilled(tooltip("2000/2000", "1000/1000", "20/10", "80/80")));
+        assertTrue(MkUpgradeCosts.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "20/20", "80/80")));
+        assertTrue(MkUpgradeCosts.costsFulfilled(tooltip("2000/2000", "1000/1000", "20/10", "80/80")));
     }
 
     @Test
     void shortAnyTargetKeepsTheFrameOff() {
-        assertFalse(MkUpgradeFrames.costsFulfilled(tooltip("1.500/2.000", "1.500/1.000", "20/20", "80/80")));
-        assertFalse(MkUpgradeFrames.costsFulfilled(tooltip("2.000/2.000", "500/1.000", "20/20", "80/80")));
-        assertFalse(MkUpgradeFrames.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "19/20", "80/80")));
-        assertFalse(MkUpgradeFrames.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "20/20", "70/80")));
-        assertFalse(MkUpgradeFrames.costsFulfilled(List.of(
+        assertFalse(MkUpgradeCosts.costsFulfilled(tooltip("1.500/2.000", "1.500/1.000", "20/20", "80/80")));
+        assertFalse(MkUpgradeCosts.costsFulfilled(tooltip("2.000/2.000", "500/1.000", "20/20", "80/80")));
+        assertFalse(MkUpgradeCosts.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "19/20", "80/80")));
+        assertFalse(MkUpgradeCosts.costsFulfilled(tooltip("2.000/2.000", "1.500/1.000", "20/20", "70/80")));
+        assertFalse(MkUpgradeCosts.costsFulfilled(List.of(
                 Component.literal("2.000/2.000 XP [100%]"),
                 Component.literal("Kosten:"),
                 Component.literal("- Coins: (1.000/1.000)"),

@@ -22,6 +22,16 @@ public final class OpferungMkDamageData {
     private OpferungMkDamageData() {
     }
 
+    /** Whether a level of the crystal deals exactly this damage. */
+    public static boolean isDamage(long damage) {
+        for (int level = 1; level < DAMAGE_BY_LEVEL.length; level++) {
+            if (DAMAGE_BY_LEVEL[level] == damage) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Niedrigste MK-Stufe, deren Schaden strikt größer als die Mob-HP ist.
      *

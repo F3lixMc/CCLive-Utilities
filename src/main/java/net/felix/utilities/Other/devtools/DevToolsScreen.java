@@ -3,8 +3,14 @@ package net.felix.utilities.Other.devtools;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -17,35 +23,22 @@ import net.minecraft.resources.Identifier;
  */
 public class DevToolsScreen extends Screen {
 
-    private static final Identifier BG = Identifier.fromNamespaceAndPath(
-        "cclive-utilities", "textures/gui/devtools_ui.png");
-    private static final Identifier ROW = Identifier.fromNamespaceAndPath(
-        "cclive-utilities", "textures/gui/devtools_row_ui.png");
-
-    private static final int TEX_W = 180;
-    private static final int TEX_H = 115;
-    private static final int ROW_W = 162;
-    private static final int ROW_H = 18;
-    private static final int ROW_ORIGIN_X = 9;
-    private static final int ROW_ORIGIN_Y = 17;
-    private static final int SLOT = 18;
+    private static final int PANEL_PREFERRED_WIDTH = 300;
+    private static final int PANEL_PREFERRED_HEIGHT = 200;
+    private static final int ROW_HEIGHT = 24;
     private static final int ICON = 16;
+    private static final int ICON_BTN_SIZE = 20;
+    private static final int MODE_BTN_WIDTH = 28;
+    private static final int HOTKEY_BTN_WIDTH = 44;
 
-    /** Textfarbe Modus + Beschreibung. */
-    private static final int TEXT_COLOR = 0xFF3F3F47;
-    private static final int BORDER_ON = 0xFF16A80C;
-    private static final int BORDER_OFF = 0xFFC41E1E;
-
-    // Slot indices in row: 0=icon, 1=mode, 2=gap, 3-6=desc (4 slots), 7=gap, 8=hotkey
     private static final int SLOT_ICON = 0;
     private static final int SLOT_MODE = 1;
+    private static final int SLOT_DESC = 3;
     private static final int SLOT_HOTKEY = 8;
 
-    private float uiScale = 1f;
-    private int leftPos;
-    private int topPos;
-    private int drawW;
-    private int drawH;
+    private final UiScrollArea scrollArea = new UiScrollArea();
+    private final List<ToolRowWidgets> rowWidgets = new ArrayList<>();
+    private final List<AbstractWidget> allRowWidgets = new ArrayList<>();
 
     private String hoverToolId;
     private int hoverSlot = -1;
@@ -57,105 +50,157 @@ public class DevToolsScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        recomputeLayout();
+        clearWidgets();
+        rowWidgets.clear();
+        allRowWidgets.clear();
+
+        List<DevTool> tools = DevToolsRegistry.all();
+        for (DevTool tool : tools) {
+            UiButton iconBtn = new UiButton(0, 0, ICON_BTN_SIZE, ICON_BTN_SIZE, Component.empty(),
+                UiButton.Variant.NORMAL, () -> DevToolsStateStore.setEnabled(tool.id(), !DevToolsStateStore.isEnabled(tool.id())));
+            addRowWidget(iconBtn);
+
+            UiButton modeBtn = null;
+            if (!tool.modes().isEmpty()) {
+                modeBtn = new UiButton(0, 0, MODE_BTN_WIDTH, ICON_BTN_SIZE, Component.empty(),
+                    UiButton.Variant.NORMAL, () -> {
+                        if (tool instanceof ItemDataReaderDevTool) {
+                            ItemDataReaderDevTool.cycleMode();
+                        } else {
+                            cycleGenericMode(tool);
+                        }
+                    });
+                addRowWidget(modeBtn);
+            }
+
+            UiButton hotkeyBtn = new UiButton(0, 0, HOTKEY_BTN_WIDTH, ICON_BTN_SIZE, Component.empty(),
+                UiButton.Variant.NORMAL, () -> DevToolsHotkeyDispatcher.beginHotkeyCapture(tool.id(), () -> {
+                }));
+            addRowWidget(hotkeyBtn);
+
+            rowWidgets.add(new ToolRowWidgets(tool, iconBtn, modeBtn, hotkeyBtn));
+        }
+
+        int closeW = Math.min(100, contentWidth());
+        int closeX = panelX() + (panelWidth() - closeW) / 2;
+        addRenderableWidget(new UiButton(closeX, footerY(), closeW, UiTheme.BUTTON_HEIGHT,
+            Component.literal("Schließen"), UiButton.Variant.NORMAL, this::onClose));
+
+        layoutRows();
     }
 
-    private void recomputeLayout() {
-        int availW = Math.max(1, this.width - 8);
-        int availH = Math.max(1, this.height - 8);
-        uiScale = Math.min(1f, Math.min(availW / (float) TEX_W, availH / (float) TEX_H));
-        drawW = Math.max(1, Math.round(TEX_W * uiScale));
-        drawH = Math.max(1, Math.round(TEX_H * uiScale));
-        leftPos = (this.width - drawW) / 2;
-        topPos = (this.height - drawH) / 2;
+    private void addRowWidget(AbstractWidget widget) {
+        allRowWidgets.add(widget);
+        addWidget(widget);
     }
 
-    private int sx(int texX) {
-        return leftPos + Math.round(texX * uiScale);
-    }
+    private void layoutRows() {
+        int viewH = listHeight();
+        scrollArea.setViewHeight(viewH);
+        scrollArea.setContentHeight(rowWidgets.size() * ROW_HEIGHT);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
 
-    private int sy(int texY) {
-        return topPos + Math.round(texY * uiScale);
-    }
+        int x = contentX();
+        int rowW = rowWidth();
+        int top = listTop();
+        int scroll = scrollArea.getScrollOffset();
+        String capturingId = DevToolsHotkeyDispatcher.getCapturingToolId();
 
-    private int ss(int texSize) {
-        return Math.max(1, Math.round(texSize * uiScale));
-    }
+        for (int i = 0; i < rowWidgets.size(); i++) {
+            ToolRowWidgets row = rowWidgets.get(i);
+            int ry = top + i * ROW_HEIGHT - scroll;
+            int widgetY = ry + (ROW_HEIGHT - ICON_BTN_SIZE) / 2;
 
-    private int rowY(int index) {
-        return ROW_ORIGIN_Y + index * ROW_H;
+            row.iconBtn.setX(x);
+            row.iconBtn.setY(widgetY);
+
+            if (row.modeBtn != null) {
+                DevToolMode mode = resolveMode(row.tool);
+                row.modeBtn.setX(x + ICON_BTN_SIZE + UiTheme.GAP);
+                row.modeBtn.setY(widgetY);
+                row.modeBtn.setMessage(Component.literal(mode != null ? mode.shortLabel() : ""));
+            }
+
+            row.hotkeyBtn.setX(x + rowW - HOTKEY_BTN_WIDTH);
+            row.hotkeyBtn.setY(widgetY);
+            Integer hotkey = DevToolsStateStore.getHotkey(row.tool.id());
+            String hotkeyLabel = capturingId != null && capturingId.equals(row.tool.id())
+                ? "..."
+                : DevToolsHotkeyDispatcher.formatKey(hotkey);
+            row.hotkeyBtn.setMessage(Component.literal(truncate(hotkeyLabel, 5)));
+        }
+        scrollArea.updateWidgetVisibility(x, top, rowW, viewH, allRowWidgets);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        recomputeLayout();
         hoverToolId = null;
         hoverSlot = -1;
 
-        context.pose().pushMatrix();
-        context.pose().translate(leftPos, topPos);
-        context.pose().scale(uiScale, uiScale);
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, this.title.getString(), panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
 
-        context.blit(RenderPipelines.GUI_TEXTURED, BG, 0, 0, 0f, 0f, TEX_W, TEX_H, TEX_W, TEX_H);
+        layoutRows();
+        super.extractRenderState(context, mouseX, mouseY, delta);
 
-        List<DevTool> tools = DevToolsRegistry.all();
-        for (int i = 0; i < tools.size(); i++) {
-            renderRow(context, tools.get(i), i, mouseX, mouseY);
+        int x = contentX();
+        int top = listTop();
+        int rowW = rowWidth();
+        int viewH = listHeight();
+        int bottom = top + viewH;
+        boolean pointerInView = scrollArea.isMouseInViewport(mouseX, mouseY, x, top, rowW, viewH);
+
+        context.enableScissor(x, top, x + rowW, bottom);
+        for (int i = 0; i < rowWidgets.size(); i++) {
+            int ry = top + i * ROW_HEIGHT - scrollArea.getScrollOffset();
+            if (ry + ROW_HEIGHT <= top || ry >= bottom) {
+                continue;
+            }
+            if (pointerInView && mouseX >= x && mouseX < x + rowW && mouseY >= ry && mouseY < ry + ROW_HEIGHT) {
+                context.fill(x, ry, x + rowW, ry + ROW_HEIGHT, UiTheme.SURFACE_HOVER);
+            }
+        }
+        context.disableScissor();
+
+        scrollArea.renderWidgets(context, mouseX, mouseY, delta, x, top, rowW, viewH, allRowWidgets);
+
+        context.enableScissor(x, top, x + rowW, bottom);
+        for (int i = 0; i < rowWidgets.size(); i++) {
+            ToolRowWidgets row = rowWidgets.get(i);
+            int ry = top + i * ROW_HEIGHT - scrollArea.getScrollOffset();
+            if (ry + ROW_HEIGHT <= top || ry >= bottom) {
+                continue;
+            }
+            boolean enabled = DevToolsStateStore.isEnabled(row.tool.id());
+            int iconBtnX = row.iconBtn.getX();
+            int iconBtnY = row.iconBtn.getY();
+            drawToolIcon(context, row.tool, iconBtnX + 2, iconBtnY + 2);
+            UiPanel.drawBorder(context, iconBtnX, iconBtnY, ICON_BTN_SIZE, ICON_BTN_SIZE,
+                enabled ? UiTheme.SUCCESS : UiTheme.DANGER);
+
+            int descStartX = x + ICON_BTN_SIZE + UiTheme.GAP + (row.modeBtn != null ? MODE_BTN_WIDTH + UiTheme.GAP : 0);
+            int descEndX = row.hotkeyBtn.getX() - UiTheme.GAP;
+            int descAreaW = Math.max(0, descEndX - descStartX);
+            String desc = trim(row.tool.description(), descAreaW);
+            int descY = ry + (ROW_HEIGHT - this.font.lineHeight) / 2;
+            context.text(this.font, Component.literal(desc), descStartX, descY, UiTheme.TEXT, false);
+
+            if (pointerInView) {
+                updateHover(row, ry, descStartX, descAreaW, mouseX, mouseY);
+            }
+        }
+        context.disableScissor();
+
+        scrollArea.drawScrollbar(context, x + contentWidth() - UiScrollArea.scrollbarWidth(), top, viewH);
+
+        if (DevToolsHotkeyDispatcher.isCapturingHotkey()) {
+            String hint = trim("Taste drücken… (Entf=löschen, ESC=abbrechen)", contentWidth());
+            context.text(this.font, Component.literal(hint), x, captureHintY(), 0xFFD0C080, false);
         }
 
-        context.pose().popMatrix();
-
-        // Tooltips in Screen-Koordinaten
         if (hoverToolId != null && hoverSlot >= 0) {
             renderHoverTooltip(context, mouseX, mouseY);
         }
-
-        if (DevToolsHotkeyDispatcher.isCapturingHotkey()) {
-            context.centeredText(this.font, Component.literal("Taste drücken… (Entf=löschen, ESC=abbrechen)"),
-                this.width / 2, topPos + drawH + 6, 0xFFFFFF);
-        }
-    }
-
-    private void renderRow(GuiGraphicsExtractor context, DevTool tool, int index, int mouseX, int mouseY) {
-        int ry = rowY(index);
-        context.blit(RenderPipelines.GUI_TEXTURED, ROW, ROW_ORIGIN_X, ry, 0f, 0f, ROW_W, ROW_H, ROW_W, ROW_H);
-
-        boolean enabled = DevToolsStateStore.isEnabled(tool.id());
-        int iconCellX = ROW_ORIGIN_X + SLOT_ICON * SLOT;
-        int iconCellY = ry;
-        int iconX = iconCellX + 1;
-        int iconY = iconCellY + 1;
-
-        drawToolIcon(context, tool, iconX, iconY);
-        drawStatusBorder(context, iconCellX, iconCellY, enabled);
-
-        // Mode
-        if (!tool.modes().isEmpty()) {
-            DevToolMode mode = resolveMode(tool);
-            int modeX = ROW_ORIGIN_X + SLOT_MODE * SLOT;
-            drawCenteredSlotText(context, mode.shortLabel(), modeX, ry, TEXT_COLOR);
-        }
-
-        // Beschreibung zentriert zwischen Modus-Slot und Hotkey-Slot
-        int descAreaX = ROW_ORIGIN_X + (SLOT_MODE + 1) * SLOT;
-        int descAreaW = (SLOT_HOTKEY - SLOT_MODE - 1) * SLOT;
-        int descY = ry + (ROW_H - 8) / 2;
-        String desc = tool.description();
-        int descTw = this.font.width(desc);
-        int descX = descAreaX + Math.max(0, (descAreaW - descTw) / 2);
-        context.text(this.font, Component.literal(desc), descX, descY, TEXT_COLOR, false);
-
-        // Hotkey
-        Integer hotkey = DevToolsStateStore.getHotkey(tool.id());
-        String capturingId = DevToolsHotkeyDispatcher.getCapturingToolId();
-        String hotkeyLabel = capturingId != null && capturingId.equals(tool.id())
-            ? "..."
-            : DevToolsHotkeyDispatcher.formatKey(hotkey);
-        int hkX = ROW_ORIGIN_X + SLOT_HOTKEY * SLOT;
-        drawCenteredSlotText(context, truncate(hotkeyLabel, 4), hkX, ry, TEXT_COLOR);
-
-        // Hover tracking (screen coords)
-        updateHover(tool, index, mouseX, mouseY, descAreaX, descAreaW);
     }
 
     private void drawToolIcon(GuiGraphicsExtractor context, DevTool tool, int x, int y) {
@@ -179,61 +224,32 @@ public class DevToolsScreen extends Screen {
             } catch (Exception ignored) {
             }
         }
-        drawCenteredSlotText(context, tool.iconFallback(), x - 1, y - 1, TEXT_COLOR);
+        String fallback = tool.iconFallback();
+        int tw = this.font.width(fallback);
+        context.text(this.font, Component.literal(fallback),
+            x + (ICON - tw) / 2, y + (ICON - this.font.lineHeight) / 2, UiTheme.TEXT, false);
     }
 
-    /**
-     * 1px-Rahmen der 18×18-Zelle um das 16×16-Icon (An=grün, Aus=rot).
-     */
-    private void drawStatusBorder(GuiGraphicsExtractor context, int cellX, int cellY, boolean enabled) {
-        int color = enabled ? BORDER_ON : BORDER_OFF;
-        int x0 = cellX;
-        int y0 = cellY;
-        int x1 = cellX + SLOT;
-        int y1 = cellY + SLOT;
-        context.fill(x0, y0, x1, y0 + 1, color);
-        context.fill(x0, y1 - 1, x1, y1, color);
-        context.fill(x0, y0, x0 + 1, y1, color);
-        context.fill(x1 - 1, y0, x1, y1, color);
-    }
-
-    private void drawCenteredSlotText(GuiGraphicsExtractor context, String text, int cellX, int cellY, int color) {
-        int tw = this.font.width(text);
-        int tx = cellX + (SLOT - tw) / 2;
-        int ty = cellY + (SLOT - 8) / 2;
-        context.text(this.font, Component.literal(text), tx, ty, color, false);
-    }
-
-    private void updateHover(DevTool tool, int rowIndex, int mouseX, int mouseY, int descAreaX, int descAreaW) {
-        int ry = rowY(rowIndex);
-        if (hit(mouseX, mouseY, ROW_ORIGIN_X + SLOT_ICON * SLOT, ry, SLOT, ROW_H)) {
-            hoverToolId = tool.id();
+    private void updateHover(ToolRowWidgets row, int ry, int descX, int descW, int mouseX, int mouseY) {
+        if (row.iconBtn.isMouseOver(mouseX, mouseY)) {
+            hoverToolId = row.tool.id();
             hoverSlot = SLOT_ICON;
             return;
         }
-        if (!tool.modes().isEmpty()
-            && hit(mouseX, mouseY, ROW_ORIGIN_X + SLOT_MODE * SLOT, ry, SLOT, ROW_H)) {
-            hoverToolId = tool.id();
+        if (row.modeBtn != null && row.modeBtn.isMouseOver(mouseX, mouseY)) {
+            hoverToolId = row.tool.id();
             hoverSlot = SLOT_MODE;
             return;
         }
-        if (hit(mouseX, mouseY, ROW_ORIGIN_X + SLOT_HOTKEY * SLOT, ry, SLOT, ROW_H)) {
-            hoverToolId = tool.id();
+        if (row.hotkeyBtn.isMouseOver(mouseX, mouseY)) {
+            hoverToolId = row.tool.id();
             hoverSlot = SLOT_HOTKEY;
             return;
         }
-        if (hit(mouseX, mouseY, descAreaX, ry, descAreaW, ROW_H)) {
-            hoverToolId = tool.id();
-            hoverSlot = 3;
+        if (mouseX >= descX && mouseX < descX + descW && mouseY >= ry && mouseY < ry + ROW_HEIGHT) {
+            hoverToolId = row.tool.id();
+            hoverSlot = SLOT_DESC;
         }
-    }
-
-    private boolean hit(int mouseX, int mouseY, int texX, int texY, int texW, int texH) {
-        int x = sx(texX);
-        int y = sy(texY);
-        int w = ss(texW);
-        int h = ss(texH);
-        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
     }
 
     private void renderHoverTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY) {
@@ -266,7 +282,7 @@ public class DevToolsScreen extends Screen {
                 lines.add(Component.literal("Hotkey: " + DevToolsHotkeyDispatcher.formatKey(hk)));
                 lines.add(Component.literal("Klick zum Zuweisen"));
             }
-        } else if (hoverSlot == 3) {
+        } else if (hoverSlot == SLOT_DESC) {
             for (String line : tool.hoverLines()) {
                 lines.add(Component.literal(line));
             }
@@ -291,45 +307,48 @@ public class DevToolsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        recomputeLayout();
-        // 26.3/SDL: Linksklick = MOUSE_BUTTON_LEFT (1), nicht GLFW 0
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
-        if (button != 0) {
-            return super.mouseClicked(event, doubled);
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0) {
+            if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), event.x(), event.y())) {
+                onClose();
+                return true;
+            }
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(event.x(), event.y(), button, trackX, listTop(), listHeight())) {
+                layoutRows();
+                return true;
+            }
         }
-        double mouseX = event.x();
-        double mouseY = event.y();
-
-        List<DevTool> tools = DevToolsRegistry.all();
-        for (int i = 0; i < tools.size(); i++) {
-            DevTool tool = tools.get(i);
-            int ry = rowY(i);
-
-            // Icon → toggle
-            if (hit((int) mouseX, (int) mouseY, ROW_ORIGIN_X + SLOT_ICON * SLOT, ry, SLOT, ROW_H)) {
-                DevToolsStateStore.setEnabled(tool.id(), !DevToolsStateStore.isEnabled(tool.id()));
-                return true;
-            }
-
-            // Mode → cycle
-            if (!tool.modes().isEmpty()
-                && hit((int) mouseX, (int) mouseY, ROW_ORIGIN_X + SLOT_MODE * SLOT, ry, SLOT, ROW_H)) {
-                if (tool instanceof ItemDataReaderDevTool) {
-                    ItemDataReaderDevTool.cycleMode();
-                } else {
-                    cycleGenericMode(tool);
-                }
-                return true;
-            }
-
-            // Hotkey → capture
-            if (hit((int) mouseX, (int) mouseY, ROW_ORIGIN_X + SLOT_HOTKEY * SLOT, ry, SLOT, ROW_H)) {
-                DevToolsHotkeyDispatcher.beginHotkeyCapture(tool.id(), () -> {
-                });
-                return true;
-            }
+        if (!scrollArea.isMouseInViewport(event.x(), event.y(), contentX(), listTop(), rowWidth(), listHeight())) {
+            allRowWidgets.forEach(widget -> widget.active = false);
         }
         return super.mouseClicked(event, doubled);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), listTop(), listHeight())) {
+            layoutRows();
+            return true;
+        }
+        return super.mouseDragged(event, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()))) {
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, contentX(), listTop(), contentWidth(), listHeight())) {
+            layoutRows();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     private void cycleGenericMode(DevTool tool) {
@@ -372,6 +391,17 @@ public class DevToolsScreen extends Screen {
         return false;
     }
 
+    private String trim(String value, int maxWidth) {
+        if (value == null || maxWidth <= 0) {
+            return "";
+        }
+        if (this.font.width(value) <= maxWidth) {
+            return value;
+        }
+        String ellipsis = "...";
+        return this.font.plainSubstrByWidth(value, Math.max(0, maxWidth - this.font.width(ellipsis))) + ellipsis;
+    }
+
     private static String truncate(String s, int max) {
         if (s == null) {
             return "";
@@ -387,5 +417,57 @@ public class DevToolsScreen extends Screen {
         if (client != null) {
             client.gui.setScreen(new DevToolsScreen());
         }
+    }
+
+    private int panelWidth() {
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
+    }
+
+    private int panelHeight() {
+        return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
+    }
+
+    private int panelX() {
+        return UiPanel.centeredOrigin(this.width, panelWidth());
+    }
+
+    private int panelY() {
+        return UiPanel.centeredOrigin(this.height, panelHeight());
+    }
+
+    private int contentX() {
+        return panelX() + UiTheme.PADDING;
+    }
+
+    private int contentWidth() {
+        return Math.max(40, panelWidth() - UiTheme.PADDING * 2);
+    }
+
+    private int rowWidth() {
+        return scrollArea.isScrollable()
+            ? Math.max(40, contentWidth() - UiScrollArea.scrollbarWidth() - UiTheme.GAP)
+            : contentWidth();
+    }
+
+    private int listTop() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int footerY() {
+        return panelY() + panelHeight() - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+    }
+
+    private int captureHintY() {
+        return footerY() - this.font.lineHeight - UiTheme.GAP;
+    }
+
+    private int listHeight() {
+        int reserve = DevToolsHotkeyDispatcher.isCapturingHotkey()
+            ? this.font.lineHeight + UiTheme.GAP * 2
+            : UiTheme.GAP;
+        return Math.max(0, footerY() - reserve - listTop());
+    }
+
+    private record ToolRowWidgets(DevTool tool, UiButton iconBtn, UiButton modeBtn, UiButton hotkeyBtn) {
     }
 }

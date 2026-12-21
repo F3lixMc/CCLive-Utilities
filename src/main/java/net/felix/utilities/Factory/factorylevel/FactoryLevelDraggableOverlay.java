@@ -128,6 +128,20 @@ public class FactoryLevelDraggableOverlay implements DraggableOverlay {
     }
 
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().factoryLevelScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().factoryLevelScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void resetSizeToDefault() {
         CCLiveUtilitiesConfig.HANDLER.instance().factoryLevelScale = 1.0f;
     }

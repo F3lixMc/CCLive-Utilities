@@ -403,6 +403,20 @@ return CCLiveUtilitiesConfig.HANDLER.instance().bossHPEnabled &&
     }
     
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().bossHPScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().bossHPScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void resetSizeToDefault() {
         CCLiveUtilitiesConfig.HANDLER.instance().bossHPScale = 1.0f;
     }

@@ -1,13 +1,14 @@
 package net.felix.utilities.Overall.itemviewer.filtermenu;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.ATTRIBUTE_SEARCH_NAME;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.EQUIPMENT_OR_GROUP_TITLES;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.groups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputFieldText;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.selectedOptionKeys;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isAttributeLabel;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isOptionSelected;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.optionKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.COST_MENU_OPERATORS;
 
@@ -21,41 +22,84 @@ public final class SearchQueryBuilder {
 
     static String buildSearchFromSelectedOptions() {
         LinkedHashSet<String> tokens = new LinkedHashSet<>();
+
+        List<FilterOption> equipmentSelections = new ArrayList<>();
         for (FilterGroup group : groups) {
+            if (!EQUIPMENT_OR_GROUP_TITLES.contains(group.title)) {
+                continue;
+            }
             for (FilterOption option : group.options) {
-                if (!isOptionSelected(group, option)) {
-                    continue;
+                if (selectedOptionKeys.contains(optionKey(group.title, option.label))) {
+                    equipmentSelections.add(option);
                 }
-                if (option.inputType == RowInputType.MODIFIER_DIGIT) {
-                    tokens.add(formatModifierSearchToken(group, option));
-                } else if (option.inputType == RowInputType.COST_ITEM) {
-                    String costToken = formatItemCostSearchToken(group, option);
-                    if (costToken != null) {
-                        tokens.add(costToken);
-                    }
-                } else if (option.inputType == RowInputType.COST_AMOUNT) {
-                    if (isAttributeLabel(option.label)) {
-                        String attrToken = formatAttributeAnzahlSearchToken(group, option);
-                        if (attrToken != null) {
-                            tokens.add(attrToken);
-                        }
-                    } else {
-                        String costToken = formatAnzahlCostSearchToken(group, option);
-                        if (costToken != null) {
-                            tokens.add(costToken);
+            }
+        }
+        emitOrBlock(equipmentSelections, tokens);
+
+        for (FilterGroup group : groups) {
+            if (EQUIPMENT_OR_GROUP_TITLES.contains(group.title)) {
+                continue;
+            }
+            switch (group.kind) {
+                case CHIPS -> {
+                    List<FilterOption> selected = new ArrayList<>();
+                    for (FilterOption option : group.options) {
+                        if (selectedOptionKeys.contains(optionKey(group.title, option.label))) {
+                            selected.add(option);
                         }
                     }
-                } else if ("Attribute".equals(group.title)) {
-                    String attrToken = formatAttributeOnlySearchToken(option);
-                    if (attrToken != null) {
-                        tokens.add(attrToken);
+                    emitOrBlock(selected, tokens);
+                }
+                case MODIFIERS -> {
+                    for (FilterOption option : group.options) {
+                        if (selectedOptionKeys.contains(optionKey(group.title, option.label))) {
+                            tokens.add(formatModifierSearchToken(group, option));
+                        }
                     }
-                } else if (option.inputType != RowInputType.COST_OPERATOR) {
-                    tokens.addAll(option.tokens);
+                }
+                case COST_ROWS -> {
+                    for (FilterOption option : group.options) {
+                        String itemToken = formatItemCostSearchToken(option);
+                        if (itemToken != null) {
+                            tokens.add(itemToken);
+                        }
+                        String amountToken = formatAnzahlCostSearchToken(option);
+                        if (amountToken != null) {
+                            tokens.add(amountToken);
+                        }
+                    }
+                }
+                case ATTRIBUTE_ROWS -> {
+                    for (FilterOption option : group.options) {
+                        String attrAmountToken = formatAttributeAnzahlSearchToken(option);
+                        if (attrAmountToken != null) {
+                            tokens.add(attrAmountToken);
+                        } else if (selectedOptionKeys.contains(optionKey("Attribute", option.label))) {
+                            String attrOnlyToken = formatAttributeOnlySearchToken(option);
+                            if (attrOnlyToken != null) {
+                                tokens.add(attrOnlyToken);
+                            }
+                        }
+                    }
                 }
             }
         }
         return String.join(", ", tokens);
+    }
+
+    private static void emitOrBlock(List<FilterOption> selected, LinkedHashSet<String> tokens) {
+        if (selected.isEmpty()) {
+            return;
+        }
+        if (selected.size() == 1) {
+            tokens.addAll(selected.get(0).tokens);
+            return;
+        }
+        List<String> alternatives = new ArrayList<>(selected.size());
+        for (FilterOption option : selected) {
+            alternatives.add(String.join("&", option.tokens));
+        }
+        tokens.add(String.join("|", alternatives));
     }
 
     private static String formatModifierSearchToken(FilterGroup group, FilterOption option) {
@@ -67,19 +111,19 @@ public final class SearchQueryBuilder {
         return base;
     }
 
-    private static String formatItemCostSearchToken(FilterGroup group, FilterOption option) {
+    private static String formatItemCostSearchToken(FilterOption option) {
         String category = option.tokens.get(0);
-        String value = inputFieldText.getOrDefault(optionKey(group.title, option.label), "").trim();
+        String value = inputFieldText.getOrDefault(optionKey("Item", option.label), "").trim();
         if (value.isEmpty()) {
             return null;
         }
         return category + ":" + value;
     }
 
-    private static String formatAnzahlCostSearchToken(FilterGroup group, FilterOption option) {
+    private static String formatAnzahlCostSearchToken(FilterOption option) {
         String category = option.tokens.get(0);
         String digits = extractAmountDigits(
-                inputFieldText.getOrDefault(optionKey(group.title, option.label), "").trim());
+                inputFieldText.getOrDefault(optionKey("Anzahl", option.label), "").trim());
         if (digits.isEmpty()) {
             return null;
         }
@@ -101,27 +145,20 @@ public final class SearchQueryBuilder {
     }
 
     private static String formatAttributeOnlySearchToken(FilterOption option) {
-        String label = option.label;
-        String anzahlKey = optionKey("Att.-Anzahl", label);
-        if (selectedOptionKeys.contains(anzahlKey)) {
-            String digits = extractAmountDigits(inputFieldText.getOrDefault(anzahlKey, "").trim());
-            if (!digits.isEmpty()) {
-                return null;
-            }
-        }
-        String searchName = ATTRIBUTE_SEARCH_NAME.get(label);
+        String searchName = ATTRIBUTE_SEARCH_NAME.get(option.label);
         return searchName != null ? "@" + searchName : null;
     }
 
-    private static String formatAttributeAnzahlSearchToken(FilterGroup group, FilterOption option) {
+    private static String formatAttributeAnzahlSearchToken(FilterOption option) {
         String label = option.label;
         String searchName = ATTRIBUTE_SEARCH_NAME.get(label);
         if (searchName == null) {
             return null;
         }
+        String raw = inputFieldText.getOrDefault(optionKey("Att.-Anzahl", label), "").trim();
         String amountValue = "ItemScore".equals(label)
-                ? extractDecimalAmount(inputFieldText.getOrDefault(optionKey(group.title, option.label), "").trim())
-                : extractAmountDigits(inputFieldText.getOrDefault(optionKey(group.title, option.label), "").trim());
+                ? extractDecimalAmount(raw)
+                : extractAmountDigits(raw);
         if (amountValue.isEmpty()) {
             return null;
         }
@@ -132,12 +169,6 @@ public final class SearchQueryBuilder {
             }
         }
         String operator = getAttributeOperatorForLabel(label);
-        if ("Ebene".equals(label)) {
-            if ("=".equals(operator)) {
-                return "@Ebene=" + amountValue;
-            }
-            return "@Ebene" + operator + amountValue;
-        }
         if ("=".equals(operator)) {
             return "@" + searchName + "=" + amountValue;
         }
@@ -164,7 +195,7 @@ public final class SearchQueryBuilder {
         }
     }
 
-    private static String extractAmountDigits(String value) {
+    static String extractAmountDigits(String value) {
         StringBuilder digits = new StringBuilder();
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
@@ -175,7 +206,7 @@ public final class SearchQueryBuilder {
         return digits.toString();
     }
 
-    private static String extractDecimalAmount(String value) {
+    static String extractDecimalAmount(String value) {
         StringBuilder amount = new StringBuilder();
         boolean hasSeparator = false;
         for (int i = 0; i < value.length(); i++) {

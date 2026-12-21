@@ -24,9 +24,18 @@ public class CardsDraggableOverlay implements DraggableOverlay {
         return "Cards";
     }
     
-    private float getScale() {
+    @Override
+    public float getScale() {
         float scale = CCLiveUtilitiesConfig.HANDLER.instance().cardOverlayScale;
         return scale <= 0 ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().cardOverlayScale = Math.max(0.1f, Math.min(5.0f, scale));
     }
     
     @Override

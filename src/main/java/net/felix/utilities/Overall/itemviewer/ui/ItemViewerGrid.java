@@ -4,6 +4,8 @@ import java.util.List;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Overall.itemviewer.search.ForgingConditionCalculator;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -55,14 +57,22 @@ public class ItemViewerGrid {
 
     private final int gridRows; // Dynamische Zeilenanzahl
 
+    private final boolean allowHover;
+
     private ItemData hoveredItem = null;
 
     public ItemViewerGrid(List<ItemData> items, int startX, int startY, int mouseX, int mouseY, int availableWidth, int availableHeight) {
+        this(items, startX, startY, mouseX, mouseY, availableWidth, availableHeight, ViewerState.isViewerHoverAllowed());
+    }
+
+    public ItemViewerGrid(List<ItemData> items, int startX, int startY, int mouseX, int mouseY,
+                          int availableWidth, int availableHeight, boolean allowHover) {
         this.items = items;
         this.startX = startX;
         this.startY = startY;
         this.mouseX = mouseX;
         this.mouseY = mouseY;
+        this.allowHover = allowHover;
         int[] dims = computeGridDimensions(availableWidth, availableHeight);
         this.gridColumns = dims[0];
         this.gridRows = dims[1];
@@ -109,24 +119,15 @@ public class ItemViewerGrid {
             hoveredItem = null;
             return;
         }
-        
-        int usedRows = (count + gridColumns - 1) / gridColumns;
-        
+
         hoveredItem = null;
-        int hoverIndex = resolveHoverIndex(count);
+        int hoverIndex = allowHover ? resolveHoverIndex(count) : -1;
         if (hoverIndex >= 0) {
             hoveredItem = items.get(hoverIndex);
         }
-        
-        renderGridChrome(context, count, usedRows);
-        if (hoverIndex >= 0) {
-            int row = hoverIndex / gridColumns;
-            int col = hoverIndex % gridColumns;
-            int slotX = startX + col * SLOT_SIZE;
-            int slotY = startY + row * SLOT_SIZE;
-            context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, 0x80FFFFFF);
-        }
-        
+
+        renderGridChrome(context, count, hoverIndex);
+
         for (int i = 0; i < count; i++) {
             int row = i / gridColumns;
             int col = i % gridColumns;
@@ -134,7 +135,7 @@ public class ItemViewerGrid {
             int slotY = startY + row * SLOT_SIZE;
             renderItemIcon(context, items.get(i), slotX, slotY);
         }
-        
+
         if (hoverIndex >= 0) {
             int row = hoverIndex / gridColumns;
             int col = hoverIndex % gridColumns;
@@ -142,33 +143,23 @@ public class ItemViewerGrid {
         }
     }
 
-    /** Hintergrund + Raster nur so breit wie Items in jeder Zeile (keine leeren Slots am Zeilenende). */
-    private void renderGridChrome(GuiGraphicsExtractor context, int count, int usedRows) {
-        int borderColor = 0xFF808080;
-        for (int r = 0; r < usedRows; r++) {
-            int itemsInRow = Math.min(gridColumns, count - r * gridColumns);
-            if (itemsInRow <= 0) {
-                continue;
-            }
-            int rowY = startY + r * SLOT_SIZE;
-            int rowWidth = itemsInRow * SLOT_SIZE;
-            context.fill(startX, rowY, startX + rowWidth, rowY + SLOT_SIZE, 0x40000000);
-            context.fill(startX, rowY, startX + rowWidth, rowY + 1, borderColor);
-            context.fill(startX, rowY + SLOT_SIZE - 1, startX + rowWidth, rowY + SLOT_SIZE, borderColor);
-            for (int c = 0; c <= itemsInRow; c++) {
-                int x = startX + c * SLOT_SIZE;
-                context.fill(x, rowY, x + 1, rowY + SLOT_SIZE, borderColor);
-            }
+    /** Hintergrund + 1px Slot-Rahmen nur für belegte Slots (keine leeren Slots am Zeilenende). */
+    private void renderGridChrome(GuiGraphicsExtractor context, int count, int hoverIndex) {
+        for (int i = 0; i < count; i++) {
+            int row = i / gridColumns;
+            int col = i % gridColumns;
+            int slotX = startX + col * SLOT_SIZE;
+            int slotY = startY + row * SLOT_SIZE;
+            boolean hovered = i == hoverIndex;
+            context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE,
+                    hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+            UiPanel.drawBorder(context, slotX, slotY, SLOT_SIZE, SLOT_SIZE, UiTheme.BORDER);
         }
     }
 
-    /** Weißer Hover-Rahmen über Items und Gitterlinien. */
+    /** Akzent-Hover-Rahmen über Items und Gitterlinien. */
     private void renderSlotHighlightBorder(GuiGraphicsExtractor context, int x, int y) {
-        int borderColor = 0xFFFFFFFF;
-        context.fill(x, y, x + SLOT_SIZE, y + 1, borderColor);
-        context.fill(x, y + SLOT_SIZE - 1, x + SLOT_SIZE, y + SLOT_SIZE, borderColor);
-        context.fill(x, y, x + 1, y + SLOT_SIZE, borderColor);
-        context.fill(x + SLOT_SIZE - 1, y, x + SLOT_SIZE, y + SLOT_SIZE, borderColor);
+        UiPanel.drawBorder(context, x, y, SLOT_SIZE, SLOT_SIZE, UiTheme.ACCENT);
     }
 
     private int resolveHoverIndex(int count) {

@@ -3,6 +3,7 @@ package net.felix.utilities.Overall.itemviewer.filtermenu;
 import java.util.List;
 import net.felix.utilities.Overall.itemviewer.search.ModifierFilter;
 import net.felix.utilities.Overall.itemviewer.search.SearchQuery;
+import net.felix.utilities.Overall.itemviewer.search.SearchSuggestions;
 
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterTextFormat.normalizeTagToken;
 
@@ -34,7 +35,7 @@ public class FilterOptionDef {
                     return false;
                 }
             } else {
-                String tag = normalizeTagToken(token);
+                String tag = SearchSuggestions.normalizeSearchTag(normalizeTagToken(token));
                 boolean found = false;
                 for (String queryTag : query.tags) {
                     if (queryTag.equalsIgnoreCase(tag)) {

@@ -5,6 +5,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -23,7 +24,7 @@ public class ActionBarData {
     // Pattern für Materialien in der ActionBar: "zahlx material name [zahl]" oder "+zahl material name [zahl]"
     // Format: (optional "+" oder "x" nach Zahl) + Materialname + [Zahl]
     // Unterstützt formatierte Materialnamen und variable Leerzeichen
-    private static final Pattern MATERIAL_PATTERN = Pattern.compile("(?:\\+\\d+|\\d+x)\\s*([^\\[]+?)\\s*\\[(\\d+)\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MATERIAL_PATTERN = Pattern.compile("(?:\\+(\\d+)|(\\d+)x)\\s*([^\\[]+?)\\s*\\[(\\d+)\\]", Pattern.CASE_INSENSITIVE);
     private static String currentDimension = null; // Speichert die aktuelle Dimension
     private static Boolean cachedIsOnFloor = null; // Cache für Floor-Status
     
@@ -70,14 +71,28 @@ public class ActionBarData {
         ensureTickHandlerRegistered();
     }
 
-    private static void recordMaterialDrop(String materialName, int count, Component message) {
+    private static void recordMaterialDrop(String materialName, long frontAmount, int count, Component message) {
         materials.put(materialName, count);
         if (message != null) {
             materialTexts.put(materialName, message);
         }
         pendingStorageSync.put(materialName, (long) count);
         net.felix.utilities.Overall.clipboard.overlay.ClipboardTimeEstimate.recordCount(materialName, count);
+        // Single raw source for Aincraft floor drops (MaterialRateUtility reads from here, so don't hook both).
+        StatRecords.observeAincraftMaterialActionBar(materialName, frontAmount, count);
         schedulePostProcess();
+    }
+
+    private static long parseFrontAmount(String plusGroup, String timesGroup) {
+        String raw = plusGroup != null ? plusGroup : timesGroup;
+        if (raw == null || raw.isEmpty()) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
     
     public static void processActionBarMessage(net.minecraft.network.chat.Component message) {
@@ -100,11 +115,12 @@ public class ActionBarData {
         
         Matcher matcher = MATERIAL_PATTERN.matcher(cleanMessageString);
         if (matcher.find()) {
-            String materialName = matcher.group(1).trim();
+            long front = parseFrontAmount(matcher.group(1), matcher.group(2));
+            String materialName = matcher.group(3).trim();
             // Entferne Formatierungscodes auch vom Materialnamen
             materialName = materialName.replaceAll("§[0-9a-fk-or]", "").replaceAll("[\\u3400-\\u4DBF]", "").trim();
-            int count = Integer.parseInt(matcher.group(2));
-            recordMaterialDrop(materialName, count, message);
+            int count = Integer.parseInt(matcher.group(4));
+            recordMaterialDrop(materialName, front, count, message);
         }
     }
     
@@ -123,11 +139,12 @@ public class ActionBarData {
         String cleanMessage = message.replaceAll("§[0-9a-fk-or]", "").replaceAll("[\\u3400-\\u4DBF]", "");
         Matcher matcher = MATERIAL_PATTERN.matcher(cleanMessage);
         if (matcher.find()) {
-            String materialName = matcher.group(1).trim();
+            long front = parseFrontAmount(matcher.group(1), matcher.group(2));
+            String materialName = matcher.group(3).trim();
             // Entferne Formatierungscodes auch vom Materialnamen
             materialName = materialName.replaceAll("§[0-9a-fk-or]", "").replaceAll("[\\u3400-\\u4DBF]", "").trim();
-            int count = Integer.parseInt(matcher.group(2));
-            recordMaterialDrop(materialName, count, null);
+            int count = Integer.parseInt(matcher.group(4));
+            recordMaterialDrop(materialName, front, count, null);
         }
     }
     

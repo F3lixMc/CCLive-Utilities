@@ -214,6 +214,21 @@ public class NpcAlertsMainDraggableOverlay implements DraggableOverlay {
     }
 
     @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsMainOverlayScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().npcAlertsMainOverlayScale =
+                Math.max(MIN_SCALE, Math.min(5.0f, scale));
+    }
+
+    @Override
     public void setSize(int width, int height) {
         // Get current unscaled dimensions
         int unscaledWidth = calculateUnscaledWidth();

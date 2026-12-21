@@ -1,5 +1,7 @@
 package net.felix.utilities.Overall.itemviewer.tooltip;
 
+import java.util.Locale;
+import net.felix.utilities.Overall.crafting.CraftTracker;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Overall.itemviewer.search.ForgingConditionCalculator;
 import net.minecraft.network.chat.Component;
@@ -70,13 +72,19 @@ public final class ForgingTooltipText {
 
     static Component buildItemScoreText(String itemScore) {
         String value = formatItemScoreValue(itemScore);
-        if (value == null) {
-            return null;
-        }
+        return value == null ? null : buildLabeledText("ItemScore", value);
+    }
 
+    /** How often the player crafted the item. */
+    static Component buildCraftCountText(String itemName) {
+        long crafts = CraftTracker.stats().crafts(CraftTracker.itemName(itemName));
+        return buildLabeledText("Hergestellt", String.format(Locale.GERMANY, "%,dx", crafts));
+    }
+
+    private static Component buildLabeledText(String label, String value) {
         MutableComponent text = Component.literal("[")
             .setStyle(Style.EMPTY.withColor(0xFFFFFFFF).withItalic(false));
-        text.append(Component.literal("ItemScore")
+        text.append(Component.literal(label)
             .setStyle(Style.EMPTY.withColor(ITEM_SCORE_VALUE_COLOR).withItalic(false)));
         text.append(Component.literal("] ")
             .setStyle(Style.EMPTY.withColor(0xFFFFFFFF).withItalic(false)));

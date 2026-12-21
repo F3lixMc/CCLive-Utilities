@@ -98,6 +98,24 @@ public final class OverlayDockStore {
 		OverlayDockLayout.invalidatePositions();
 	}
 
+	/** Ersetzt alle Verbindungen, z. B. beim Wiederherstellen eines Undo-Zustands. */
+	public static void replaceAll(List<OverlayDockLink> links) {
+		List<OverlayDockLink> candidate = new ArrayList<>();
+		if (links != null) {
+			for (OverlayDockLink link : links) {
+				if (link == null) {
+					continue;
+				}
+				candidate.add(new OverlayDockLink(link.attachedId, link.anchorId, link.side,
+						link.alignOffset, link.alignFromRight));
+			}
+		}
+		CCLiveUtilitiesConfig config = CCLiveUtilitiesConfig.HANDLER.instance();
+		List<OverlayDockLink> clean = OverlayDockGraph.sanitize(candidate, OverlayDockIds::known);
+		config.overlayDockLinks = new ArrayList<>(clean);
+		OverlayDockLayout.invalidatePositions();
+	}
+
 	public static boolean setAttachment(OverlayDockLink candidate) {
 		if (candidate == null || !candidate.isStructural() || !OverlayDockIds.known(candidate.attachedId)
 				|| !OverlayDockIds.known(candidate.anchorId)) {

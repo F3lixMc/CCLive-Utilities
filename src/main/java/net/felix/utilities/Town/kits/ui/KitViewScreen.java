@@ -1,8 +1,15 @@
 package net.felix.utilities.Town.kits.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
+import java.util.List;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Aincraft.blueprints.viewer.BPViewerUtility;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.felix.utilities.Town.kits.data.CustomKit;
 import net.felix.utilities.Town.kits.data.CustomKitManager;
 import net.felix.utilities.Town.kits.editor.CustomKitEditorScreen;
@@ -10,12 +17,10 @@ import net.felix.utilities.Town.kits.editor.CustomKitPreviewFactory;
 import net.felix.utilities.Town.kits.filter.KitFilterUtility;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -24,66 +29,50 @@ import net.minecraft.world.item.ItemStack;
  * Keine Auswahl möglich, nur Hover für Tooltips
  */
 public class KitViewScreen extends Screen {
-	
+
 	// Speichere den vorherigen Screen, um zurückzukehren
-	private Screen previousScreen;
-	
+	private final Screen previousScreen;
+
 	// Grid-Positionen
 	private static final int SLOT_SIZE = 18;
 	private static final int GRID_SPACING_X = SLOT_SIZE + 2;
 	private static final int GRID_SPACING_Y = SLOT_SIZE + 2;
-	
-	// Berechnete Grid-Positionen (werden in init() gesetzt)
+
+	// Berechnete Grid-Positionen
 	private int gridStartX = 0;
 	private int gridStartY = 0;
 	private int kitNameStartX = 0;
 	private int maxKitNameWidth = 0;
-	
-	// Hintergrund-Positionen (werden in init() gesetzt)
-	private int backgroundX = 0;
-	private int backgroundY = 0;
-	private int backgroundWidth = 0;
-	private int backgroundHeight = 0;
-	
-	// Textur-Identifier für den Hintergrund
-	private static final Identifier KITS_BACKGROUND_TEXTURE = Identifier.fromNamespaceAndPath("cclive-utilities", "textures/gui/kits_background.png");
-	
+
 	// Anzahl Kits und Stufen
 	private static final int KIT_COUNT = 5; // 5 Kits
 	private static final int LEVEL_COUNT = 7; // 7 Stufen pro Kit
 	private static final int CUSTOM_COLUMNS = 7;
-	private static final int TAB_HEIGHT = 14;
-	private static final int TAB_GAP = 2;
-	private static final int TAB_PADDING_X = 4;
-	private static final int TAB_MIN_WIDTH = 26;
 	private static final String[] TAB_LABELS = {"Alt", "Neu", "Eigene", "Kopiert"};
-	
+
 	private static final int TAB_ALT = 0;
 	private static final int TAB_NEU = 1;
 	private static final int TAB_EIGENE = 2;
 	private static final int TAB_KOPIERT = 3;
-	private static final int TAB_COLOR_ACTIVE = 0xFF4C635E;
-	private static final int TAB_COLOR_ACTIVE_TOP = 0xFF3D4F4B;
-	private static final int TAB_COLOR_INACTIVE = 0xFF4D6E6D;
-	private static final int TAB_COLOR_INACTIVE_TOP = 0xFF466363;
 	private static final int TOOLTIP_ACTION_GREEN = 0xFF16A80C;
-	
+	private static final int PANEL_PREFERRED_HEIGHT = 200;
+
 	private int activeTab = TAB_ALT;
-	
+
 	// Hover-Informationen für Tooltip
 	private KitFilterUtility.KitType hoveredKitType = null;
 	private int hoveredLevel = -1;
 	private boolean hoveredNeuKit = false;
 	private CustomKit hoveredCustomKit = null;
 	private boolean hoveredPlusSlot = false;
-	
-	// Button zum Schließen
-	private Button cancelButton;
+
+	private final UiScrollArea scrollArea = new UiScrollArea();
+	private final List<UiButton> tabButtons = new ArrayList<>();
 	private final KitTooltipHelper tooltipHelper = new KitTooltipHelper();
-	
+
 	public KitViewScreen() {
 		super(Component.literal("Kits Übersicht"));
-		
+
 		// Speichere den aktuellen Screen bevor wir den Kit-View-Screen öffnen
 		this.previousScreen = Minecraft.getInstance().gui.screen();
 	}
@@ -95,111 +84,124 @@ public class KitViewScreen extends Screen {
 	public void switchToCustomTab(boolean copied) {
 		this.activeTab = copied ? TAB_KOPIERT : TAB_EIGENE;
 		tooltipHelper.clear();
+		scrollArea.setScrollOffset(0);
+		syncTabButtonVariants();
 	}
-	
+
 	@Override
 	protected void init() {
 		super.init();
-		
-		// Berechne Grid-Positionen (zentriert)
-		// Berechne die tatsächliche Breite der längsten Kit-Namen
+		clearWidgets();
+		tabButtons.clear();
+
 		this.maxKitNameWidth = 0;
-		KitFilterUtility.KitType[] kitTypes = KitFilterUtility.KitType.values();
-		for (KitFilterUtility.KitType kitType : kitTypes) {
-			int nameWidth = this.font.width(kitType.getDisplayName());
-			this.maxKitNameWidth = Math.max(this.maxKitNameWidth, nameWidth);
+		for (KitFilterUtility.KitType kitType : KitFilterUtility.KitType.values()) {
+			this.maxKitNameWidth = Math.max(this.maxKitNameWidth, this.font.width(kitType.getDisplayName()));
 		}
-		this.maxKitNameWidth += 10; // Padding rechts vom Namen
-		
-		// Berechne die tatsächliche Breite der Grid-Kästchen
-		// Das erste Kästchen beginnt bei gridStartX, das letzte endet bei gridStartX + (LEVEL_COUNT - 1) * GRID_SPACING_X + SLOT_SIZE
-		int actualGridWidth = (LEVEL_COUNT - 1) * GRID_SPACING_X + SLOT_SIZE;
-		int actualGridHeight = (KIT_COUNT - 1) * GRID_SPACING_Y + SLOT_SIZE;
-		
-		// Gleichmäßiges Padding in alle Richtungen
-		int padding = 15;
-		int extraSize = 2; // Zusätzliche 2 Pixel in alle 4 Richtungen
-		
-		// Berechne die Hintergrund-Dimensionen
-		// Der Hintergrund soll 15 Pixel Abstand zum Grid haben (links und rechts) + 2 Pixel extra in alle Richtungen
-		this.backgroundHeight = actualGridHeight + (padding * 2) + (extraSize * 2);
-		// Hintergrund-Breite: Tatsächliche Grid-Breite + 15 Pixel links + 15 Pixel rechts + 2 Pixel extra links + 2 Pixel extra rechts
-		this.backgroundWidth = actualGridWidth + (padding * 2) + (extraSize * 2);
-		
-		// ZENTRIERE DEN HINTERGRUND ZUERST - das stellt sicher, dass beide Seiten gleich sind
-		this.backgroundX = (this.width - this.backgroundWidth) / 2;
-		this.backgroundY = (this.height - this.backgroundHeight) / 2;
-		
-		// Positioniere das Grid innerhalb des zentrierten Hintergrunds mit exakt gleichen Abständen
-		// 15 Pixel Padding links und rechts + 2 Pixel extra
-		this.gridStartX = this.backgroundX + padding + extraSize;
-		this.gridStartY = this.backgroundY + padding + extraSize;
-		
-		// Positioniere Kit-Namen links vom Grid (außerhalb des Hintergrunds)
-		this.kitNameStartX = this.gridStartX - this.maxKitNameWidth;
-		
-		// Abbrechen-Button (zentriert unten)
-		this.cancelButton = Button.builder(
-			Component.literal("Abbrechen"),
-			button -> onCancel()
-		)
-		.bounds(this.width / 2 - 40, this.height - 30, 80, 20)
-		.build();
-		this.addRenderableWidget(this.cancelButton);
+		this.maxKitNameWidth += 10;
+
+		int x = contentX();
+		int w = contentWidth();
+		int tabY = tabsY();
+		int tabW = Math.max(24, (w - UiTheme.GAP * (TAB_LABELS.length - 1)) / TAB_LABELS.length);
+		int[] tabIds = {TAB_ALT, TAB_NEU, TAB_EIGENE, TAB_KOPIERT};
+		for (int i = 0; i < TAB_LABELS.length; i++) {
+			int tabId = tabIds[i];
+			int bx = x + i * (tabW + UiTheme.GAP);
+			int bw = i == TAB_LABELS.length - 1 ? Math.max(24, w - (tabW + UiTheme.GAP) * i) : tabW;
+			UiButton btn = new UiButton(bx, tabY, bw, UiTheme.BUTTON_HEIGHT, Component.literal(TAB_LABELS[i]),
+				activeTab == tabId ? UiButton.Variant.PRIMARY : UiButton.Variant.NORMAL, () -> selectTab(tabId));
+			tabButtons.add(btn);
+			addRenderableWidget(btn);
+		}
+
+		int cancelW = Math.min(100, w);
+		int cancelX = panelX() + (panelWidth() - cancelW) / 2;
+		addRenderableWidget(new UiButton(cancelX, footerY(), cancelW, UiTheme.BUTTON_HEIGHT,
+			Component.literal("Abbrechen"), UiButton.Variant.NORMAL, this::onCancel));
+
+		updateGridMetrics();
 	}
-	
+
+	private void selectTab(int tabId) {
+		activeTab = tabId;
+		scrollArea.setScrollOffset(0);
+		syncTabButtonVariants();
+	}
+
+	private void syncTabButtonVariants() {
+		int[] tabIds = {TAB_ALT, TAB_NEU, TAB_EIGENE, TAB_KOPIERT};
+		for (int i = 0; i < tabButtons.size(); i++) {
+			tabButtons.get(i).setVariant(activeTab == tabIds[i] ? UiButton.Variant.PRIMARY : UiButton.Variant.NORMAL);
+		}
+	}
+
+	private void updateGridMetrics() {
+		int actualGridWidth = (LEVEL_COUNT - 1) * GRID_SPACING_X + SLOT_SIZE;
+		int vx = viewX();
+		int vw = viewWidth();
+		int vy = viewY();
+		int vh = viewHeight();
+		scrollArea.setViewHeight(vh);
+		scrollArea.setContentHeight(gridContentHeight());
+		scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+
+		if (activeTab == TAB_ALT || activeTab == TAB_NEU) {
+			int totalW = maxKitNameWidth + actualGridWidth;
+			int blockStartX = vx + Math.max(0, (vw - totalW) / 2);
+			this.kitNameStartX = blockStartX;
+			this.gridStartX = blockStartX + maxKitNameWidth;
+		} else {
+			this.kitNameStartX = vx;
+			this.gridStartX = vx + Math.max(0, (vw - actualGridWidth) / 2);
+		}
+		this.gridStartY = vy + 2 - scrollArea.getScrollOffset();
+	}
+
+	private int gridContentHeight() {
+		if (activeTab == TAB_ALT) {
+			return Math.min(KIT_COUNT, KitFilterUtility.KitType.values().length) * GRID_SPACING_Y;
+		}
+		if (activeTab == TAB_NEU) {
+			return KitFilterUtility.NEU_KIT_TYPES.length * GRID_SPACING_Y;
+		}
+		CustomKit.Origin origin = activeTab == TAB_KOPIERT ? CustomKit.Origin.COPIED : CustomKit.Origin.MANUAL;
+		boolean showPlus = activeTab == TAB_EIGENE;
+		int count = CustomKitManager.getKitsByOrigin(origin).size() + (showPlus ? 1 : 0);
+		int rows = Math.max(1, (count + CUSTOM_COLUMNS - 1) / CUSTOM_COLUMNS);
+		return rows * GRID_SPACING_Y;
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-		context.fill(0, 0, this.width, this.height, 0xC0101010);
-		
-		// Rendere Kits-Background-Textur als Hintergrund für das Overlay
-		// Prüfe ob init() bereits ausgeführt wurde
-		if (maxKitNameWidth > 0 && gridStartX > 0 && backgroundWidth > 0) {
-			// Verwende die in init() berechneten Werte für konsistente Positionierung
-			// Rendere die Hintergrund-Textur (mittig mit gleichmäßigen Abständen)
-			try {
-				context.blit(
-					RenderPipelines.GUI_TEXTURED,
-					KITS_BACKGROUND_TEXTURE,
-					backgroundX, backgroundY,
-					0.0f, 0.0f,
-					backgroundWidth, backgroundHeight,
-					backgroundWidth, backgroundHeight
-				);
-			} catch (Exception e) {
-				// Fallback: Verwende einen halbtransparenten schwarzen Hintergrund wenn Textur-Loading fehlschlägt
-				context.fill(backgroundX, backgroundY, backgroundX + backgroundWidth, backgroundY + backgroundHeight, 0x80000000);
-			}
-		}
-		
-		// Titel rendern
-		context.centeredText(
-			this.font,
-			this.title,
-			this.width / 2,
-			20,
-			0xFFFFFF
-		);
-		
-		// Grid rendern (nur wenn init() bereits ausgeführt wurde)
-		if (maxKitNameWidth > 0 && gridStartX > 0) {
+		UiPanel.drawBackdrop(context, this.width, this.height);
+		UiPanel.drawPanel(context, this.font, this.title.getString(), panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
+		updateGridMetrics();
+		int vx = viewX();
+		int vy = viewY();
+		int vw = viewWidth();
+		int vh = viewHeight();
+		boolean pointerInView = scrollArea.isMouseInViewport(mouseX, mouseY, vx, vy, vw, vh);
+
+		context.enableScissor(vx, vy, vx + vw, vy + vh);
+		if (maxKitNameWidth > 0) {
 			if (activeTab == TAB_ALT) {
-				renderKitGrid(context, mouseX, mouseY);
+				renderKitGrid(context, mouseX, mouseY, pointerInView);
 			} else if (activeTab == TAB_NEU) {
-				renderNeuKitGrid(context, mouseX, mouseY);
+				renderNeuKitGrid(context, mouseX, mouseY, pointerInView);
 			} else if (activeTab == TAB_KOPIERT) {
-				renderCustomKitGrid(context, mouseX, mouseY, CustomKit.Origin.COPIED, false);
+				renderCustomKitGrid(context, mouseX, mouseY, CustomKit.Origin.COPIED, false, pointerInView);
 			} else {
-				renderCustomKitGrid(context, mouseX, mouseY, CustomKit.Origin.MANUAL, true);
+				renderCustomKitGrid(context, mouseX, mouseY, CustomKit.Origin.MANUAL, true, pointerInView);
 			}
 		}
-		
-		// Buttons rendern (wird automatisch gemacht)
+		context.disableScissor();
+
+		scrollArea.drawScrollbar(context, contentX() + contentWidth() - UiScrollArea.scrollbarWidth(), vy, vh);
 		super.extractRenderState(context, mouseX, mouseY, delta);
 
-		renderForegroundUi(context, mouseX, mouseY);
-		
-		// Tooltip rendern (nach Tabs, damit er nicht verdeckt wird)
+		// Tooltip rendern (nach Widgets, damit er nicht verdeckt wird)
 		if (hoveredKitType != null && hoveredLevel > 0) {
 			renderTooltip(context, mouseX, mouseY, hoveredNeuKit);
 		} else if (hoveredCustomKit != null) {
@@ -209,49 +211,37 @@ public class KitViewScreen extends Screen {
 		}
 	}
 
-	private void renderForegroundUi(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-		if (backgroundWidth <= 0) {
-			return;
-		}
-		context.enableScissor(0, 0, this.width, this.height);
-		renderTabs(context, mouseX, mouseY);
-		context.disableScissor();
-	}
-	
 	/**
 	 * Prüft, ob der BPViewer-Status angezeigt werden soll
 	 * (nur wenn BPViewer aktiviert ist und wir nicht im Shop sind)
 	 */
 	private boolean shouldShowBPViewerStatus() {
-		// Prüfe, ob BPViewer in der Config aktiviert ist
 		if (!CCLiveUtilitiesConfig.HANDLER.instance().blueprintViewerEnabled) {
 			return false;
 		}
-		
+
 		Minecraft client = Minecraft.getInstance();
 		if (client == null || client.gui.screen() == null) {
 			return false;
 		}
-		
-		// Prüfe, ob wir im Shop sind - dann keine Status-Anzeige
-		if (client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen) {
-			net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) client.gui.screen();
+
+		if (client.gui.screen() instanceof AbstractContainerScreen<?> screen) {
 			String title = screen.getTitle().getString();
 			String cleanTitle = title.replaceAll("[\\u3400-\\u4DBF\\u4E00-\\u9FFF]", "");
 			cleanTitle = cleanTitle.replaceAll("§[0-9a-fk-or]", "");
-			
-			boolean isInShop = cleanTitle.contains("Bauplan [Shop]") || 
+
+			boolean isInShop = cleanTitle.contains("Bauplan [Shop]") ||
 			                  cleanTitle.contains("Bauplan Shop") ||
 			                  (cleanTitle.contains("Bauplan") && cleanTitle.contains("Shop"));
-			
+
 			if (isInShop) {
 				return false;
 			}
 		}
-		
+
 		return true;
 	}
-	
+
 	/**
 	 * Prüft, ob ein Blueprint gefunden wurde (verwendet BPViewerUtility)
 	 */
@@ -259,20 +249,15 @@ public class KitViewScreen extends Screen {
 		if (blueprintName == null || blueprintName.isEmpty()) {
 			return false;
 		}
-		
+
 		try {
 			BPViewerUtility bpViewer = BPViewerUtility.getInstance();
-			// Verwende die neue öffentliche Methode, die sowohl foundBlueprints als auch floorProgress prüft
 			return bpViewer.isBlueprintFoundAnywhere(KitTooltipHelper.blueprintLookupName(blueprintName));
 		} catch (Exception e) {
-			// Falls BPViewer nicht verfügbar ist, gebe false zurück
 			return false;
 		}
 	}
-	
-	/**
-	 * Rendert einen Tooltip mit Kit-Namen, Stufe und Item-Namen in tabellarischer Form
-	 */
+
 	private void renderTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean neuKit) {
 		if (hoveredKitType == null || hoveredLevel <= 0) {
 			return;
@@ -322,116 +307,91 @@ public class KitViewScreen extends Screen {
 		);
 		KitTooltipHelper.render(context, this.font, cached, mouseX, mouseY, this.width, this.height);
 	}
-	
+
+	private void drawSlot(GuiGraphicsExtractor context, int slotX, int slotY, boolean hovered) {
+		int backgroundColor = hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+		context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, backgroundColor);
+		UiPanel.drawBorder(context, slotX, slotY, SLOT_SIZE, SLOT_SIZE, UiTheme.BORDER);
+	}
+
 	/**
 	 * Rendert das Kit-Grid (5 Kits x 7 Stufen)
 	 */
-	private void renderKitGrid(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+	private void renderKitGrid(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean pointerInView) {
 		KitFilterUtility.KitType[] kitTypes = KitFilterUtility.KitType.values();
-		
-		// Reset hover-Informationen
-		hoveredKitType = null;
-		hoveredLevel = -1;
-		hoveredNeuKit = false;
-		
-		// Rendere jede Reihe (Kit)
-		for (int kitIndex = 0; kitIndex < KIT_COUNT && kitIndex < kitTypes.length; kitIndex++) {
-			KitFilterUtility.KitType kitType = kitTypes[kitIndex];
-			
-			// Hole das Icon-Item für dieses Kit
-			ItemStack kitIcon = KitFilterUtility.getKitTypeIcon(kitType);
-			
-			// Rendere Kit-Name links
-			int kitNameY = gridStartY + (kitIndex * GRID_SPACING_Y) + (SLOT_SIZE / 2) - 4;
-			// Berechne X-Position für Kit-Namen (rechtsbündig, damit sie am Grid ausgerichtet sind)
-			int kitNameWidth = this.font.width(kitType.getDisplayName());
-			int kitNameX = kitNameStartX + (this.maxKitNameWidth - kitNameWidth);
-			context.text(
-				this.font,
-				kitType.getDisplayName(),
-				kitNameX,
-				kitNameY,
-				0xFFFFFF,
-				false
-			);
-			
-			// Rendere jede Spalte (Stufe)
-			for (int level = 1; level <= LEVEL_COUNT; level++) {
-				int slotX = gridStartX + ((level - 1) * GRID_SPACING_X);
-				int slotY = gridStartY + (kitIndex * GRID_SPACING_Y);
-				
-				// Prüfe ob Maus über diesem Slot ist
-				boolean isHovered = (mouseX >= slotX && mouseX < slotX + SLOT_SIZE &&
-									 mouseY >= slotY && mouseY < slotY + SLOT_SIZE);
-				
-				// Speichere Hover-Informationen für Tooltip
-				if (isHovered) {
-					hoveredKitType = kitType;
-					hoveredLevel = level;
-				}
-				
-				// Slot-Hintergrund rendern (nur Hover, keine Auswahl)
-				int backgroundColor = isHovered ? 0xFFFFFFFF : 0xFF808080;
-				context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, backgroundColor);
-				
-				// Slot-Rahmen rendern
-				int borderColor = 0xFF000000;
-				context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + 1, borderColor); // Oben
-				context.fill(slotX, slotY + SLOT_SIZE - 1, slotX + SLOT_SIZE, slotY + SLOT_SIZE, borderColor); // Unten
-				context.fill(slotX, slotY, slotX + 1, slotY + SLOT_SIZE, borderColor); // Links
-				context.fill(slotX + SLOT_SIZE - 1, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, borderColor); // Rechts
-				
-				// Rendere Kit-Icon im Slot
-				if (!kitIcon.isEmpty()) {
-					context.item(kitIcon, slotX + 1, slotY + 1, 0);
-				}
 
-				// Stufen-Nummer als Overlay rendern (rechts unten im Slot)
-				String levelText = String.valueOf(level);
-				int textX = slotX + SLOT_SIZE - this.font.width(levelText) - 2;
-				int textY = slotY + SLOT_SIZE - 8;
-				int textColor = 0xFFFFFF;
-				context.text(this.font, levelText, textX, textY, textColor, false);
-			}
-		}
-	}
-
-	private void renderNeuKitGrid(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-		KitFilterUtility.KitType[] kitTypes = KitFilterUtility.NEU_KIT_TYPES;
-		
 		hoveredKitType = null;
 		hoveredLevel = -1;
 		hoveredNeuKit = false;
 		hoveredCustomKit = null;
 		hoveredPlusSlot = false;
-		
+
+		for (int kitIndex = 0; kitIndex < KIT_COUNT && kitIndex < kitTypes.length; kitIndex++) {
+			KitFilterUtility.KitType kitType = kitTypes[kitIndex];
+			ItemStack kitIcon = KitFilterUtility.getKitTypeIcon(kitType);
+
+			int kitNameY = gridStartY + (kitIndex * GRID_SPACING_Y) + (SLOT_SIZE / 2) - 4;
+			int kitNameWidth = this.font.width(kitType.getDisplayName());
+			int kitNameX = kitNameStartX + (this.maxKitNameWidth - kitNameWidth - 6);
+			context.text(this.font, kitType.getDisplayName(), kitNameX, kitNameY, UiTheme.TEXT, false);
+
+			for (int level = 1; level <= LEVEL_COUNT; level++) {
+				int slotX = gridStartX + ((level - 1) * GRID_SPACING_X);
+				int slotY = gridStartY + (kitIndex * GRID_SPACING_Y);
+
+				boolean isHovered = pointerInView && (mouseX >= slotX && mouseX < slotX + SLOT_SIZE &&
+									 mouseY >= slotY && mouseY < slotY + SLOT_SIZE);
+
+				if (isHovered) {
+					hoveredKitType = kitType;
+					hoveredLevel = level;
+				}
+
+				drawSlot(context, slotX, slotY, isHovered);
+
+				if (!kitIcon.isEmpty()) {
+					context.item(kitIcon, slotX + 1, slotY + 1, 0);
+				}
+
+				String levelText = String.valueOf(level);
+				int textX = slotX + SLOT_SIZE - this.font.width(levelText) - 2;
+				int textY = slotY + SLOT_SIZE - 8;
+				context.text(this.font, levelText, textX, textY, UiTheme.TEXT, false);
+			}
+		}
+	}
+
+	private void renderNeuKitGrid(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean pointerInView) {
+		KitFilterUtility.KitType[] kitTypes = KitFilterUtility.NEU_KIT_TYPES;
+
+		hoveredKitType = null;
+		hoveredLevel = -1;
+		hoveredNeuKit = false;
+		hoveredCustomKit = null;
+		hoveredPlusSlot = false;
+
 		for (int kitIndex = 0; kitIndex < kitTypes.length; kitIndex++) {
 			KitFilterUtility.KitType kitType = kitTypes[kitIndex];
 			ItemStack kitIcon = KitFilterUtility.getKitTypeIcon(kitType);
-			
+
 			int kitNameY = gridStartY + (kitIndex * GRID_SPACING_Y) + (SLOT_SIZE / 2) - 4;
 			int kitNameWidth = this.font.width(kitType.getDisplayName());
-			int kitNameX = kitNameStartX + (this.maxKitNameWidth - kitNameWidth);
-			context.text(this.font, kitType.getDisplayName(), kitNameX, kitNameY, 0xFFFFFF, false);
-			
+			int kitNameX = kitNameStartX + (this.maxKitNameWidth - kitNameWidth - 6);
+			context.text(this.font, kitType.getDisplayName(), kitNameX, kitNameY, UiTheme.TEXT, false);
+
 			for (int level = 1; level <= KitFilterUtility.getNeuLevelCount(kitType); level++) {
 				int slotX = gridStartX + ((level - 1) * GRID_SPACING_X);
 				int slotY = gridStartY + (kitIndex * GRID_SPACING_Y);
-				boolean isHovered = mouseX >= slotX && mouseX < slotX + SLOT_SIZE
+				boolean isHovered = pointerInView && mouseX >= slotX && mouseX < slotX + SLOT_SIZE
 						&& mouseY >= slotY && mouseY < slotY + SLOT_SIZE;
 				if (isHovered) {
 					hoveredKitType = kitType;
 					hoveredLevel = level;
 					hoveredNeuKit = true;
 				}
-				
-				int backgroundColor = isHovered ? 0xFFFFFFFF : 0xFF808080;
-				context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, backgroundColor);
-				context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + 1, 0xFF000000);
-				context.fill(slotX, slotY + SLOT_SIZE - 1, slotX + SLOT_SIZE, slotY + SLOT_SIZE, 0xFF000000);
-				context.fill(slotX, slotY, slotX + 1, slotY + SLOT_SIZE, 0xFF000000);
-				context.fill(slotX + SLOT_SIZE - 1, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, 0xFF000000);
-				
+
+				drawSlot(context, slotX, slotY, isHovered);
+
 				if (!kitIcon.isEmpty()) {
 					context.item(kitIcon, slotX + 1, slotY + 1, 0);
 				}
@@ -439,86 +399,8 @@ public class KitViewScreen extends Screen {
 				String levelText = String.valueOf(level);
 				int textX = slotX + SLOT_SIZE - this.font.width(levelText) - 2;
 				int textY = slotY + SLOT_SIZE - 8;
-				context.text(this.font, levelText, textX, textY, 0xFFFFFF, false);
+				context.text(this.font, levelText, textX, textY, UiTheme.TEXT, false);
 			}
-		}
-	}
-	
-	private int getTabY() {
-		return backgroundY - TAB_HEIGHT + 4;
-	}
-
-	private void computeTabPositions(int[] outX, int[] outWidth) {
-		int total = TAB_GAP * 2;
-		for (int i = 0; i < TAB_LABELS.length; i++) {
-			outWidth[i] = Math.max(TAB_MIN_WIDTH, this.font.width(TAB_LABELS[i]) + TAB_PADDING_X * 2);
-			total += outWidth[i];
-		}
-		if (total > backgroundWidth) {
-			int equalWidth = Math.max(TAB_MIN_WIDTH, (backgroundWidth - TAB_GAP * 2) / TAB_LABELS.length);
-			for (int i = 0; i < TAB_LABELS.length; i++) {
-				outWidth[i] = equalWidth;
-			}
-			total = equalWidth * TAB_LABELS.length + TAB_GAP * 2;
-		}
-		int startX = backgroundX + (backgroundWidth - total) / 2;
-		outX[0] = startX;
-		for (int i = 1; i < TAB_LABELS.length; i++) {
-			outX[i] = outX[i - 1] + outWidth[i - 1] + TAB_GAP;
-		}
-	}
-
-	private int getTabAt(double mouseX, double mouseY) {
-		if (backgroundWidth <= 0) {
-			return -1;
-		}
-		int tabY = getTabY();
-		if (mouseY < tabY || mouseY >= tabY + TAB_HEIGHT) {
-			return -1;
-		}
-		int[] xs = new int[TAB_LABELS.length];
-		int[] widths = new int[TAB_LABELS.length];
-		computeTabPositions(xs, widths);
-		for (int i = 0; i < TAB_LABELS.length; i++) {
-			if (mouseX >= xs[i] && mouseX < xs[i] + widths[i]) {
-				return i;
-			}
-		}
-		return -1;
-	}
-
-	private void renderTabs(GuiGraphicsExtractor context, int mouseX, int mouseY) {
-		if (backgroundWidth <= 0) {
-			return;
-		}
-		int tabY = getTabY();
-		int[] xs = new int[TAB_LABELS.length];
-		int[] widths = new int[TAB_LABELS.length];
-		computeTabPositions(xs, widths);
-		int[] tabIds = {TAB_ALT, TAB_NEU, TAB_EIGENE, TAB_KOPIERT};
-		for (int i = 0; i < TAB_LABELS.length; i++) {
-			renderTab(context, xs[i], tabY, widths[i], TAB_LABELS[i], activeTab == tabIds[i], mouseX, mouseY);
-		}
-	}
-
-	private void drawCenteredLabel(GuiGraphicsExtractor context, int x, int y, int width, int height, String label, boolean active) {
-		int textY = y + (height - this.font.lineHeight) / 2;
-		int textColor = active ? 0xFFFFFFFF : 0xFFCCCCCC;
-		int textWidth = this.font.width(label);
-		context.text(this.font, label, x + (width - textWidth) / 2, textY, textColor, true);
-	}
-
-	private void renderTab(GuiGraphicsExtractor context, int x, int y, int width, String label, boolean active, int mouseX, int mouseY) {
-		boolean hovered = mouseX >= x && mouseX < x + width
-				&& mouseY >= y && mouseY < y + TAB_HEIGHT;
-		int bg = active ? TAB_COLOR_ACTIVE : TAB_COLOR_INACTIVE;
-		int topBorder = active ? TAB_COLOR_ACTIVE_TOP : TAB_COLOR_INACTIVE_TOP;
-		context.fill(x, y, x + width, y + TAB_HEIGHT, bg);
-		context.fill(x, y, x + width, y + 1, topBorder);
-		context.fill(x, y + TAB_HEIGHT - 1, x + width, y + TAB_HEIGHT, 0xFF1D2F3B);
-		drawCenteredLabel(context, x, y, width, TAB_HEIGHT, label, active);
-		if (hovered) {
-			context.outline(x, y, width, TAB_HEIGHT, 0xFFFFFFFF);
 		}
 	}
 
@@ -531,13 +413,13 @@ public class KitViewScreen extends Screen {
 	}
 
 	private void renderCustomKitGrid(GuiGraphicsExtractor context, int mouseX, int mouseY,
-			CustomKit.Origin origin, boolean showPlus) {
+			CustomKit.Origin origin, boolean showPlus, boolean pointerInView) {
 		hoveredCustomKit = null;
 		hoveredPlusSlot = false;
 		hoveredKitType = null;
 		hoveredLevel = -1;
 
-		java.util.List<CustomKit> kits = CustomKitManager.getKitsByOrigin(origin);
+		List<CustomKit> kits = CustomKitManager.getKitsByOrigin(origin);
 		int slotIndex = 0;
 
 		for (CustomKit kit : kits) {
@@ -545,18 +427,13 @@ public class KitViewScreen extends Screen {
 			int row = slotIndex / CUSTOM_COLUMNS;
 			int slotX = gridStartX + col * GRID_SPACING_X;
 			int slotY = gridStartY + row * GRID_SPACING_Y;
-			boolean isHovered = mouseX >= slotX && mouseX < slotX + SLOT_SIZE
+			boolean isHovered = pointerInView && mouseX >= slotX && mouseX < slotX + SLOT_SIZE
 					&& mouseY >= slotY && mouseY < slotY + SLOT_SIZE;
 			if (isHovered) {
 				hoveredCustomKit = kit;
 			}
 
-			int backgroundColor = isHovered ? 0xFFFFFFFF : 0xFF808080;
-			context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, backgroundColor);
-			context.fill(slotX, slotY, slotX + SLOT_SIZE, slotY + 1, 0xFF000000);
-			context.fill(slotX, slotY + SLOT_SIZE - 1, slotX + SLOT_SIZE, slotY + SLOT_SIZE, 0xFF000000);
-			context.fill(slotX, slotY, slotX + 1, slotY + SLOT_SIZE, 0xFF000000);
-			context.fill(slotX + SLOT_SIZE - 1, slotY, slotX + SLOT_SIZE, slotY + SLOT_SIZE, 0xFF000000);
+			drawSlot(context, slotX, slotY, isHovered);
 
 			ItemStack icon = kit.createIconStack();
 			if (!icon.isEmpty()) {
@@ -572,18 +449,13 @@ public class KitViewScreen extends Screen {
 		int plusRow = slotIndex / CUSTOM_COLUMNS;
 		int plusX = gridStartX + plusCol * GRID_SPACING_X;
 		int plusY = gridStartY + plusRow * GRID_SPACING_Y;
-		boolean plusHovered = mouseX >= plusX && mouseX < plusX + SLOT_SIZE
+		boolean plusHovered = pointerInView && mouseX >= plusX && mouseX < plusX + SLOT_SIZE
 				&& mouseY >= plusY && mouseY < plusY + SLOT_SIZE;
 		if (plusHovered) {
 			hoveredPlusSlot = true;
 		}
-		int plusBg = plusHovered ? 0xFFFFFFFF : 0xFF808080;
-		context.fill(plusX, plusY, plusX + SLOT_SIZE, plusY + SLOT_SIZE, plusBg);
-		context.fill(plusX, plusY, plusX + SLOT_SIZE, plusY + 1, 0xFF000000);
-		context.fill(plusX, plusY + SLOT_SIZE - 1, plusX + SLOT_SIZE, plusY + SLOT_SIZE, 0xFF000000);
-		context.fill(plusX, plusY, plusX + 1, plusY + SLOT_SIZE, 0xFF000000);
-		context.fill(plusX + SLOT_SIZE - 1, plusY, plusX + SLOT_SIZE, plusY + SLOT_SIZE, 0xFF000000);
-		drawCenteredPlusInSlot(context, plusX, plusY, 0xFF202020);
+		drawSlot(context, plusX, plusY, plusHovered);
+		drawCenteredPlusInSlot(context, plusX, plusY, UiTheme.TEXT);
 	}
 
 	private void renderCustomKitTooltip(GuiGraphicsExtractor context, int mouseX, int mouseY) {
@@ -657,11 +529,8 @@ public class KitViewScreen extends Screen {
 		int bgX2 = tooltipX + totalWidth + padding;
 		int bgY2 = tooltipY + totalHeight - padding;
 
-		context.fill(bgX1, bgY1, bgX2, bgY2, 0xF0000000);
-		context.fill(bgX1, bgY1, bgX2, bgY1 + 1, 0xFFFFFFFF);
-		context.fill(bgX1, bgY2 - 1, bgX2, bgY2, 0xFFFFFFFF);
-		context.fill(bgX1, bgY1, bgX1 + 1, bgY2, 0xFFFFFFFF);
-		context.fill(bgX2 - 1, bgY1, bgX2, bgY2, 0xFFFFFFFF);
+		context.fill(bgX1, bgY1, bgX2, bgY2, UiTheme.PANEL);
+		UiPanel.drawBorder(context, bgX1, bgY1, bgX2 - bgX1, bgY2 - bgY1, UiTheme.BORDER);
 
 		drawActionHintLine(context, tooltipX, tooltipY, bracketContent, actionText);
 	}
@@ -676,7 +545,7 @@ public class KitViewScreen extends Screen {
 		cursor += this.font.width("]");
 		context.text(this.font, ":", cursor, y, TOOLTIP_ACTION_GREEN, true);
 		cursor += this.font.width(":");
-		context.text(this.font, " " + actionText, cursor, y, 0xFFFFFFFF, true);
+		context.text(this.font, " " + actionText, cursor, y, UiTheme.TEXT, true);
 	}
 
 	private void openKitPreview(CustomKit kit) {
@@ -707,32 +576,25 @@ public class KitViewScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-        int button = net.felix.utilities.Other.keybinding.KeyBindingUtility.legacyMouseButton(event.button());
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+		updateGridMetrics();
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = KeyBindingUtility.legacyMouseButton(event.button());
 		if (button == 0) {
-			int clickedTab = getTabAt(mouseX, mouseY);
-			if (clickedTab == 0) {
-				activeTab = TAB_ALT;
+			if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
+				onCancel();
 				return true;
 			}
-			if (clickedTab == 1) {
-				activeTab = TAB_NEU;
-				return true;
-			}
-			if (clickedTab == 2) {
-				activeTab = TAB_EIGENE;
-				return true;
-			}
-			if (clickedTab == 3) {
-				activeTab = TAB_KOPIERT;
+			int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+			if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, viewY(), viewHeight())) {
 				return true;
 			}
 		}
 
-		if (activeTab == TAB_EIGENE || activeTab == TAB_KOPIERT) {
-			java.util.List<CustomKit> kits = CustomKitManager.getKitsByOrigin(
+		if (scrollArea.isMouseInViewport(mouseX, mouseY, viewX(), viewY(), viewWidth(), viewHeight())
+				&& (activeTab == TAB_EIGENE || activeTab == TAB_KOPIERT)) {
+			List<CustomKit> kits = CustomKitManager.getKitsByOrigin(
 				activeTab == TAB_KOPIERT ? CustomKit.Origin.COPIED : CustomKit.Origin.MANUAL);
 			int slotIndex = 0;
 			for (CustomKit kit : kits) {
@@ -768,33 +630,51 @@ public class KitViewScreen extends Screen {
 			}
 		}
 
-		if (super.mouseClicked(event, doubled)) {
+		return super.mouseClicked(event, doubled);
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+		if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), viewY(), viewHeight())) {
 			return true;
 		}
-
-		return false;
+		return super.mouseDragged(event, deltaX, deltaY);
 	}
-	
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		if (scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()))) {
+			return true;
+		}
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, viewX(), viewY(), contentWidth(), viewHeight())) {
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+	}
+
 	/**
 	 * Wird aufgerufen wenn "Abbrechen" geklickt wird
 	 */
 	private void onCancel() {
 		this.onClose();
 	}
-	
+
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        int keyCode = event.key();
-		if (keyCode == InputConstants.KEY_ESCAPE) {
+		if (event.key() == InputConstants.KEY_ESCAPE) {
 			this.onClose();
 			return true;
 		}
 		return super.keyPressed(event);
 	}
-	
+
 	@Override
 	public void onClose() {
-		// Restore the previous screen instead of closing
 		Minecraft client = Minecraft.getInstance();
 		if (client != null && previousScreen != null) {
 			client.gui.setScreen(previousScreen);
@@ -802,10 +682,63 @@ public class KitViewScreen extends Screen {
 			super.onClose();
 		}
 	}
-	
+
 	@Override
 	public boolean isPauseScreen() {
 		return false;
 	}
-}
 
+	private int preferredPanelWidth() {
+		int actualGridWidth = (LEVEL_COUNT - 1) * GRID_SPACING_X + SLOT_SIZE;
+		int needed = maxKitNameWidth + actualGridWidth + UiScrollArea.scrollbarWidth() + UiTheme.GAP + UiTheme.PADDING * 2;
+		return Math.max(260, needed);
+	}
+
+	private int panelWidth() {
+		return UiPanel.fitSize(preferredPanelWidth(), this.width);
+	}
+
+	private int panelHeight() {
+		return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
+	}
+
+	private int panelX() {
+		return UiPanel.centeredOrigin(this.width, panelWidth());
+	}
+
+	private int panelY() {
+		return UiPanel.centeredOrigin(this.height, panelHeight());
+	}
+
+	private int contentX() {
+		return panelX() + UiTheme.PADDING;
+	}
+
+	private int contentWidth() {
+		return Math.max(40, panelWidth() - UiTheme.PADDING * 2);
+	}
+
+	private int tabsY() {
+		return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+	}
+
+	private int viewX() {
+		return contentX();
+	}
+
+	private int viewY() {
+		return tabsY() + UiTheme.BUTTON_HEIGHT + UiTheme.GAP;
+	}
+
+	private int footerY() {
+		return panelY() + panelHeight() - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+	}
+
+	private int viewWidth() {
+		return Math.max(20, contentWidth() - UiScrollArea.scrollbarWidth() - UiTheme.GAP);
+	}
+
+	private int viewHeight() {
+		return Math.max(20, footerY() - UiTheme.GAP - viewY());
+	}
+}

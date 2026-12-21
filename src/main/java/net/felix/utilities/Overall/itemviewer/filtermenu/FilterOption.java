@@ -9,9 +9,18 @@ public class FilterOption {
     int x;
     int y;
     int width;
+    int height;
+    int chipWidth;
+    int itemFieldX;
+    int itemFieldW;
+    int operatorX;
+    int operatorW;
     int countFieldX;
     int countFieldW;
     int pickerButtonX = -1;
+    int pickerButtonW;
+    int clearButtonX = -1;
+    int clearButtonW;
 
     FilterOption(String label, List<String> tokens, RowInputType inputType) {
         this.label = label;
