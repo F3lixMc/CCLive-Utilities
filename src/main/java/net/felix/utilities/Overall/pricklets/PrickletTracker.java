@@ -131,8 +131,8 @@ public final class PrickletTracker {
 
 	private static void resetSession() {
 		firstDropMs = 0L;
-		session.put(Kind.PRICKLET, new int[Rarity.values().length]);
-		session.put(Kind.THORN, new int[Rarity.values().length]);
+		session.put(Kind.PRICKLET, new int[Rarity.DROPS.size()]);
+		session.put(Kind.THORN, new int[Rarity.DROPS.size()]);
 	}
 
 	// ---- chat ----
@@ -194,7 +194,7 @@ public final class PrickletTracker {
 		String areaLabel = area != null ? area.label : "Unbekannt";
 		synchronized (PrickletTracker.class) {
 			stats.of(drop.kind()).computeIfAbsent(drop.name(), name -> new TreeMap<>())
-					.computeIfAbsent(areaLabel, label -> new int[Rarity.values().length])[drop.rarity().ordinal()]++;
+					.computeIfAbsent(areaLabel, label -> new int[Rarity.DROPS.size()])[drop.rarity().ordinal()]++;
 		}
 		LOGGER.info("[Pricklets] {} {} ({}) in {}", drop.kind(), drop.name(), drop.rarity(), areaLabel);
 		save();
@@ -256,7 +256,7 @@ public final class PrickletTracker {
 	private static Component rarityLine(String label, int[] counts) {
 		MutableComponent line = Component.literal(label + ": ")
 				.withStyle(style -> style.withColor(config().prickletTrackerTextColor.getRGB() & 0xFFFFFF));
-		for (Rarity rarity : Rarity.values()) {
+		for (Rarity rarity : Rarity.DROPS) {
 			line.append(Component.literal((rarity.ordinal() == 0 ? "" : " ") + counts[rarity.ordinal()])
 					.withStyle(style -> style.withColor(rarity.color)));
 		}

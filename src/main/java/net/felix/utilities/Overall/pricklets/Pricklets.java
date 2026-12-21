@@ -12,13 +12,18 @@ import java.util.regex.Pattern;
  */
 public final class Pricklets {
 
-	/** Drop rarities in tracker order. Eternal Pricklets cannot drop and are not tracked. */
+	/** Rarities from lowest to highest; tracker and statistics only count {@link #DROPS}. */
 	public enum Rarity {
 		COMMON("Gewöhnlich", 0xFFFFFF),
 		UNCOMMON("Ungewöhnlich", 0x1EFF00),
 		RARE("Selten", 0x0070DD),
 		EPIC("Episch", 0xA335EE),
-		LEGENDARY("Legendär", 0xFF8000);
+		LEGENDARY("Legendär", 0xFF8000),
+		/** Highest rarity, cannot drop. */
+		ETERNAL("Ewig", 0xE6CC80);
+
+		/** Rarities that can drop, in tracker order; the ordinal is the index in the count arrays. */
+		public static final List<Rarity> DROPS = List.of(COMMON, UNCOMMON, RARE, EPIC, LEGENDARY);
 
 		public final String label;
 		public final int color;
@@ -112,8 +117,11 @@ public final class Pricklets {
 	private static final Pattern ONE_LINE = Pattern.compile(
 			"(?i)du\\s+hast\\s+eine?n?\\s+(.+?)\\s+pricklet\\s+erhalten");
 	private static final Pattern THORN = Pattern.compile("^\\+\\s*(.+?)\\s*$");
-	private static final Pattern LEVEL = Pattern.compile("\\s*\\[Lv\\.\\s*\\d+]\\s*$");
-	private static final Pattern ELEMENT_LINE = Pattern.compile("^\\s*Element:\\s*(.+?)\\s*$");
+	private static final Pattern LEVEL = Pattern.compile("\\s*\\[Lvl?\\.\\s*\\d+]\\s*$");
+	/** "Element: Transport", or for bred Pricklets "Elemente: Bergbau (Rohes Eisenerz)-Transport". */
+	private static final Pattern ELEMENT_LINE = Pattern.compile("^Elemente?:\\s*(.+)$");
+	/** Resource behind an element; removed first, it could contain "-" or the keyword of another element. */
+	private static final Pattern ELEMENT_DETAIL = Pattern.compile("\\([^)]*\\)");
 	/** Exact colors of chat and item names, then the named Minecraft colors the server might use. */
 	private static final Map<Integer, Rarity> RARITY_COLORS = Map.ofEntries(
 			Map.entry(0xFFFFFF, Rarity.COMMON), Map.entry(0xAAAAAA, Rarity.COMMON),
@@ -123,7 +131,8 @@ public final class Pricklets {
 			Map.entry(0x55FFFF, Rarity.RARE), Map.entry(0x00AAAA, Rarity.RARE),
 			Map.entry(0xA335EE, Rarity.EPIC), Map.entry(0xAA00AA, Rarity.EPIC), Map.entry(0xFF55FF, Rarity.EPIC),
 			Map.entry(0xFF8000, Rarity.LEGENDARY), Map.entry(0xFFAA00, Rarity.LEGENDARY),
-			Map.entry(0xFFFF55, Rarity.LEGENDARY));
+			Map.entry(0xFFFF55, Rarity.LEGENDARY),
+			Map.entry(0xE6CC80, Rarity.ETERNAL));
 
 	private Pricklets() {
 	}
@@ -195,6 +204,12 @@ public final class Pricklets {
 		return nearest;
 	}
 
+	/** Rarity of a drop; Eternal cannot drop, so its color counts as the highest rarity that can. */
+	static Rarity dropRarityOf(Integer rgb) {
+		Rarity rarity = rarityOf(rgb);
+		return Rarity.DROPS.contains(rarity) ? rarity : Rarity.DROPS.getLast();
+	}
+
 	private static long colorDistance(int a, int b) {
 		long red = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
 		long green = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
@@ -207,29 +222,40 @@ public final class Pricklets {
 		return LEVEL.matcher(clean(itemName)).replaceAll("").trim();
 	}
 
-	/** An item is a Pricklet if its lore has the element, energy and experience lines. */
+	/**
+	 * An item is a Pricklet if its lore has the element, energy and experience lines. Pricklets in the shop have no
+	 * experience yet and show the range of their maximum energy instead.
+	 */
 	public static boolean isPricklet(List<String> lore) {
 		boolean element = false;
 		boolean energy = false;
 		boolean experience = false;
+		boolean maxEnergy = false;
 		for (String raw : lore) {
 			String line = clean(raw);
-			element |= line.startsWith("Element:");
+			element |= ELEMENT_LINE.matcher(line).matches();
 			energy |= line.startsWith("Energie:");
 			experience |= line.startsWith("Erfahrung:");
+			maxEnergy |= line.startsWith("Max. Energie:");
 		}
-		return element && energy && experience;
+		return element && (energy && experience || maxEnergy);
 	}
 
-	/** Element named in the lore ("Element: Transport"), null if missing or unknown. */
-	public static Element elementOf(List<String> lore) {
+	/** Main element and, for bred Pricklets, the secondary one; null if missing or unknown. */
+	public record Elements(Element main, Element secondary, boolean bred) {
+	}
+
+	/** Elements named in the lore, the main one comes first. */
+	public static Elements elementsOf(List<String> lore) {
 		for (String raw : lore) {
 			Matcher matcher = ELEMENT_LINE.matcher(clean(raw));
 			if (matcher.matches()) {
-				return Element.of(matcher.group(1));
+				String[] names = ELEMENT_DETAIL.matcher(matcher.group(1)).replaceAll("").split("-", 2);
+				return new Elements(Element.of(names[0]), names.length > 1 ? Element.of(names[1]) : null,
+						names.length > 1);
 			}
 		}
-		return null;
+		return new Elements(null, null, false);
 	}
 
 	// ---- statistics helpers ----
@@ -244,7 +270,7 @@ public final class Pricklets {
 
 	/** Counts per rarity added up over several areas or names. */
 	public static int[] sum(java.util.Collection<? extends Object> groups) {
-		int[] sum = new int[Rarity.values().length];
+		int[] sum = new int[Rarity.DROPS.size()];
 		for (Object group : groups) {
 			if (group instanceof int[] counts) {
 				add(sum, counts);
@@ -305,7 +331,7 @@ public final class Pricklets {
 				String name = baseName(oneLine.group(1));
 				state = State.PRICKLET;
 				lastAt = now;
-				return new Drop(Kind.PRICKLET, name, rarityOf(colors.of(name)));
+				return new Drop(Kind.PRICKLET, name, dropRarityOf(colors.of(name)));
 			}
 			if (HEADER.matcher(line).find()) {
 				state = State.HEADER;
@@ -319,12 +345,12 @@ public final class Pricklets {
 			Matcher thorn = THORN.matcher(line);
 			if (state == State.PRICKLET && thorn.matches()) {
 				lastAt = now;
-				return new Drop(Kind.THORN, thorn.group(1), rarityOf(colors.of(thorn.group(1))));
+				return new Drop(Kind.THORN, thorn.group(1), dropRarityOf(colors.of(thorn.group(1))));
 			}
 			if (state == State.HEADER && !line.startsWith("[") && !thorn.matches()) {
 				state = State.PRICKLET;
 				lastAt = now;
-				return new Drop(Kind.PRICKLET, baseName(line), rarityOf(colors.of(line)));
+				return new Drop(Kind.PRICKLET, baseName(line), dropRarityOf(colors.of(line)));
 			}
 			state = State.IDLE;
 			return null;

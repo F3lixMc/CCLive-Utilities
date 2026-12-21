@@ -82,7 +82,7 @@ public final class StatProviders {
 		Map<String, int[]> perName = new LinkedHashMap<>();
 		Pricklets.KNOWN.forEach((name, known) -> {
 			if (known.foundIn() != null) {
-				perName.put(name, new int[Pricklets.Rarity.values().length]);
+				perName.put(name, new int[Pricklets.Rarity.DROPS.size()]);
 			}
 		});
 		pricklets.forEach((name, areas) -> perName.put(name, Pricklets.sum(areas.values())));
@@ -101,7 +101,7 @@ public final class StatProviders {
 			}
 		});
 		Map<String, int[]> perThorn = new LinkedHashMap<>();
-		Pricklets.KNOWN_THORNS.forEach(name -> perThorn.put(name, new int[Pricklets.Rarity.values().length]));
+		Pricklets.KNOWN_THORNS.forEach(name -> perThorn.put(name, new int[Pricklets.Rarity.DROPS.size()]));
 		thorns.forEach((name, areas) -> perThorn.put(name, Pricklets.sum(areas.values())));
 		List<StatEntry> thornEntries = new ArrayList<>();
 		perThorn.forEach((name, counts) -> thornEntries.add(rarityCard(StatIcon.THORN, name, counts)));
@@ -114,7 +114,7 @@ public final class StatProviders {
 		return StatEntry.colored(icon, StatScope.ALL_TIME, label,
 				() -> formatCount(Pricklets.total(counts)), () -> {
 					List<StatEntry.Segment> segments = new ArrayList<>();
-					for (Pricklets.Rarity rarity : Pricklets.Rarity.values()) {
+					for (Pricklets.Rarity rarity : Pricklets.Rarity.DROPS) {
 						segments.add(new StatEntry.Segment((rarity.ordinal() == 0 ? "" : " ") + counts[rarity.ordinal()],
 								rarity.color));
 					}

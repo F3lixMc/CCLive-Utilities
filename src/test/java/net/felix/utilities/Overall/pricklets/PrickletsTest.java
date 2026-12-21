@@ -7,11 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.felix.utilities.Other.hud.RateDisplayUnit;
 import net.felix.utilities.Overall.pricklets.Pricklets.Drop;
 import net.felix.utilities.Overall.pricklets.Pricklets.Element;
+import net.felix.utilities.Overall.pricklets.Pricklets.Elements;
 import net.felix.utilities.Overall.pricklets.Pricklets.Kind;
 import net.felix.utilities.Overall.pricklets.Pricklets.Rarity;
+import net.felix.utilities.Overall.tooltip.TooltipLayout;
+import net.felix.utilities.Overall.tooltip.TooltipLayout.Block;
+import net.felix.utilities.Overall.tooltip.TooltipLayout.Line;
+import net.felix.utilities.Overall.tooltip.TooltipLayout.Run;
 import org.junit.jupiter.api.Test;
 
 class PrickletsTest {
@@ -63,6 +69,9 @@ class PrickletsTest {
 		assertEquals(Rarity.EPIC, Pricklets.rarityOf(0xA335EE));
 		assertEquals(Rarity.LEGENDARY, Pricklets.rarityOf(0xFF8000));
 		assertEquals(Rarity.LEGENDARY, Pricklets.rarityOf(0xFF7F05));
+		assertEquals(Rarity.ETERNAL, Pricklets.rarityOf(0xE6CC80));
+		// Eternal has no slot in the drop counters
+		assertEquals(Rarity.LEGENDARY, Pricklets.dropRarityOf(0xE6CC80));
 	}
 
 	@Test
@@ -70,13 +79,53 @@ class PrickletsTest {
 		List<String> lore = List.of("", "Erfahrung: [██████████] 170/170", "Energie: [░░░░░░░░░░] 6/90",
 				"Zugewiesen an: Seelenernter", "Status: Arbeitet", "Element: Transport");
 		assertTrue(Pricklets.isPricklet(lore));
-		assertEquals(Element.TRANSPORTING, Pricklets.elementOf(lore));
+		assertEquals(new Elements(Element.TRANSPORTING, null, false), Pricklets.elementsOf(lore));
 		assertFalse(Pricklets.isPricklet(List.of("Menge: 694")));
 		assertEquals("Carry", Pricklets.baseName("Carry [Lv. 2] "));
 		assertEquals(Element.MINING, Pricklets.KNOWN.get("Echo").element());
 		assertEquals("Fabrik", Pricklets.findPlace("Yield"));
 		assertEquals("Fabrik", Pricklets.findPlace("Reaper"));
 		assertEquals("Sonstige", Pricklets.findPlace("Unbekannt"));
+	}
+
+	@Test
+	void bredPrickletHasTwoElements() {
+		List<String> lore = List.of("", "Erfahrung: [██████████] 300/300", "Energie: [█████░░░░░] 378/700",
+				"Elemente: Bergbau (Rohes Eisenerz)-Transport", "Fusionspunkte: 2");
+		assertTrue(Pricklets.isPricklet(lore));
+		assertEquals(new Elements(Element.MINING, Element.TRANSPORTING, true), Pricklets.elementsOf(lore));
+		assertEquals(new Elements(Element.TRANSPORTING, Element.LOGGING, true),
+				Pricklets.elementsOf(List.of("Elemente: Transport-Holzfällen (Kaktus-Holz)")));
+	}
+
+	@Test
+	void shopPrickletIsRecognizedWithoutExperience() {
+		List<String> lore = List.of("", "Max. Energie: 2,000 - 2,500", "Element: Recycling", "", "Attribute:");
+		assertTrue(Pricklets.isPricklet(lore));
+		assertEquals(Element.RECYCLING, Pricklets.elementsOf(lore).main());
+		assertFalse(Pricklets.isPricklet(List.of("Max. Energie: 2,000 - 2,500")));
+	}
+
+	@Test
+	void parentsOfBredPrickletStandSideBySide() {
+		List<Line> lines = Stream.of("Rust-Carry", "", "Energie: 1/2", "", "Haupt-Elternteil: Rust", "Attribute:", "",
+				"Passiv:", "", "Sekundärer Elternteil: Carry", "Attribute:", "", "Dornen:", " • Dorn", "",
+				"[Linksklick] Füttern").map(PrickletsTest::line).toList();
+		List<Block> blocks = new PrickletDisplay.Template().build(lines);
+		int index = 0;
+		while (!(blocks.get(index) instanceof PrickletDisplay.Parents)) {
+			index++;
+		}
+		PrickletDisplay.Parents parents = (PrickletDisplay.Parents) blocks.get(index);
+		assertEquals(List.of("Haupt-Elternteil: Rust", "Attribute:", "", "Passiv:"),
+				parents.main().stream().map(Line::plain).toList());
+		assertEquals(List.of("Sekundärer Elternteil: Carry", "Attribute:"),
+				parents.secondary().stream().map(Line::plain).toList());
+		assertEquals("Dornen:", ((PrickletDisplay.Wrapped) blocks.get(index + 1)).line().plain());
+	}
+
+	private static Line line(String text) {
+		return new Line(List.of(new Run(text, TooltipLayout.WHITE, null)), List.of(), false);
 	}
 
 	@Test
