@@ -223,22 +223,18 @@ public final class Pricklets {
 	}
 
 	/**
-	 * An item is a Pricklet if its lore has the element, energy and experience lines. Pricklets in the shop have no
-	 * experience yet and show the range of their maximum energy instead.
+	 * An item is a Pricklet if its lore has an element and an energy line. Pricklets in the shop have no experience
+	 * line and show the range of their maximum energy, or "Energie: ∞".
 	 */
 	public static boolean isPricklet(List<String> lore) {
 		boolean element = false;
 		boolean energy = false;
-		boolean experience = false;
-		boolean maxEnergy = false;
 		for (String raw : lore) {
 			String line = clean(raw);
 			element |= ELEMENT_LINE.matcher(line).matches();
-			energy |= line.startsWith("Energie:");
-			experience |= line.startsWith("Erfahrung:");
-			maxEnergy |= line.startsWith("Max. Energie:");
+			energy |= line.startsWith("Energie:") || line.startsWith("Max. Energie:");
 		}
-		return element && (energy && experience || maxEnergy);
+		return element && energy;
 	}
 
 	/** Main element and, for bred Pricklets, the secondary one; null if missing or unknown. */

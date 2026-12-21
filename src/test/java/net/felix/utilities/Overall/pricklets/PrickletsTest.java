@@ -103,6 +103,7 @@ class PrickletsTest {
 		List<String> lore = List.of("", "Max. Energie: 2,000 - 2,500", "Element: Recycling", "", "Attribute:");
 		assertTrue(Pricklets.isPricklet(lore));
 		assertEquals(Element.RECYCLING, Pricklets.elementsOf(lore).main());
+		assertTrue(Pricklets.isPricklet(List.of("", "Energie: ∞", "Element: Transport", "", "Attribute:")));
 		assertFalse(Pricklets.isPricklet(List.of("Max. Energie: 2,000 - 2,500")));
 	}
 
