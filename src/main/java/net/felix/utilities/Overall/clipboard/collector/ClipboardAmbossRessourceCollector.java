@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -30,10 +31,11 @@ public class ClipboardAmbossRessourceCollector {
     
     // Pattern für die Anzahl-Zeile im Tooltip: "Anzahl" + Leerzeichen + Zahl (z.B. "Anzahl 10000", "Anzahl 1,000")
     // Format: "Anzahl" (gold) + " " + Zahl (white)
+    // The server now sends "Anzahl: 1278688"; the colon is optional so both formats work.
     // Matcht: eine oder mehrere Ziffern, gefolgt von optionalen Tausendergruppen (jeweils 3 Ziffern).
     // Wichtig: \d+ statt \d{1,3}|\d+, sonst wuerde "1000000" nach den ersten 3 Ziffern abgeschnitten.
     private static final Pattern AMOUNT_PATTERN = Pattern.compile(
-            "Anzahl\\s+(\\d+(?:[.,]\\d{3})*)", Pattern.CASE_INSENSITIVE);
+            "Anzahl(?:\\s*:\\s*|\\s+)(\\d+(?:[.,]\\d{3})*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern ESSENCE_TIER_PATTERN = Pattern.compile(
             "Tier\\s+(\\d+)\\s*-\\s*(\\d+(?:[.,]\\d{3})*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SCHMIED_PATTERN =
@@ -206,12 +208,18 @@ public class ClipboardAmbossRessourceCollector {
             return;
         }
         for (int j = 1; j < tooltip.size(); j++) {
-            Matcher matcher = AMOUNT_PATTERN.matcher(cleanTooltipLine(tooltip.get(j).getString()));
-            if (matcher.find()) {
-                updateResourceFromBag(itemName, parseAmount(matcher.group(1)));
+            OptionalLong amount = parseResourceAmount(tooltip.get(j).getString());
+            if (amount.isPresent()) {
+                updateResourceFromBag(itemName, amount.getAsLong());
                 return;
             }
         }
+    }
+
+    /** Amount of a resource line in the essence bag ("Anzahl: 1278688"), empty for any other line. */
+    static OptionalLong parseResourceAmount(String line) {
+        Matcher matcher = AMOUNT_PATTERN.matcher(cleanTooltipLine(line));
+        return matcher.find() ? OptionalLong.of(parseAmount(matcher.group(1))) : OptionalLong.empty();
     }
 
     /**
