@@ -4,8 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.mojang.blaze3d.platform.InputConstants;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -33,6 +31,7 @@ import net.felix.utilities.Other.hud.HudOverlayVisibility;
 import net.felix.utilities.Other.hud.RateDisplayUnit;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Other.keybinding.KeyCategories;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.felix.utilities.Overall.pricklets.Pricklets.Area;
 import net.felix.utilities.Overall.pricklets.Pricklets.Drop;
 import net.felix.utilities.Overall.pricklets.Pricklets.Kind;
@@ -197,7 +196,7 @@ public final class PrickletTracker {
 					.computeIfAbsent(areaLabel, label -> new int[Rarity.DROPS.size()])[drop.rarity().ordinal()]++;
 		}
 		LOGGER.info("[Pricklets] {} {} ({}) in {}", drop.kind(), drop.name(), drop.rarity(), areaLabel);
-		save();
+		JsonConfigFiles.saveLater(path(), PrickletTracker::toJson);
 	}
 
 	// ---- statistics access ----
@@ -220,30 +219,16 @@ public final class PrickletTracker {
 	}
 
 	private static synchronized void load() {
-		Path file = path();
-		if (!Files.exists(file)) {
-			return;
-		}
-		try {
-			Stats read = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8),
-					new TypeToken<Stats>() { }.getType());
-			if (read != null) {
-				stats = new Stats(read.pricklets() != null ? new TreeMap<>(read.pricklets()) : new TreeMap<>(),
-						read.thorns() != null ? new TreeMap<>(read.thorns()) : new TreeMap<>());
-			}
-		} catch (Exception e) {
-			LOGGER.warn("[Pricklets] Could not read {}: {}", FILE, e.getMessage());
+		Stats read = JsonConfigFiles.readWithBackup(path(),
+				content -> GSON.fromJson(content, new TypeToken<Stats>() { }.getType()));
+		if (read != null) {
+			stats = new Stats(read.pricklets() != null ? new TreeMap<>(read.pricklets()) : new TreeMap<>(),
+					read.thorns() != null ? new TreeMap<>(read.thorns()) : new TreeMap<>());
 		}
 	}
 
-	private static synchronized void save() {
-		try {
-			Path file = path();
-			Files.createDirectories(file.getParent());
-			Files.writeString(file, GSON.toJson(stats), StandardCharsets.UTF_8);
-		} catch (Exception e) {
-			LOGGER.warn("[Pricklets] Could not save {}: {}", FILE, e.getMessage());
-		}
+	private static synchronized String toJson() {
+		return GSON.toJson(stats);
 	}
 
 	// ---- overlay ----
