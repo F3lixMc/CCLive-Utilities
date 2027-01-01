@@ -12,8 +12,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.fabricmc.loader.api.FabricLoader;
 import net.felix.utilities.Other.hud.BossBarHudValueDecoder;
 import net.felix.utilities.Other.hud.HudNumberSuffixUtility;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.felix.utilities.Overall.clipboard.collector.ClipboardPaperShredsCollector;
 
 public class CollectedMaterialsResourcesStorage {
@@ -53,7 +52,7 @@ public class CollectedMaterialsResourcesStorage {
     private static final Map<String, Long> normalizedEssences = new HashMap<>();
     private static final Map<String, Long> normalizedOther = new HashMap<>();
     private static final Map<String, String> normalizedOtherAbbreviated = new HashMap<>();
-    /** Nur um das atomare Verschieben der Datei. Der Spielthread nimmt dieses Lock nicht. */
+    /** Held while the file is written. The game thread only takes it for a season reset. */
     private static final Object FILE_LOCK = new Object();
     /** Kurze Speicheränderung. Wird nie während Dateilesen oder -schreiben gehalten. */
     private static final Object MEMORY = new Object();
@@ -70,6 +69,8 @@ public class CollectedMaterialsResourcesStorage {
     private static volatile long lastKnownModified = -1L;
     private static volatile long lastReloadCheck = 0L;
     private static final long RELOAD_CHECK_INTERVAL_MS = 1500L;
+    /** At most one write per delay: every write waits for the disk. */
+    private static final long SAVE_DELAY_MS = 1000L;
     /** Test: künstliche Wartezeit im Dateischreiben, außerhalb von {@link #MEMORY}. */
     private static long saveIoDelayMillis = 0L;
     private static final AtomicBoolean saveIoEntered = new AtomicBoolean(false);
@@ -84,9 +85,11 @@ public class CollectedMaterialsResourcesStorage {
             Path modConfigDir = configDir.resolve("cclive-utilities");
             storageFile = modConfigDir.resolve(FILE_NAME).toFile();
             migrateOldFilesIfNeeded(modConfigDir);
-            load();
+            loadAtStart();
+            Runtime.getRuntime().addShutdownHook(new Thread(
+                    CollectedMaterialsResourcesStorage::saveIfDirty, "CCLive-Utilities-MaterialsShutdown"));
         } catch (Exception e) {
-            // Silent error handling
+            LOG.warning("Materialspeicher nicht initialisiert: " + e.getMessage());
         }
     }
     
@@ -770,6 +773,15 @@ public class CollectedMaterialsResourcesStorage {
         applySnapshot(snapshot, generation, revision, false);
     }
 
+    /** First load: nothing is in memory yet, so a damaged file is replaced by its backup instead of starting empty. */
+    private static void loadAtStart() {
+        Snapshot snapshot = JsonConfigFiles.readWithBackup(storageFile.toPath(),
+                content -> parseSnapshot(content, storageFile.lastModified()));
+        if (snapshot != null) {
+            applySnapshot(snapshot, saveGeneration.get(), memoryRevision.get(), true);
+        }
+    }
+
     private static void load() {
         Snapshot snapshot = readSnapshot();
         if (snapshot == null) {
@@ -784,29 +796,30 @@ public class CollectedMaterialsResourcesStorage {
             return null;
         }
         long modified = file.lastModified();
-        Map<String, Long> nextMaterials = new HashMap<>();
-        Map<String, Long> nextResources = new HashMap<>();
-        Map<String, Long> nextEssences = new HashMap<>();
-        Map<String, Long> nextOther = new HashMap<>();
-        Map<String, String> nextAbbreviated = new HashMap<>();
-        try (FileReader reader = new FileReader(file)) {
-            JsonElement element = JsonParser.parseReader(reader);
-            if (element == null || !element.isJsonObject()) {
-                throw new IOException("Expected a JSON object");
-            }
-            JsonObject root = element.getAsJsonObject();
-            if (!root.has("materials") && !root.has("resources") && !root.has("essence") && !root.has("other")) {
-                throw new IOException("No recognized inventory section");
-            }
-            readSection(root, "materials", nextMaterials);
-            readSection(root, "resources", nextResources);
-            readSection(root, "essence", nextEssences);
-            readOtherSection(root, nextOther, nextAbbreviated);
+        try {
+            return parseSnapshot(Files.readString(file.toPath()), modified);
         } catch (Exception e) {
             LOG.warning("Materialspeicher nicht geladen; vorhandene Bestände bleiben erhalten: " + e.getMessage());
             return null;
         }
-        return new Snapshot(modified, nextMaterials, nextResources, nextEssences, nextOther, nextAbbreviated);
+    }
+
+    private static Snapshot parseSnapshot(String content, long modified) throws IOException {
+        JsonElement element = JsonParser.parseString(content);
+        if (!element.isJsonObject()) {
+            throw new IOException("Expected a JSON object");
+        }
+        JsonObject root = element.getAsJsonObject();
+        if (!root.has("materials") && !root.has("resources") && !root.has("essence") && !root.has("other")) {
+            throw new IOException("No recognized inventory section");
+        }
+        Snapshot snapshot = new Snapshot(modified, new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
+                new HashMap<>());
+        readSection(root, "materials", snapshot.materials);
+        readSection(root, "resources", snapshot.resources);
+        readSection(root, "essence", snapshot.essences);
+        readOtherSection(root, snapshot.other, snapshot.abbreviated);
+        return snapshot;
     }
 
     private static void applySnapshot(Snapshot snapshot, long generation, long revision, boolean force) {
@@ -1253,36 +1266,18 @@ public class CollectedMaterialsResourcesStorage {
                 return false;
             }
         }
-        Path temporary = null;
         try {
-            Path target = storageFile.toPath().toAbsolutePath();
-            Files.createDirectories(target.getParent());
-            temporary = Files.createTempFile(target.getParent(), "collected-materials-", ".tmp");
-            Files.writeString(temporary, GSON.toJson(payload));
             synchronized (FILE_LOCK) {
                 if (expectedGeneration != saveGeneration.get()) {
                     return false;
                 }
-                try {
-                    Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException e) {
-                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-                temporary = null;
+                JsonConfigFiles.writeDurably(storageFile.toPath().toAbsolutePath(), GSON.toJson(payload));
                 lastKnownModified = storageFile.lastModified();
             }
             return true;
         } catch (IOException e) {
             LOG.warning("Materialspeicher nicht gespeichert: " + e.getMessage());
             return false;
-        } finally {
-            if (temporary != null) {
-                try {
-                    Files.deleteIfExists(temporary);
-                } catch (IOException e) {
-                    LOG.warning("Temporäre Materialdatei nicht entfernt: " + e.getMessage());
-                }
-            }
         }
     }
 
@@ -1336,14 +1331,10 @@ public class CollectedMaterialsResourcesStorage {
         }
         Thread saveThread = new Thread(() -> {
             try {
-                Thread.sleep(200);
-            } catch (InterruptedException ignored) {
+                Thread.sleep(SAVE_DELAY_MS);
+                saveIfDirty();
+            } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            }
-            try {
-                while (saveDirty.getAndSet(false)) {
-                    saveReturningSuccess(saveGeneration.get());
-                }
             } finally {
                 saveScheduled.set(false);
                 if (saveDirty.get()) {
@@ -1355,6 +1346,12 @@ public class CollectedMaterialsResourcesStorage {
         saveThread.start();
     }
     
+    private static void saveIfDirty() {
+        if (saveDirty.getAndSet(false)) {
+            saveReturningSuccess(saveGeneration.get());
+        }
+    }
+
     private static void migrateOldFilesIfNeeded(Path modConfigDir) {
         if (storageFile == null || modConfigDir == null) {
             return;

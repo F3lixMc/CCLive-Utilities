@@ -4,12 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Höchstes Fabriklevel pro Konto und Seasonphase, plus das letzte bestätigte Uploadfenster.
@@ -32,11 +30,11 @@ public final class FactoryLevelOutbox {
 
     public void load() {
         accounts.clear();
-        if (file == null || !Files.isRegularFile(file)) {
+        if (file == null) {
             return;
         }
         try {
-            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+            JsonObject root = JsonConfigFiles.readObject(file);
             if (root == null || !root.has("accounts") || !root.get("accounts").isJsonObject()) {
                 return;
             }
@@ -227,14 +225,8 @@ public final class FactoryLevelOutbox {
         }
         JsonObject root = new JsonObject();
         root.add("accounts", accountsJson);
-        try {
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
-            }
-            Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
-            saves++;
-        } catch (IOException ignored) {
-        }
+        JsonConfigFiles.saveLater(file, GSON.toJson(root));
+        saves++;
     }
 
     private static Saved readSaved(JsonElement element) {

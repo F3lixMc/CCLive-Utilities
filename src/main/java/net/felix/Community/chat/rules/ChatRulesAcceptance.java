@@ -4,13 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.felix.CCLiveUtilities;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Lokale Bestätigung der CCLive-Chatregeln, getrennt nach Minecraft-Konto und bestätigter Season.
@@ -119,11 +117,11 @@ public final class ChatRulesAcceptance {
     }
 
     private void load() {
-        if (file == null || !Files.isRegularFile(file)) {
+        if (file == null) {
             return;
         }
         try {
-            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+            JsonObject root = JsonConfigFiles.readObject(file);
             if (root == null || !root.has("accounts") || !root.get("accounts").isJsonObject()) {
                 return;
             }
@@ -152,13 +150,7 @@ public final class ChatRulesAcceptance {
         }
         JsonObject root = new JsonObject();
         root.add("accounts", accountsJson);
-        try {
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
-            }
-            Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
-        }
+        JsonConfigFiles.saveLater(file, GSON.toJson(root));
     }
 
     private static Integer readSeason(JsonElement element) {

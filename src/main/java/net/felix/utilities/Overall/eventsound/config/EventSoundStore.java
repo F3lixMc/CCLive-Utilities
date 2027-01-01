@@ -2,11 +2,6 @@ package net.felix.utilities.Overall.eventsound.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +9,7 @@ import java.util.Optional;
 import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
 import net.felix.utilities.Overall.eventsound.data.EventSoundRule;
 import net.felix.utilities.Overall.eventsound.sound.EventSoundLibrary;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Lädt und speichert die Event-Sound-Regeln als JSON.
@@ -33,23 +29,16 @@ public final class EventSoundStore {
         synchronized (RULES) {
             RULES.clear();
             builtinVersion = 0;
-            Path file = EventSoundPaths.rulesFile();
-            if (Files.isRegularFile(file)) {
-                try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                    FileContents contents = GSON.fromJson(reader, FileContents.class);
-                    if (contents != null) {
-                        builtinVersion = Math.max(0, contents.builtinVersion);
-                        if (contents.rules != null) {
-                            for (EventSoundRule rule : contents.rules) {
-                                if (rule != null && rule.kind != null && rule.id != null && !rule.id.isBlank()) {
-                                    RULES.add(rule);
-                                }
-                            }
+            FileContents saved = JsonConfigFiles.readWithBackup(EventSoundPaths.rulesFile(),
+                    content -> GSON.fromJson(content, FileContents.class));
+            if (saved != null) {
+                builtinVersion = Math.max(0, saved.builtinVersion);
+                if (saved.rules != null) {
+                    for (EventSoundRule rule : saved.rules) {
+                        if (rule != null && rule.kind != null && rule.id != null && !rule.id.isBlank()) {
+                            RULES.add(rule);
                         }
                     }
-                } catch (IOException | RuntimeException ignored) {
-                    RULES.clear();
-                    builtinVersion = 0;
                 }
             }
             if (builtinVersion < BUILTIN_VERSION) {
@@ -147,14 +136,10 @@ public final class EventSoundStore {
     }
 
     private static void write() {
-        try {
-            Files.createDirectories(EventSoundPaths.root());
-            FileContents contents = new FileContents();
-            contents.builtinVersion = builtinVersion;
-            contents.rules = new ArrayList<>(RULES);
-            Files.writeString(EventSoundPaths.rulesFile(), GSON.toJson(contents), StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
-        }
+        FileContents contents = new FileContents();
+        contents.builtinVersion = builtinVersion;
+        contents.rules = new ArrayList<>(RULES);
+        JsonConfigFiles.saveLater(EventSoundPaths.rulesFile(), GSON.toJson(contents));
     }
 
     public static void resetForTests() {
