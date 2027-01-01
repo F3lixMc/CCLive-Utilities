@@ -5,15 +5,13 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Speichert und lädt benutzerdefinierte Kits global für alle Kit-Filter-Buttons.
@@ -185,12 +183,11 @@ public final class CustomKitManager {
         kits.clear();
         try {
             Path path = getSavePath();
-            if (!Files.exists(path)) {
+            JsonObject root = JsonConfigFiles.readObject(path);
+            if (root == null) {
                 loaded = true;
                 return;
             }
-            String json = Files.readString(path, StandardCharsets.UTF_8);
-            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
 
             if (root.has("kits") && root.get("kits").isJsonArray()) {
                 loadKitsFromArray(root.getAsJsonArray("kits"));
@@ -371,9 +368,7 @@ public final class CustomKitManager {
                 arr.add(obj);
             }
             root.add("kits", arr);
-            Path path = getSavePath();
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, GSON.toJson(root), StandardCharsets.UTF_8);
+            JsonConfigFiles.writeDurably(getSavePath(), GSON.toJson(root));
             return true;
         } catch (Exception e) {
             return false;

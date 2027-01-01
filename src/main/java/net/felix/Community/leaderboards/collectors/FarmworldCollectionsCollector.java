@@ -3,11 +3,6 @@ package net.felix.Community.leaderboards.collectors;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +12,7 @@ import net.felix.CCLiveUtilities;
 import net.felix.Community.leaderboards.LeaderboardManager;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -394,12 +390,11 @@ public class FarmworldCollectionsCollector implements DataCollector {
     }
 
     private void loadZoneCollections() {
-        Path file = zoneCollectionsFile();
-        if (!Files.exists(file)) {
+        JsonObject json = JsonConfigFiles.readObject(zoneCollectionsFile());
+        if (json == null) {
             return;
         }
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+        try {
             for (String zone : json.keySet()) {
                 if (!ZONE_TO_COLLECTION.containsKey(zone) || !json.get(zone).isJsonPrimitive()) {
                     continue;
@@ -416,23 +411,15 @@ public class FarmworldCollectionsCollector implements DataCollector {
     }
 
     private void saveZoneCollections() {
-        try {
-            Path file = zoneCollectionsFile();
-            Files.createDirectories(file.getParent());
-            JsonObject json = new JsonObject();
-            for (Map.Entry<String, Long> entry : zoneCollections.entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null && entry.getValue() >= 0) {
-                    json.addProperty(entry.getKey(), entry.getValue());
-                }
+        JsonObject json = new JsonObject();
+        for (Map.Entry<String, Long> entry : zoneCollections.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null && entry.getValue() >= 0) {
+                json.addProperty(entry.getKey(), entry.getValue());
             }
-            try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-                ZONE_COLLECTIONS_GSON.toJson(json, writer);
-            }
-        } catch (Exception e) {
-            System.err.println("❌ [FarmworldCollections] Zonenstände konnten nicht gespeichert werden: " + e.getMessage());
         }
+        JsonConfigFiles.saveLater(zoneCollectionsFile(), ZONE_COLLECTIONS_GSON.toJson(json));
     }
-    
+
     /**
      * Aktualisiert All Collections (Summe aller Zone-Collections)
      */

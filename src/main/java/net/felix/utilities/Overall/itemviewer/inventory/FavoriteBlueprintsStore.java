@@ -2,19 +2,18 @@ package net.felix.utilities.Overall.itemviewer.inventory;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Verwaltet die Favoriten-Blueprints in favorite_blueprints.json
@@ -52,29 +51,24 @@ public class FavoriteBlueprintsStore {
             return;
         }
         
-        try (FileReader reader = new FileReader(favoritesFile)) {
-            JsonElement jsonElement = JsonParser.parseReader(reader);
-            
-            if (jsonElement.isJsonArray()) {
-                favoriteBlueprints = new ArrayList<>();
-                favoriteBlueprintNames = new HashSet<>();
+        favoriteBlueprints = new ArrayList<>();
+        favoriteBlueprintNames = new HashSet<>();
+        JsonArray saved = JsonConfigFiles.readWithBackup(favoritesFile.toPath(),
+                content -> JsonParser.parseString(content).getAsJsonArray());
+        if (saved == null) {
+            return;
+        }
+        for (JsonElement element : saved) {
+            if (element.isJsonObject()) {
+                JsonObject blueprint = element.getAsJsonObject();
+                favoriteBlueprints.add(blueprint);
                 
-                for (JsonElement element : jsonElement.getAsJsonArray()) {
-                    if (element.isJsonObject()) {
-                        JsonObject blueprint = element.getAsJsonObject();
-                        favoriteBlueprints.add(blueprint);
-                        
-                        // Extrahiere Name für schnelle Suche
-                        if (blueprint.has("name") && blueprint.get("name").isJsonPrimitive()) {
-                            String name = blueprint.get("name").getAsString();
-                            favoriteBlueprintNames.add(name);
-                        }
-                    }
+                // Extrahiere Name für schnelle Suche
+                if (blueprint.has("name") && blueprint.get("name").isJsonPrimitive()) {
+                    String name = blueprint.get("name").getAsString();
+                    favoriteBlueprintNames.add(name);
                 }
             }
-        } catch (Exception e) {
-            favoriteBlueprints = new ArrayList<>();
-            favoriteBlueprintNames = new HashSet<>();
         }
     }
     
@@ -82,16 +76,7 @@ public class FavoriteBlueprintsStore {
      * Speichert die Favoriten in die JSON-Datei
      */
     private static void saveFavorites() {
-        try {
-            // Erstelle Verzeichnis falls nicht vorhanden
-            favoritesFile.getParentFile().mkdirs();
-            
-            try (FileWriter writer = new FileWriter(favoritesFile)) {
-                gson.toJson(favoriteBlueprints, writer);
-            }
-        } catch (IOException e) {
-            // Silent error handling
-        }
+        JsonConfigFiles.saveLater(favoritesFile.toPath(), gson.toJson(favoriteBlueprints));
     }
     
     /**

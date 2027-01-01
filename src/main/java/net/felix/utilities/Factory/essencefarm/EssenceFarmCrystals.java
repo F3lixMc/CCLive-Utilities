@@ -4,17 +4,13 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.felix.CCLiveUtilities;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,12 +53,11 @@ public final class EssenceFarmCrystals {
 		for (String name : KNOWN) {
 			crystals.put(name, new Crystal());
 		}
-		Path path = path();
-		if (!Files.exists(path)) {
+		JsonObject root = JsonConfigFiles.readObject(path());
+		if (root == null) {
 			return;
 		}
-		try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+		try {
 			for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("crystals").entrySet()) {
 				crystals.put(entry.getKey(), GSON.fromJson(entry.getValue(), Crystal.class));
 			}
@@ -97,12 +92,29 @@ public final class EssenceFarmCrystals {
 		return true;
 	}
 
-	/** Stores the target level the player typed. {@link Crystal#effectiveTarget()} ignores targets that are not above the current level. */
+	/**
+	 * Stores the target level the player typed and saves the file right away, because the main config screen only
+	 * saves its own config, not this file. {@link Crystal#effectiveTarget()} ignores targets that are not above the
+	 * current level.
+	 */
 	public static synchronized void setTarget(String name, int target) {
-		if (name == null || name.isBlank()) {
-			return;
+		if (changeTarget(name, target)) {
+			save();
 		}
-		get(name).target = Math.max(0, target);
+	}
+
+	/** Changes the target in memory only; returns true if it changed. */
+	static synchronized boolean changeTarget(String name, int target) {
+		if (name == null || name.isBlank()) {
+			return false;
+		}
+		Crystal crystal = get(name);
+		int clamped = Math.max(0, target);
+		if (crystal.target == clamped) {
+			return false;
+		}
+		crystal.target = clamped;
+		return true;
 	}
 
 	public static synchronized void save() {
@@ -112,15 +124,7 @@ public final class EssenceFarmCrystals {
 		}
 		JsonObject root = new JsonObject();
 		root.add("crystals", map);
-		Path path = path();
-		try {
-			Files.createDirectories(path.getParent());
-			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-				GSON.toJson(root, writer);
-			}
-		} catch (Exception e) {
-			LOGGER.warn("[EssenceFarm] Could not save crystals: {}", e.getMessage());
-		}
+		JsonConfigFiles.saveLater(path(), GSON.toJson(root));
 	}
 
 	private static Path path() {

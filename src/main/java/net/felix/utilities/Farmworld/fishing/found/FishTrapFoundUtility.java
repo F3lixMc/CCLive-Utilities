@@ -8,10 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -21,6 +18,7 @@ import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
 import net.felix.CCLiveUtilities;
 import net.felix.utilities.Aincraft.iteminfo.ItemInfoUtility;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.Slot;
@@ -211,32 +209,21 @@ public class FishTrapFoundUtility {
             }
         }
 
-        if (!saveFile.exists()) {
-            return;
-        }
-
-        try (FileReader reader = new FileReader(saveFile)) {
-            Type type = new TypeToken<HashSet<String>>(){}.getType();
-            Set<String> loaded = gson.fromJson(reader, type);
-            if (loaded != null) {
-                foundFishTraps.clear();
-                foundFishTraps.addAll(loaded);
-            }
-        } catch (IOException e) {
-            // Silent error handling
+        Set<String> loaded = JsonConfigFiles.readWithBackup(saveFile.toPath(),
+                content -> gson.fromJson(content, new TypeToken<HashSet<String>>(){}.getType()));
+        if (loaded != null) {
+            foundFishTraps.clear();
+            foundFishTraps.addAll(loaded);
         }
     }
 
     private void saveFoundFishTraps() {
-        saveFoundFishTrapsReturningSuccess();
+        JsonConfigFiles.saveLater(saveFile.toPath(), gson.toJson(foundFishTraps));
     }
 
     private boolean saveFoundFishTrapsReturningSuccess() {
         try {
-            saveFile.getParentFile().mkdirs();
-            try (FileWriter writer = new FileWriter(saveFile)) {
-                gson.toJson(foundFishTraps, writer);
-            }
+            JsonConfigFiles.writeDurably(saveFile.toPath(), gson.toJson(foundFishTraps));
             return true;
         } catch (IOException e) {
             return false;

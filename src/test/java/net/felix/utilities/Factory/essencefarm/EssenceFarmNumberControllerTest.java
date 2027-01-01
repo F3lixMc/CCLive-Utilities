@@ -38,12 +38,12 @@ class EssenceFarmNumberControllerTest {
 	@Test
 	void typedTargetStaysEvenWhenItIsNotAboveTheCurrentLevel() {
 		try {
-			EssenceFarmCrystals.setTarget("Zahlentest", 40);
+			EssenceFarmCrystals.changeTarget("Zahlentest", 40);
 			EssenceFarmCrystals.Crystal crystal = EssenceFarmCrystals.get("Zahlentest");
 			crystal.level = 57;
 			assertEquals(40, crystal.target);
 			assertEquals(0, crystal.effectiveTarget());
-			EssenceFarmCrystals.setTarget("Zahlentest", 80);
+			EssenceFarmCrystals.changeTarget("Zahlentest", 80);
 			assertEquals(80, crystal.target);
 			assertEquals(80, crystal.effectiveTarget());
 		} finally {
