@@ -145,6 +145,18 @@ class StatRecordsTest {
 	}
 
 	@Test
+	void zeroedFileAfterPowerLossIsRestoredFromBackup() throws Exception {
+		Path file = tempDir.resolve("stat-records.json");
+		StatRecords writer = new StatRecords(file, () -> 1_700_000_000_000L, 0L);
+		writer.recordCoins(500L);
+		writer.recordFloor(42);
+		Files.write(file, new byte[469]);
+
+		StatRecords.Snapshot snap = new StatRecords(file, () -> 1_700_000_000_000L, 0L).snapshot();
+		assertEquals(500L, snap.maxCoins());
+	}
+
+	@Test
 	void backsUpCorruptFileInsteadOfCrashing() throws Exception {
 		Path file = tempDir.resolve("stat-records.json");
 		Files.writeString(file, "{not valid json", StandardCharsets.UTF_8);

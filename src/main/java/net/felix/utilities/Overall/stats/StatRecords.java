@@ -6,10 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import net.felix.CCLiveUtilities;
 import net.felix.Community.leaderboards.reset.PlayerFullReset;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -376,23 +374,10 @@ public final class StatRecords {
 		}
 		loaded = true;
 		seasonStartedAtMs = clock.getAsLong();
-		if (!Files.isRegularFile(file)) {
-			return;
-		}
-		try {
-			String raw = Files.readString(file, StandardCharsets.UTF_8);
-			if (raw == null || raw.isBlank()) {
-				return;
-			}
-			JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+		JsonObject root = JsonConfigFiles.readWithBackup(file,
+				content -> JsonParser.parseString(content).getAsJsonObject());
+		if (root != null) {
 			applyJson(root);
-		} catch (IOException | RuntimeException e) {
-			LOGGER.warn("Could not read {}, backing up as .broken", file, e);
-			try {
-				Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException copyErr) {
-				LOGGER.warn("Could not back up corrupt {}", file, copyErr);
-			}
 		}
 	}
 
@@ -471,13 +456,7 @@ public final class StatRecords {
 		JsonObject root = toJson(snap);
 		synchronized (ioLock) {
 			try {
-				Path parent = file.getParent();
-				if (parent != null) {
-					Files.createDirectories(parent);
-				}
-				Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-				Files.writeString(temp, GSON.toJson(root), StandardCharsets.UTF_8);
-				Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+				JsonConfigFiles.writeDurably(file, GSON.toJson(root));
 			} catch (IOException e) {
 				LOGGER.warn("Could not write {}", file, e);
 			}
