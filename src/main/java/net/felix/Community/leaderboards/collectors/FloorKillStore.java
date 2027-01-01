@@ -3,13 +3,11 @@ package net.felix.Community.leaderboards.collectors;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.felix.CCLiveUtilities;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Datei der Ebenenstände. Die Summe dieser Stände ist der Alltime-Wert.
@@ -84,11 +82,11 @@ public final class FloorKillStore {
             return;
         }
         loaded = true;
-        if (file == null || !Files.isRegularFile(file)) {
+        if (file == null) {
             return;
         }
         try {
-            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
+            JsonObject root = JsonConfigFiles.readObject(file);
             Map<String, Map<String, Long>> snapshot = new LinkedHashMap<>();
             if (root != null && root.has("phases") && root.get("phases").isJsonObject()) {
                 for (var phase : root.getAsJsonObject("phases").entrySet()) {
@@ -114,30 +112,16 @@ public final class FloorKillStore {
         if (file == null) {
             return;
         }
-        try {
-            JsonObject phases = new JsonObject();
-            for (Map.Entry<String, Map<String, Long>> phase : book.snapshot().entrySet()) {
-                JsonObject floors = new JsonObject();
-                for (Map.Entry<String, Long> floor : phase.getValue().entrySet()) {
-                    floors.addProperty(floor.getKey(), floor.getValue());
-                }
-                phases.add(phase.getKey(), floors);
+        JsonObject phases = new JsonObject();
+        for (Map.Entry<String, Map<String, Long>> phase : book.snapshot().entrySet()) {
+            JsonObject floors = new JsonObject();
+            for (Map.Entry<String, Long> floor : phase.getValue().entrySet()) {
+                floors.addProperty(floor.getKey(), floor.getValue());
             }
-            JsonObject root = new JsonObject();
-            root.add("phases", phases);
-            Files.createDirectories(file.getParent());
-            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temporary, GSON.toJson(root), StandardCharsets.UTF_8);
-            Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException first) {
-            try {
-                Files.move(
-                        file.resolveSibling(file.getFileName() + ".tmp"),
-                        file,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                );
-            } catch (IOException ignored) {
-            }
+            phases.add(phase.getKey(), floors);
         }
+        JsonObject root = new JsonObject();
+        root.add("phases", phases);
+        JsonConfigFiles.saveLater(file, GSON.toJson(root));
     }
 }
