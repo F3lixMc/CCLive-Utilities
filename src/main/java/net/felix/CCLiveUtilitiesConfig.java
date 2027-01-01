@@ -5,6 +5,9 @@ import com.google.gson.JsonParser;
 import dev.isxander.yacl3.api.*;
 import dev.isxander.yacl3.api.controller.*;
 import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
+import dev.isxander.yacl3.config.v2.api.ConfigField;
+import dev.isxander.yacl3.config.v2.api.ConfigSerializer;
+import dev.isxander.yacl3.config.v2.api.FieldAccess;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
 import java.awt.Color;
@@ -19,6 +22,7 @@ import net.felix.utilities.DragOverlay.editor.F6TransparencyPreview;
 import net.felix.utilities.DragOverlay.OverlayType;
 import net.felix.utilities.Farmworld.collections.tracker.ResourceTrackerDisplayMode;
 import net.felix.utilities.Other.hud.RateDisplayUnit;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.felix.utilities.Overall.searchbar.ItemDisplayMode;
 import net.felix.utilities.Town.schmied.SchmiedItemDisplayMode;
 import net.felix.utilities.Overall.eventsound.ui.EventSoundListScreen;
@@ -30,10 +34,42 @@ import net.minecraft.resources.Identifier;
 public class CCLiveUtilitiesConfig {
     public static final ConfigClassHandler<CCLiveUtilitiesConfig> HANDLER = ConfigClassHandler.createBuilder(CCLiveUtilitiesConfig.class)
             .id(Identifier.fromNamespaceAndPath(CCLiveUtilities.MOD_ID, "config"))
-            .serializer(config -> GsonConfigSerializerBuilder.create(config)
-                    .setPath(CCLiveUtilities.getConfigDir().resolve("cclive-utilities").resolve("cclive-utilities.json"))
-                    .build())
+            .serializer(config -> new CrashSafeSerializer<>(config, configFile(), GsonConfigSerializerBuilder.create(config)
+                    .setPath(configFile())
+                    .build()))
             .build();
+
+    private static java.nio.file.Path configFile() {
+        return CCLiveUtilities.getConfigDir().resolve("cclive-utilities").resolve("cclive-utilities.json");
+    }
+
+    /** YACL writes the file in place; this adds the backup on load and the forced write after each save. */
+    private static final class CrashSafeSerializer<T> extends ConfigSerializer<T> {
+        private final java.nio.file.Path file;
+        private final ConfigSerializer<T> yacl;
+
+        CrashSafeSerializer(ConfigClassHandler<T> config, java.nio.file.Path file, ConfigSerializer<T> yacl) {
+            super(config);
+            this.file = file;
+            this.yacl = yacl;
+        }
+
+        @Override
+        public void save() {
+            yacl.save();
+            try {
+                JsonConfigFiles.saveLater(file, java.nio.file.Files.readString(file));
+            } catch (java.io.IOException e) {
+                System.err.println("❌ [CCLiveUtilities] Einstellungen nicht gesichert: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public LoadResult loadSafely(java.util.Map<ConfigField<?>, FieldAccess<?>> fields) {
+            JsonConfigFiles.readObject(file);
+            return yacl.loadSafely(fields);
+        }
+    }
     
     /**
      * Löscht die Config-Datei und schreibt sie mit den Standardwerten neu.
@@ -219,11 +255,8 @@ public class CCLiveUtilitiesConfig {
     }
 
     private static void writeRawConfigJson(JsonObject raw) throws java.io.IOException {
-        java.nio.file.Path configPath = CCLiveUtilities.getConfigDir()
-                .resolve("cclive-utilities")
-                .resolve("cclive-utilities.json");
         com.google.gson.Gson gson = new com.google.gson.GsonBuilder().setPrettyPrinting().create();
-        java.nio.file.Files.writeString(configPath, gson.toJson(raw));
+        JsonConfigFiles.writeDurably(configFile(), gson.toJson(raw));
     }
 
     public static void migrateConfigFields() {
