@@ -8,8 +8,6 @@ import com.google.gson.reflect.TypeToken;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.file.Path;
@@ -38,6 +36,7 @@ import net.felix.utilities.Farmworld.fishing.found.FishingComponentFoundUtility;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
 import net.felix.utilities.Other.keybinding.KeyCategories;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.felix.utilities.Overall.itemviewer.kit.KitEditorMode;
 import net.felix.utilities.Town.equipment.EquipmentDisplayUtility;
 import net.felix.utilities.Town.kits.data.CustomKit;
@@ -1748,39 +1747,25 @@ public class BPViewerUtility {
             }
         }
         
-        if (saveFile.exists()) {
-            try (FileReader reader = new FileReader(saveFile)) {
-                Type type = new TypeToken<HashMap<String, String>>(){}.getType();
-                Map<String, String> loaded = gson.fromJson(reader, type);
-                if (loaded != null) {
-                    foundBlueprints.clear();
-                    // Check for old "Drachenzahn" entries without rarity and remove them
-                    if (loaded.containsKey("Drachenzahn") && !loaded.containsKey("Drachenzahn:epic") && !loaded.containsKey("Drachenzahn:legendary")) {
-                        loaded.remove("Drachenzahn");
-                    }
-                    foundBlueprints.putAll(loaded);
-                    // Debug: Log all Drachenzahn entries
-                    for (String key : foundBlueprints.keySet()) {
-                        if (key.startsWith("Drachenzahn")) {
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                // Silent error handling
+        Map<String, String> loaded = JsonConfigFiles.readWithBackup(saveFile.toPath(),
+                content -> gson.fromJson(content, new TypeToken<HashMap<String, String>>(){}.getType()));
+        if (loaded != null) {
+            foundBlueprints.clear();
+            // Check for old "Drachenzahn" entries without rarity and remove them
+            if (loaded.containsKey("Drachenzahn") && !loaded.containsKey("Drachenzahn:epic") && !loaded.containsKey("Drachenzahn:legendary")) {
+                loaded.remove("Drachenzahn");
             }
+            foundBlueprints.putAll(loaded);
         }
     }
     
     private void saveFoundBlueprints() {
-        saveFoundBlueprintsReturningSuccess();
+        JsonConfigFiles.saveLater(saveFile.toPath(), gson.toJson(foundBlueprints));
     }
 
     private boolean saveFoundBlueprintsReturningSuccess() {
         try {
-            saveFile.getParentFile().mkdirs();
-            try (FileWriter writer = new FileWriter(saveFile)) {
-                gson.toJson(foundBlueprints, writer);
-            }
+            JsonConfigFiles.writeDurably(saveFile.toPath(), gson.toJson(foundBlueprints));
             return true;
         } catch (IOException e) {
             return false;
@@ -1802,55 +1787,51 @@ public class BPViewerUtility {
             }
         }
         
-        if (progressFile.exists()) {
-            try (FileReader reader = new FileReader(progressFile)) {
-                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                JsonObject progress = json.getAsJsonObject("progress");
-                
-                for (String floor : progress.keySet()) {
-                    Set<String> floorBlueprints = new HashSet<>();
-                    progress.getAsJsonArray(floor).forEach(element -> 
-                        floorBlueprints.add(element.getAsString()));
-                    floorProgress.put(floor, floorBlueprints);
-                }
-            } catch (IOException e) {
-                // Silent error handling
+        JsonObject json = JsonConfigFiles.readObject(progressFile.toPath());
+        if (json != null && json.has("progress")) {
+            JsonObject progress = json.getAsJsonObject("progress");
+            
+            for (String floor : progress.keySet()) {
+                Set<String> floorBlueprints = new HashSet<>();
+                progress.getAsJsonArray(floor).forEach(element -> 
+                    floorBlueprints.add(element.getAsString()));
+                floorProgress.put(floor, floorBlueprints);
             }
         }
     }
     
     private void saveProgress() {
-        saveProgressReturningSuccess();
+        JsonConfigFiles.saveLater(progressFile.toPath(), progressJson());
     }
 
     private boolean saveProgressReturningSuccess() {
         try {
-            progressFile.getParentFile().mkdirs();
-            JsonObject json = new JsonObject();
-            json.addProperty("modVersion", "1.0.0");
-            
-            Minecraft client = Minecraft.getInstance();
-            if (client != null && client.player != null) {
-                json.addProperty("username", client.player.getName().getString());
-            } else {
-                json.addProperty("username", "unknown");
-            }
-            
-            JsonObject progress = new JsonObject();
-            for (Map.Entry<String, Set<String>> entry : floorProgress.entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null) {
-                    progress.add(entry.getKey(), gson.toJsonTree(entry.getValue()));
-                }
-            }
-            json.add("progress", progress);
-            
-            try (FileWriter writer = new FileWriter(progressFile)) {
-                gson.toJson(json, writer);
-            }
+            JsonConfigFiles.writeDurably(progressFile.toPath(), progressJson());
             return true;
         } catch (IOException e) {
             return false;
         }
+    }
+
+    private String progressJson() {
+        JsonObject json = new JsonObject();
+        json.addProperty("modVersion", "1.0.0");
+        
+        Minecraft client = Minecraft.getInstance();
+        if (client != null && client.player != null) {
+            json.addProperty("username", client.player.getName().getString());
+        } else {
+            json.addProperty("username", "unknown");
+        }
+        
+        JsonObject progress = new JsonObject();
+        for (Map.Entry<String, Set<String>> entry : floorProgress.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                progress.add(entry.getKey(), gson.toJsonTree(entry.getValue()));
+            }
+        }
+        json.add("progress", progress);
+        return gson.toJson(json);
     }
     
     public void markBlueprintFound(String floor, String blueprintName) {

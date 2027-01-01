@@ -3,10 +3,7 @@ package net.felix.Community.profile;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,6 +26,7 @@ import net.felix.Community.leaderboards.http.HttpClient;
 import net.felix.utilities.Aincraft.blueprints.viewer.BPViewerUtility;
 import net.felix.utilities.Aincraft.cardsstatues.overlay.CardsStatuesUtility;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
@@ -764,13 +762,12 @@ public class ProfileStatsManager {
      * Lädt Karten/Statuen-Level aus der JSON-Datei
      */
     private void loadCardsStatuesLevels() {
-        if (!saveFile.exists()) {
+        JsonObject json = JsonConfigFiles.readObject(saveFile.toPath());
+        if (json == null) {
             return;
         }
         
-        try (FileReader reader = new FileReader(saveFile)) {
-            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-            
+        try {
             // Lade Karten-Level
             boolean cleanedHiddenNames = false;
             if (json.has("cards") && json.get("cards").isJsonObject()) {
@@ -821,8 +818,8 @@ public class ProfileStatsManager {
             if (cleanedHiddenNames) {
                 saveCardsStatuesLevels();
             }
-        } catch (IOException e) {
-            // Silent error handling("❌ [ProfileStats] Fehler beim Laden von Karten/Statuen-Level: " + e.getMessage());
+        } catch (RuntimeException e) {
+            System.err.println("❌ [ProfileStats] Fehler beim Laden von Karten/Statuen-Level: " + e.getMessage());
         }
     }
     
@@ -880,8 +877,6 @@ public class ProfileStatsManager {
             return false;
         }
         try {
-            saveFile.getParentFile().mkdirs();
-
             JsonObject json = new JsonObject();
 
             JsonObject cardsJson = new JsonObject();
@@ -905,9 +900,7 @@ public class ProfileStatsManager {
             if (expectedGeneration != cardsStatuesSaveGeneration.get()) {
                 return false;
             }
-            try (FileWriter writer = new FileWriter(saveFile)) {
-                gson.toJson(json, writer);
-            }
+            JsonConfigFiles.writeDurably(saveFile.toPath(), gson.toJson(json));
             return expectedGeneration == cardsStatuesSaveGeneration.get();
         } catch (IOException e) {
             return false;

@@ -63,6 +63,7 @@ public class CCLiveUtilities implements ModInitializer {
 		// Initialisiere alle Utility-Klassen
 		EquipmentDisplayUtility.initialize();
 		SchmiedTrackerUtility.initialize();
+		net.felix.utilities.Town.recycler.RecyclerDecay.initialize();
 		MaterialTrackerUtility.initialize();
 		BossHPUtility.initialize();
 		FactoryLevelTracker.initialize();
