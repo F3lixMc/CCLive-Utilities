@@ -4,7 +4,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneResourceRateUtility;
 import net.felix.utilities.Farmworld.farmzone.FarmzoneScoreboard;
+import net.felix.utilities.Farmworld.farmzone.hud.FarmzoneHud;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -20,7 +22,7 @@ public final class ClipboardFarmzoneActionBar {
      * Beispiele: {@code +20 Eichenholz [50]}, {@code 3x Eichenholz [50]}, {@code Eichenholz [50]}
      */
     private static final Pattern FARMZONE_RESOURCE_PATTERN = Pattern.compile(
-            "(?:\\+\\d+(?:[.,]\\d{3})*\\s+|\\d+x\\s+)?([^\\[]+?)\\s*\\[(\\d+(?:[.,]\\d{3})*)\\]",
+            "(?:\\+(\\d+(?:[.,]\\d{3})*)\\s+|(\\d+)x\\s+)?([^\\[]+?)\\s*\\[(\\d+(?:[.,]\\d{3})*)\\]",
             Pattern.CASE_INSENSITIVE);
 
     private ClipboardFarmzoneActionBar() {
@@ -61,12 +63,12 @@ public final class ClipboardFarmzoneActionBar {
             return false;
         }
 
-        String resourceName = cleanResourceName(matcher.group(1));
+        String resourceName = cleanResourceName(matcher.group(3));
         if (resourceName.isEmpty()) {
             return false;
         }
 
-        long total = parseAmount(matcher.group(2));
+        long total = parseAmount(matcher.group(4));
         if (total < 0) {
             return false;
         }
@@ -74,6 +76,10 @@ public final class ClipboardFarmzoneActionBar {
         CollectedMaterialsResourcesStorage.updateResource(resourceName, total);
         net.felix.utilities.Overall.clipboard.overlay.ClipboardTimeEstimate.recordCount(resourceName, total);
         FarmzoneResourceRateUtility.update(resourceName, total);
+        String gained = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+        long gainedAmount = Math.max(0L, parseAmount(gained));
+        StatRecords.observeFarmzoneResourceActionBar(resourceName, gainedAmount, total);
+        FarmzoneHud.onResource(resourceName, gainedAmount, total);
         return true;
     }
 

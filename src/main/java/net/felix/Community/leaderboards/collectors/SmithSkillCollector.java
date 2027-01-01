@@ -56,6 +56,17 @@ public class SmithSkillCollector implements DataCollector {
         SmithSkillUpload.getInstance().submit(stand.level(), stand.xp());
     }
 
+    private static Integer lastLevel;
+
+    /** Smith level from the tab list; the last known value while the widget is missing, else null. */
+    public static Integer currentLevel(Minecraft client) {
+        SmithSkill.Stand stand = SmithSkill.read(tabLines(client));
+        if (stand != null) {
+            lastLevel = stand.level();
+        }
+        return lastLevel;
+    }
+
     static List<String> tabLines(Minecraft client) {
         List<String> lines = new ArrayList<>();
         if (client == null || client.getConnection() == null) {

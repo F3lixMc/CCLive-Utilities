@@ -103,6 +103,20 @@ public class HideWrongClassButtonDraggableOverlay implements DraggableOverlay {
         CCLiveUtilitiesConfig.HANDLER.instance().hideWrongClassButtonScale = scale;
         // Position stays the same - overlay grows from top-left corner
     }
+
+    @Override
+    public float getScale() {
+        float scale = CCLiveUtilitiesConfig.HANDLER.instance().hideWrongClassButtonScale;
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        CCLiveUtilitiesConfig.HANDLER.instance().hideWrongClassButtonScale = Math.max(0.1f, Math.min(5.0f, scale));
+    }
     
     @Override
     public void renderInEditMode(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {

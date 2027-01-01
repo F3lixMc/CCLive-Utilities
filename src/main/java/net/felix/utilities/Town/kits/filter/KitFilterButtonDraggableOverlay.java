@@ -142,6 +142,20 @@ public class KitFilterButtonDraggableOverlay implements DraggableOverlay {
     }
 
     @Override
+    public float getScale() {
+        float scale = getConfigScale();
+        return scale <= 0f ? 1.0f : scale;
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        setConfigScale(Math.max(0.1f, Math.min(5.0f, scale)));
+    }
+
+    @Override
     public void renderInEditMode(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         Minecraft client = Minecraft.getInstance();
         if (client == null) return;

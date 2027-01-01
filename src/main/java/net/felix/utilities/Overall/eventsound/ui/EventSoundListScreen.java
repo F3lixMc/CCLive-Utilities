@@ -3,12 +3,16 @@ package net.felix.utilities.Overall.eventsound.ui;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
-import net.felix.utilities.Overall.eventsound.sound.EventSoundPlayer;
-import net.felix.utilities.Overall.eventsound.data.EventSoundRule;
-import net.felix.utilities.Overall.eventsound.config.EventSoundStore;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
-import net.minecraft.client.gui.components.Button;
+import net.felix.utilities.Overall.eventsound.config.EventSoundStore;
+import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
+import net.felix.utilities.Overall.eventsound.data.EventSoundRule;
+import net.felix.utilities.Overall.eventsound.sound.EventSoundPlayer;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -18,17 +22,21 @@ import net.minecraft.network.chat.Component;
  * Liste der gespeicherten Event-Sounds.
  */
 public final class EventSoundListScreen extends Screen {
-    private static final int ROW_HEIGHT = 22;
+    private static final int PANEL_PREFERRED_WIDTH = 460;
+    private static final int PANEL_PREFERRED_HEIGHT = 360;
+    private static final int SEARCH_HEIGHT = 20;
+    private static final int ROW_HEIGHT = UiTheme.ROW;
     private static final int ICON = 16;
+    private static final int ROW_BUTTON_SIZE = 18;
 
     private final Screen parent;
+    private final UiScrollArea scrollArea = new UiScrollArea();
+    private final List<UiButton> playButtons = new ArrayList<>();
+    private final List<UiButton> deleteButtons = new ArrayList<>();
+    private final List<UiButton> rowWidgets = new ArrayList<>();
     private final List<Row> rows = new ArrayList<>();
-    private int scroll;
-    private boolean draggingScroll;
-    private int listX;
-    private int listY;
-    private int listWidth;
-    private int listHeight;
+    private UiSearchField searchField;
+    private String searchQuery = "";
 
     public EventSoundListScreen(Screen parent) {
         super(Component.literal("Event-Sounds"));
@@ -37,141 +45,175 @@ public final class EventSoundListScreen extends Screen {
 
     @Override
     protected void init() {
-        int boxX = boxX();
-        int boxY = boxY();
-        int boxHeight = boxHeight();
-        int y = boxY + boxHeight - 28;
-        int remaining = Math.max(1, boxWidth() - 16);
-        int plusW = Math.min(20, Math.max(1, remaining / 5));
-        remaining -= plusW + 4;
+        super.init();
+        clearWidgets();
+        playButtons.clear();
+        deleteButtons.clear();
+        rowWidgets.clear();
+
+        if (searchField == null) {
+            searchField = new UiSearchField(this.font, 0, 0, 10, SEARCH_HEIGHT, Component.literal("Suche"));
+            searchField.setPlaceholder("Suchen...");
+            searchField.setResponder(value -> {
+                searchQuery = value == null ? "" : value;
+                scrollArea.setScrollOffset(0);
+                syncRowButtons(filteredRules());
+            });
+        }
+        int contentX = contentX();
+        int contentW = contentWidth();
+        searchField.setX(contentX);
+        searchField.setY(searchY());
+        searchField.setWidth(contentW);
+        searchField.setHeight(SEARCH_HEIGHT);
+        addRenderableWidget(searchField);
+
+        int footerY = footerY();
+        int remaining = Math.max(1, contentW);
+        int plusW = Math.min(24, Math.max(1, remaining / 5));
+        remaining -= plusW + UiTheme.GAP;
         int stopW = Math.min(56, Math.max(1, remaining / 2));
-        int fertigW = Math.min(80, Math.max(1, remaining - stopW - 4));
-        addRenderableWidget(EventSoundUi.button("+", button -> openType(), boxX + 8, y, plusW, 20, "Event hinzufügen"));
-        Button stop = EventSoundUi.stopButton(boxX + 12 + plusW, y);
+        int fertigW = Math.min(80, Math.max(1, remaining - stopW - UiTheme.GAP));
+        addRenderableWidget(EventSoundUi.button("+", UiButton.Variant.PRIMARY, this::openType,
+            contentX, footerY, plusW, UiTheme.BUTTON_HEIGHT, "Event hinzufügen"));
+        UiButton stop = EventSoundUi.stopButton(contentX + plusW + UiTheme.GAP, footerY);
         stop.setWidth(stopW);
         addRenderableWidget(stop);
-        addRenderableWidget(EventSoundUi.button("Fertig", button -> onClose(), boxX + boxWidth() - fertigW - 8, y, fertigW, 20));
+        addRenderableWidget(EventSoundUi.button("Fertig", UiButton.Variant.NORMAL, this::onClose,
+            contentX + contentW - fertigW, footerY, fertigW, UiTheme.BUTTON_HEIGHT, null));
+
+        syncRowButtons(filteredRules());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        EventSoundUi.dim(context, this.width, this.height);
-        int boxX = boxX();
-        int boxY = boxY();
-        int boxHeight = boxHeight();
-        EventSoundUi.panel(context, boxX, boxY, boxWidth(), boxHeight);
-        context.centeredText(this.font, this.title, this.width / 2, boxY + 8, 0xFFFFFFFF);
-        listX = boxX + 8;
-        listY = boxY + 28;
-        listWidth = boxWidth() - 16;
-        listHeight = boxHeight - 64;
+        UiPanel.drawBackdrop(context, this.width, this.height);
+        UiPanel.drawPanel(context, this.font, this.title.getString(), panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
+        List<EventSoundRule> rules = filteredRules();
+        syncRowButtons(rules);
+
+        super.extractRenderState(context, mouseX, mouseY, delta);
+
+        int listX = contentX();
+        int listY = listTop();
+        int listW = contentWidth();
+        int listH = listHeight();
+        int listBottom = listY + listH;
+        int trackW = UiScrollArea.scrollbarWidth();
+        int rowW = Math.max(1, listW - trackW - 2);
+
         rows.clear();
         String hoveredTip = null;
-        List<EventSoundRule> rules = new ArrayList<>(EventSoundStore.rules());
-        rules.sort(Comparator.comparingInt(rule -> kindOrder(rule.kind)));
-        int contentHeight = rules.size() * ROW_HEIGHT;
-        int maxScroll = Math.max(0, contentHeight - listHeight);
-        scroll = Math.max(0, Math.min(scroll, maxScroll));
-        int contentWidth = maxScroll > 0 ? listWidth - 8 : listWidth;
-        context.enableScissor(listX, listY, listX + contentWidth, listY + listHeight);
+        context.enableScissor(listX, listY, listX + rowW, listBottom);
         for (int index = 0; index < rules.size(); index++) {
-            int rowY = listY + index * ROW_HEIGHT - scroll;
-            if (rowY + ROW_HEIGHT < listY || rowY > listY + listHeight) {
+            int rowY = listY + index * ROW_HEIGHT - scrollArea.getScrollOffset();
+            if (rowY + ROW_HEIGHT <= listY || rowY >= listBottom) {
                 continue;
             }
             EventSoundRule rule = rules.get(index);
-            int deleteX = listX + contentWidth - ICON - 4;
-            int speakerX = deleteX - ICON - 4;
+            int deleteX = listX + rowW - ROW_BUTTON_SIZE - 2;
+            int speakerX = deleteX - ROW_BUTTON_SIZE - 4;
             int gearX = speakerX - ICON - 4;
-            boolean gearHover = EventSoundUi.inside(mouseX, mouseY, gearX, rowY + 2, ICON, ICON);
-            boolean speakerHover = EventSoundUi.inside(mouseX, mouseY, speakerX, rowY + 2, ICON, ICON);
-            boolean deleteHover = EventSoundUi.inside(mouseX, mouseY, deleteX, rowY + 2, ICON, ICON);
-            boolean rowHover = EventSoundUi.inside(mouseX, mouseY, listX, rowY, contentWidth, ROW_HEIGHT);
-            context.fill(listX, rowY, listX + contentWidth, rowY + ROW_HEIGHT - 2, rowHover ? 0xFF243044 : 0xFF1A2330);
-            context.fill(listX, rowY, listX + 3, rowY + ROW_HEIGHT - 2, EventSoundUi.kindColor(rule.kind));
+            int gearY = rowY + (ROW_HEIGHT - ICON) / 2;
+            boolean inView = mouseY >= listY && mouseY < listBottom;
+            boolean gearHover = inView && EventSoundUi.inside(mouseX, mouseY, gearX, gearY, ICON, ICON);
+            boolean speakerHover = inView && EventSoundUi.inside(mouseX, mouseY, speakerX, rowY + 2, ROW_BUTTON_SIZE, ROW_BUTTON_SIZE);
+            boolean deleteHover = inView && EventSoundUi.inside(mouseX, mouseY, deleteX, rowY + 2, ROW_BUTTON_SIZE, ROW_BUTTON_SIZE);
+            boolean rowHover = inView && EventSoundUi.inside(mouseX, mouseY, listX, rowY, rowW, ROW_HEIGHT);
+            if (rowHover) {
+                context.fill(listX, rowY, listX + rowW, rowY + ROW_HEIGHT, UiTheme.SURFACE_HOVER);
+            }
+            context.fill(listX, rowY + 2, listX + 3, rowY + ROW_HEIGHT - 2, EventSoundUi.kindColor(rule.kind));
+
             String sound = rule.soundFile == null || rule.soundFile.isBlank() ? "Kein Sound" : rule.soundFile;
             int labelWidth = Math.max(0, gearX - listX - 12);
-            if (contentWidth > 220) {
-                EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, sound, 90), listX + contentWidth - 160, rowY + 6, 0xFFB7C3D0);
-                labelWidth = Math.max(0, contentWidth - 170);
+            if (rowW > 220) {
+                int soundX = Math.max(listX + 90, gearX - 96);
+                EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, sound, 90), soundX, rowY + 6, UiTheme.TEXT_MUTED);
+                labelWidth = Math.max(0, soundX - listX - 14);
             }
-            EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, rule.listLabel(), labelWidth), listX + 8, rowY + 6, 0xFFFFFFFF);
-            drawIcon(context, speakerX, rowY + 2, "♪", speakerHover);
-            drawIcon(context, deleteX, rowY + 2, "x", deleteHover);
+            EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, rule.listLabel(), labelWidth), listX + 8, rowY + 6, UiTheme.TEXT);
+
             if (gearHover) {
-                context.fill(gearX, rowY + 2, gearX + ICON, rowY + 2 + ICON, 0xFF3A4A5C);
-            }
-            EventSoundUi.drawGear(context, gearX, rowY + 2, ICON);
-            if (gearHover) {
+                context.fill(gearX - 1, gearY - 1, gearX + ICON + 1, gearY + ICON + 1, 0x40FFFFFF);
                 hoveredTip = "Einstellungen öffnen";
             } else if (speakerHover) {
                 hoveredTip = "Sound abspielen";
             } else if (deleteHover) {
                 hoveredTip = "Event entfernen";
             }
-            rows.add(new Row(rule, rowY, gearX, speakerX, deleteX));
+            EventSoundUi.drawGear(context, gearX, gearY, ICON);
+            rows.add(new Row(rule, rowY, gearX, gearY));
         }
         context.disableScissor();
-        if (maxScroll > 0) {
-            EventSoundUi.scrollbar(context, listX + listWidth - 6, listY, listHeight, contentHeight, scroll);
+
+        scrollArea.renderWidgets(context, mouseX, mouseY, delta, listX, listY, rowW, listH, rowWidgets);
+        scrollArea.drawScrollbar(context, listX + listW - trackW, listY, listH);
+
+        if (rules.isEmpty()) {
+            String emptyText = EventSoundStore.rules().isEmpty()
+                ? "Noch keine Events. Mit + eines anlegen."
+                : "Keine passenden Events gefunden.";
+            EventSoundUi.text(context, this.font, emptyText, listX + 4, listY + 6, UiTheme.TEXT_MUTED);
         }
         if (hoveredTip != null) {
             EventSoundUi.hoverTip(context, this.font, hoveredTip, mouseX, mouseY);
         }
-        if (rules.isEmpty()) {
-            EventSoundUi.text(context, this.font, "Noch keine Events. Mit + eines anlegen.", listX + 4, listY + 6, 0xFFAAAAAA);
-        }
-        super.extractRenderState(context, mouseX, mouseY, delta);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-        if (KeyBindingUtility.legacyMouseButton(event.button()) != 0) {
-            return super.mouseClicked(event, doubled);
-        }
         double mouseX = event.x();
         double mouseY = event.y();
-        if (overScrollbar(mouseX, mouseY)) {
-            draggingScroll = true;
-            scrollTo(mouseY);
-            return true;
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0) {
+            if (UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
+                onClose();
+                return true;
+            }
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, listTop(), listHeight())) {
+                syncRowButtons(filteredRules());
+                return true;
+            }
+            if (scrollArea.isMouseInViewport(mouseX, mouseY, contentX(), listTop(), contentWidth() - UiScrollArea.scrollbarWidth() - 2, listHeight())) {
+                for (Row row : rows) {
+                    int rowOpenWidth = row.gearX + ICON + 2 - contentX();
+                    if (EventSoundUi.inside(mouseX, mouseY, contentX(), row.y, rowOpenWidth, ROW_HEIGHT)) {
+                        openRule(row.rule.copy());
+                        return true;
+                    }
+                }
+            }
         }
-        for (Row row : rows) {
-            if (EventSoundUi.inside(mouseX, mouseY, row.gearX, row.y + 2, ICON, ICON)) {
-                openRule(row.rule.copy());
-                return true;
-            }
-            if (EventSoundUi.inside(mouseX, mouseY, row.speakerX, row.y + 2, ICON, ICON)) {
-                EventSoundPlayer.playFile(row.rule.soundFile, row.rule.volume, row.rule.maxSeconds);
-                return true;
-            }
-            if (EventSoundUi.inside(mouseX, mouseY, row.deleteX, row.y + 2, ICON, ICON)) {
-                EventSoundStore.remove(row.rule.id);
-                return true;
-            }
+        if (!scrollArea.isMouseInViewport(mouseX, mouseY, contentX(), listTop(), contentWidth(), listHeight())) {
+            rowWidgets.forEach(widget -> widget.active = false);
         }
         return super.mouseClicked(event, doubled);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
-        if (!draggingScroll) {
-            return super.mouseDragged(event, deltaX, deltaY);
+        if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), listTop(), listHeight())) {
+            syncRowButtons(filteredRules());
+            return true;
         }
-        scrollTo(event.y());
-        return true;
+        return super.mouseDragged(event, deltaX, deltaY);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        draggingScroll = false;
+        if (scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()))) {
+            return true;
+        }
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (EventSoundUi.inside(mouseX, mouseY, listX, listY, listWidth, listHeight)) {
-            scroll -= (int) (vertical * ROW_HEIGHT);
+        if (scrollArea.mouseScrolled(mouseX, mouseY, vertical, contentX(), listTop(), contentWidth(), listHeight())) {
+            syncRowButtons(filteredRules());
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
@@ -184,6 +226,94 @@ public final class EventSoundListScreen extends Screen {
         }
     }
 
+    private List<EventSoundRule> filteredRules() {
+        List<EventSoundRule> sorted = new ArrayList<>(EventSoundStore.rules());
+        sorted.sort(Comparator.comparingInt(rule -> kindOrder(rule.kind)));
+        if (searchQuery == null || searchQuery.isBlank()) {
+            return sorted;
+        }
+        List<EventSoundRule> filtered = new ArrayList<>();
+        for (EventSoundRule rule : sorted) {
+            String candidate = rule.listLabel() + " " + (rule.soundFile == null ? "" : rule.soundFile);
+            if (UiSearchField.matches(searchQuery, candidate)) {
+                filtered.add(rule);
+            }
+        }
+        return filtered;
+    }
+
+    private void syncRowButtons(List<EventSoundRule> rules) {
+        int viewH = listHeight();
+        scrollArea.setViewHeight(viewH);
+        scrollArea.setContentHeight(rules.size() * ROW_HEIGHT);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+
+        int first = firstVisibleRow();
+        int visibleSlots = visibleListRows();
+        int slots = Math.min(visibleSlots, Math.max(0, rules.size() - first));
+
+        while (playButtons.size() > slots) {
+            UiButton play = playButtons.remove(playButtons.size() - 1);
+            UiButton delete = deleteButtons.remove(deleteButtons.size() - 1);
+            rowWidgets.remove(play);
+            rowWidgets.remove(delete);
+            removeWidget(play);
+            removeWidget(delete);
+        }
+        while (playButtons.size() < slots) {
+            int slot = playButtons.size();
+            UiButton play = EventSoundUi.button("♪", UiButton.Variant.NORMAL, () -> {
+                List<EventSoundRule> current = filteredRules();
+                int index = firstVisibleRow() + slot;
+                if (index >= 0 && index < current.size()) {
+                    EventSoundRule r = current.get(index);
+                    EventSoundPlayer.playFile(r.soundFile, r.volume, r.maxSeconds);
+                }
+            }, 0, 0, ROW_BUTTON_SIZE, ROW_BUTTON_SIZE, null);
+            UiButton delete = EventSoundUi.button("x", UiButton.Variant.DANGER, () -> {
+                List<EventSoundRule> current = filteredRules();
+                int index = firstVisibleRow() + slot;
+                if (index >= 0 && index < current.size()) {
+                    EventSoundStore.remove(current.get(index).id);
+                    syncRowButtons(filteredRules());
+                }
+            }, 0, 0, ROW_BUTTON_SIZE, ROW_BUTTON_SIZE, null);
+            playButtons.add(play);
+            deleteButtons.add(delete);
+            rowWidgets.add(play);
+            rowWidgets.add(delete);
+            addWidget(play);
+            addWidget(delete);
+        }
+
+        int listX = contentX();
+        int rowW = Math.max(1, contentWidth() - UiScrollArea.scrollbarWidth() - 2);
+        int deleteX = listX + rowW - ROW_BUTTON_SIZE - 2;
+        int speakerX = deleteX - ROW_BUTTON_SIZE - 4;
+        for (int slot = 0; slot < slots; slot++) {
+            int rowY = listTop() + (first + slot) * ROW_HEIGHT - scrollArea.getScrollOffset();
+            UiButton play = playButtons.get(slot);
+            play.setX(speakerX);
+            play.setY(rowY + 2);
+            UiButton delete = deleteButtons.get(slot);
+            delete.setX(deleteX);
+            delete.setY(rowY + 2);
+        }
+        scrollArea.updateWidgetVisibility(listX, listTop(), rowW, viewH, rowWidgets);
+    }
+
+    private int firstVisibleRow() {
+        return Math.max(0, scrollArea.getScrollOffset() / ROW_HEIGHT);
+    }
+
+    private int visibleListRows() {
+        int h = listHeight();
+        if (h <= 0) {
+            return 0;
+        }
+        return Math.max(0, (h + ROW_HEIGHT - 1) / ROW_HEIGHT + 1);
+    }
+
     private static int kindOrder(EventSoundKind kind) {
         if (kind == EventSoundKind.BLUEPRINT) {
             return 0;
@@ -192,19 +322,6 @@ public final class EventSoundListScreen extends Screen {
             return 1;
         }
         return 2;
-    }
-
-    private boolean overScrollbar(double mouseX, double mouseY) {
-        int contentHeight = EventSoundStore.rules().size() * ROW_HEIGHT;
-        if (contentHeight <= listHeight) {
-            return false;
-        }
-        return EventSoundUi.inside(mouseX, mouseY, listX + listWidth - 8, listY, 8, listHeight);
-    }
-
-    private void scrollTo(double mouseY) {
-        int contentHeight = EventSoundStore.rules().size() * ROW_HEIGHT;
-        scroll = EventSoundUi.scrollFromMouse(mouseY, listY, listHeight, contentHeight);
     }
 
     private void openType() {
@@ -220,28 +337,46 @@ public final class EventSoundListScreen extends Screen {
         this.minecraft.gui.setScreen(new EventSoundEditScreen(this, rule));
     }
 
-    private void drawIcon(GuiGraphicsExtractor context, int x, int y, String label, boolean hovered) {
-        context.fill(x, y, x + ICON, y + ICON, hovered ? 0xFF505050 : 0xFF3A3A3A);
-        int textX = x + (ICON - this.font.width(label)) / 2;
-        EventSoundUi.text(context, this.font, label, textX, y + 4, 0xFFFFFFFF);
+    private int panelWidth() {
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
     }
 
-    private int boxWidth() {
-        return EventSoundUi.fit(this.width, 460, 8);
+    private int panelHeight() {
+        return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
     }
 
-    private int boxX() {
-        return Math.max(4, (this.width - boxWidth()) / 2);
+    private int panelX() {
+        return UiPanel.centeredOrigin(this.width, panelWidth());
     }
 
-    private int boxHeight() {
-        return EventSoundUi.fit(this.height, 360, 8);
+    private int panelY() {
+        return UiPanel.centeredOrigin(this.height, panelHeight());
     }
 
-    private int boxY() {
-        return Math.max(4, (this.height - boxHeight()) / 2);
+    private int contentX() {
+        return panelX() + UiTheme.PADDING;
     }
 
-    private record Row(EventSoundRule rule, int y, int gearX, int speakerX, int deleteX) {
+    private int contentWidth() {
+        return panelWidth() - UiTheme.PADDING * 2;
+    }
+
+    private int searchY() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
+
+    private int listTop() {
+        return searchY() + SEARCH_HEIGHT + UiTheme.GAP;
+    }
+
+    private int footerY() {
+        return panelY() + panelHeight() - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+    }
+
+    private int listHeight() {
+        return Math.max(0, footerY() - UiTheme.GAP - listTop());
+    }
+
+    private record Row(EventSoundRule rule, int y, int gearX, int gearY) {
     }
 }

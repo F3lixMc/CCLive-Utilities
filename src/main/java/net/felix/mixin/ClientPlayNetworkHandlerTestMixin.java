@@ -40,6 +40,8 @@ public abstract class ClientPlayNetworkHandlerTestMixin {
         if (packet != null) {
             EventSoundChat.handleIncomingMessage(packet.content(), packet.overlay());
             net.felix.utilities.Overall.fragmentdrop.FragmentDropAnimationUtility.handleIncomingMessage(packet.content(), packet.overlay());
+            net.felix.utilities.Overall.crafting.CraftTracker.handleIncomingMessage(packet.content(), packet.overlay());
+            net.felix.utilities.Aincraft.shreds.ShredTracker.handleIncomingMessage(packet.content(), packet.overlay());
         }
 
         if (packet == null) {
@@ -104,7 +106,12 @@ public abstract class ClientPlayNetworkHandlerTestMixin {
             return;
         }
         Component messageToAdd = modified;
+        // Cancelled on the network thread, the client thread pass that counts drops never happens.
+        boolean countDrop = !client.isSameThread();
         client.execute(() -> {
+            if (countDrop) {
+                net.felix.utilities.Aincraft.shreds.ShredTracker.handleIncomingMessage(originalMessage, packet.overlay());
+            }
             if (client.gui != null && client.gui.hud.getChat() != null) {
                 client.gui.hud.getChat().addClientSystemMessage(messageToAdd);
             }

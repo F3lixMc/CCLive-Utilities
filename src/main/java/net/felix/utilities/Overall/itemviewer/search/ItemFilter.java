@@ -30,6 +30,9 @@ public class ItemFilter {
         if (!query.tags.isEmpty() && !matchesAllTags(item, query.tags)) {
             return false;
         }
+        if (!query.tagAlternatives.isEmpty() && !matchesAllTagAlternatives(item, query.tagAlternatives)) {
+            return false;
+        }
         if (query.aspect != null && !query.aspect.isEmpty() && !matchesAspectSearch(item, query.aspect)) {
             return false;
         }
@@ -72,6 +75,39 @@ public class ItemFilter {
         if (allItemTags.isEmpty()) {
             return false;
         }
+        return matchesAllCollectedTags(allItemTags, searchTags);
+    }
+
+    /**
+     * OR-of-AND tag blocks: every outer block must match (AND), and within each block
+     * at least one alternative (whose tags all match with AND) must match.
+     */
+    private static boolean matchesAllTagAlternatives(ItemData item, List<List<List<String>>> tagAlternatives) {
+        List<String> allItemTags = collectItemTags(item);
+        if (allItemTags.isEmpty()) {
+            return false;
+        }
+        for (List<List<String>> orGroup : tagAlternatives) {
+            if (orGroup == null || orGroup.isEmpty()) {
+                continue;
+            }
+            if (!matchesAnyAlternative(allItemTags, orGroup)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesAnyAlternative(List<String> allItemTags, List<List<String>> orGroup) {
+        for (List<String> conjTags : orGroup) {
+            if (conjTags != null && !conjTags.isEmpty() && matchesAllCollectedTags(allItemTags, conjTags)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesAllCollectedTags(List<String> allItemTags, List<String> searchTags) {
         for (String searchTag : searchTags) {
             boolean tagMatches = false;
             for (String itemTag : allItemTags) {

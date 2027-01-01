@@ -211,6 +211,12 @@ public final class ItemTooltipBuilder {
             appendFoundAtLocationLines(tooltipLines, hoveredItem, false);
         }
 
+        // Only in the own Item Viewer: shared items use the same lines without interaction hints.
+        if (includeInteractionHints && Boolean.TRUE.equals(info.blueprint) && hoveredItem.name != null
+                && net.felix.CCLiveUtilitiesConfig.HANDLER.instance().itemViewerCraftCount) {
+            tooltipLines.add(ForgingTooltipText.buildCraftCountText(hoveredItem.name));
+        }
+
         // Leere Zeile als Trenner (vor Aspekt)
         tooltipLines.add(Component.empty());
 

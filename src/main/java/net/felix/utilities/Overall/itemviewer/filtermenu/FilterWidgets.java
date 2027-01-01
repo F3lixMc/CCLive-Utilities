@@ -1,18 +1,13 @@
 package net.felix.utilities.Overall.itemviewer.filtermenu;
 
-import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.CHECKBOX_SIZE;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.PICKER_BUTTON_SIZE;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.ROW_HEIGHT;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.CARD_PADDING;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuDimensions.FIELD_PAD_X;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputCursorVisible;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.inputFieldText;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.openPickerKey;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.isOptionSelected;
-import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterSelection.optionKey;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.COST_MENU_OPERATORS;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.clampCursor;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor.getOrCreateState;
@@ -20,147 +15,174 @@ import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldEditor
 import static net.felix.utilities.Overall.itemviewer.filtermenu.InputFieldView.computeVisibleSlice;
 
 /**
- * Zeichen-Bausteine: Checkbox, Eingabefeld, Panel, Buttons.
+ * Zeichen-Bausteine im flachen UI-Kit-Stil: Karten, Chips, Textfelder, Operatoren, Picker- und Clear-Buttons.
  */
 public final class FilterWidgets {
+
+    private static final int CARD_BG = 0xFF181A20;
+    private static final int SELECTION_BG = 0x664C8DFF;
 
     private FilterWidgets() {
     }
 
-    static void drawCheckbox(GuiGraphicsExtractor context, Font tr, FilterGroup group, FilterOption option, int rowY) {
-        boolean selected = isOptionSelected(group, option);
-        int boxX = option.x;
-        int boxY = rowY + (ROW_HEIGHT - CHECKBOX_SIZE) / 2;
-        int labelY = rowY + (ROW_HEIGHT - tr.lineHeight) / 2;
-
-        context.fill(boxX, boxY, boxX + CHECKBOX_SIZE, boxY + CHECKBOX_SIZE, selected ? 0xFF2D6A2D : 0xFF202020);
-        int border = selected ? 0xFF55FF55 : 0xFF808080;
-        context.fill(boxX, boxY, boxX + CHECKBOX_SIZE, boxY + 1, border);
-        context.fill(boxX, boxY + CHECKBOX_SIZE - 1, boxX + CHECKBOX_SIZE, boxY + CHECKBOX_SIZE, border);
-        context.fill(boxX, boxY, boxX + 1, boxY + CHECKBOX_SIZE, border);
-        context.fill(boxX + CHECKBOX_SIZE - 1, boxY, boxX + CHECKBOX_SIZE, boxY + CHECKBOX_SIZE, border);
-
-        if (selected) {
-            drawCheckmark(context, boxX, boxY);
-        }
-
-        int labelX = boxX + CHECKBOX_SIZE + 4;
-        context.text(tr, option.label, labelX, labelY, 0xFFFFFFFF, false);
-
-        if (option.inputType != RowInputType.NONE) {
-            int colonX = labelX + tr.width(option.label);
-            context.text(tr, ":", colonX, labelY, 0xFFFFFFFF, false);
-
-            int fieldX = option.countFieldX;
-            int underlineY = labelY + tr.lineHeight;
-            String fieldKey = optionKey(group.title, option.label);
-            boolean fieldFocused = fieldKey.equals(focusedInputKey);
-            String fieldText = inputFieldText.getOrDefault(fieldKey, "");
-            if (option.inputType == RowInputType.COST_OPERATOR) {
-                drawOperatorField(context, tr, fieldX, labelY, underlineY, option.countFieldW, fieldText);
-            } else {
-                drawInputField(context, tr, fieldX, labelY, underlineY, option.countFieldW, fieldKey, fieldText,
-                        option.inputType, fieldFocused);
-            }
-
-            if (option.pickerButtonX >= 0) {
-                int pickerY = rowY + (ROW_HEIGHT - PICKER_BUTTON_SIZE) / 2;
-                boolean pickerHovered = ViewerState.getLastMouseX() >= option.pickerButtonX
-                        && ViewerState.getLastMouseX() < option.pickerButtonX + PICKER_BUTTON_SIZE
-                        && ViewerState.getLastMouseY() >= pickerY
-                        && ViewerState.getLastMouseY() < pickerY + PICKER_BUTTON_SIZE;
-                boolean pickerOpen = fieldKey.equals(openPickerKey);
-                drawSmallButton(context, option.pickerButtonX, pickerY, PICKER_BUTTON_SIZE, pickerHovered || pickerOpen);
-                int arrowX = option.pickerButtonX + (PICKER_BUTTON_SIZE - tr.width("v")) / 2;
-                int arrowY = pickerY + (PICKER_BUTTON_SIZE - tr.lineHeight) / 2;
-                context.text(tr, "\u25BC", arrowX, arrowY, 0xFFFFFFFF, false);
-            }
-        }
+    static void drawCard(GuiGraphicsExtractor context, Font tr, FilterGroup group, int scrollOffset) {
+        int cardY = group.cardY - scrollOffset;
+        int headerY = group.headerY - scrollOffset;
+        context.fill(group.cardX, cardY, group.cardX + group.cardWidth, cardY + group.cardHeight, CARD_BG);
+        UiPanel.drawBorder(context, group.cardX, cardY, group.cardWidth, group.cardHeight, UiTheme.BORDER);
+        String header = trimToWidth(tr, group.title, Math.max(0, group.cardWidth - CARD_PADDING * 2));
+        context.text(tr, header, group.cardX + CARD_PADDING, headerY, UiTheme.TEXT_MUTED, false);
     }
 
-    private static void drawOperatorField(GuiGraphicsExtractor context, Font tr, int fieldX, int labelY, int underlineY,
-            int fieldW, String operatorText) {
-        String display = COST_MENU_OPERATORS.contains(operatorText) ? operatorText : "=";
-        context.fill(fieldX, underlineY, fieldX + fieldW, underlineY + 1, 0xFFAAAAAA);
-        int textX = fieldX + (fieldW - tr.width(display)) / 2;
-        context.text(tr, display, textX, labelY, 0xFFFFFFFF, false);
+    static void drawChip(GuiGraphicsExtractor context, Font tr, int x, int y, int width, int height,
+                         String label, boolean selected, boolean hovered) {
+        int bg = selected
+                ? (hovered ? UiTheme.ACCENT_HOVER : UiTheme.ACCENT)
+                : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int border = selected ? UiTheme.ACCENT_HOVER : UiTheme.BORDER;
+        context.fill(x, y, x + width, y + height, bg);
+        UiPanel.drawBorder(context, x, y, width, height, border);
+
+        String shown = trimToWidth(tr, label, Math.max(0, width - 6));
+        int textX = x + (width - tr.width(shown)) / 2;
+        int textY = y + (height - tr.lineHeight) / 2;
+        context.text(tr, shown, textX, textY, UiTheme.TEXT, false);
     }
 
-    private static void drawInputField(GuiGraphicsExtractor context, Font tr, int fieldX, int labelY, int underlineY,
-            int fieldW, String fieldKey, String fieldText, RowInputType inputType, boolean fieldFocused) {
+    static void drawTextBox(GuiGraphicsExtractor context, Font tr, int x, int y, int width, int height,
+                            String fieldKey, String fieldText, String placeholder,
+                            RowInputType inputType, boolean focused, int padX) {
         InputFieldState state = getOrCreateState(fieldKey);
         state.cursor = clampCursor(state.cursor, fieldText.length());
 
-        int underlineColor = fieldFocused ? 0xFFFFFFFF : 0xFFAAAAAA;
-        context.fill(fieldX, underlineY, fieldX + fieldW, underlineY + 1, underlineColor);
+        context.fill(x, y, x + width, y + height, UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, width, height, focused ? UiTheme.ACCENT : UiTheme.BORDER);
 
-        if (!fieldFocused && fieldText.isEmpty()) {
+        int innerX = x + padX;
+        int innerW = Math.max(2, width - padX * 2);
+        int textY = y + (height - tr.lineHeight) / 2;
+
+        if (!focused && fieldText.isEmpty()) {
+            if (placeholder != null && !placeholder.isEmpty()) {
+                String trimmed = trimToWidth(tr, placeholder, innerW);
+                int placeholderX = (inputType == RowInputType.MODIFIER_DIGIT || inputType == RowInputType.COST_AMOUNT)
+                        ? x + (width - tr.width(trimmed)) / 2
+                        : innerX;
+                context.text(tr, trimmed, placeholderX, textY, UiTheme.TEXT_MUTED, false);
+            }
             return;
         }
 
-        VisibleFieldSlice slice = computeVisibleSlice(tr, fieldText, fieldW, state, fieldFocused, inputType);
-        int textX = fieldX;
+        VisibleFieldSlice slice = computeVisibleSlice(tr, fieldText, innerW, state, focused, inputType);
+        int textX = innerX;
         if (slice.centered()) {
-            textX = fieldX + (fieldW - tr.width(slice.display())) / 2;
+            textX = x + (width - tr.width(slice.display())) / 2;
         }
 
-        if (fieldFocused && slice.displaySelStart() >= 0 && slice.displaySelEnd() > slice.displaySelStart()) {
+        context.enableScissor(innerX, y + 1, innerX + innerW, y + height - 1);
+        if (focused && slice.displaySelStart() >= 0 && slice.displaySelEnd() > slice.displaySelStart()) {
             int selStartX = textX + tr.width(slice.display().substring(0, slice.displaySelStart()));
             int selEndX = textX + tr.width(slice.display().substring(0, slice.displaySelEnd()));
-            context.fill(selStartX, labelY, selEndX, labelY + tr.lineHeight, 0xFF2A5080);
+            context.fill(selStartX, textY, selEndX, textY + tr.lineHeight, SELECTION_BG);
         }
 
         if (!slice.display().isEmpty()) {
-            context.text(tr, slice.display(), textX, labelY, 0xFFFFFFFF, false);
+            context.text(tr, slice.display(), textX, textY, UiTheme.TEXT, false);
         }
 
-        if (fieldFocused) {
+        if (focused) {
             updateInputCursorBlink();
             if (inputCursorVisible) {
                 int caretIndex = fieldText.isEmpty() ? 0 : Math.max(0, slice.displayCursor());
                 String beforeCaret = slice.display().isEmpty() ? "" : slice.display().substring(0, caretIndex);
                 int caretX = textX + tr.width(beforeCaret);
-                context.fill(caretX, labelY, caretX + 1, labelY + tr.lineHeight, 0xFFFFFFFF);
+                context.fill(caretX, textY, caretX + 1, textY + tr.lineHeight, UiTheme.TEXT);
             }
+        }
+        context.disableScissor();
+    }
+
+    static void drawOperatorButton(GuiGraphicsExtractor context, Font tr, int x, int y, int width, int height,
+                                   String operatorText, boolean active, boolean hovered) {
+        String display = COST_MENU_OPERATORS.contains(operatorText) ? operatorText : "=";
+        int bg = hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+        int border = (active && !"=".equals(display)) ? UiTheme.ACCENT : UiTheme.BORDER;
+        context.fill(x, y, x + width, y + height, bg);
+        UiPanel.drawBorder(context, x, y, width, height, border);
+        int textX = x + (width - tr.width(display)) / 2;
+        int textY = y + (height - tr.lineHeight) / 2;
+        context.text(tr, display, textX, textY, UiTheme.TEXT, false);
+    }
+
+    static void drawPickerButton(GuiGraphicsExtractor context, int x, int y, int width, int height,
+                                 boolean pickerOpen, boolean hovered) {
+        int bg = pickerOpen
+                ? UiTheme.ACCENT
+                : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int border = pickerOpen ? UiTheme.ACCENT_HOVER : UiTheme.BORDER;
+        context.fill(x, y, x + width, y + height, bg);
+        UiPanel.drawBorder(context, x, y, width, height, border);
+        int chevronX = x + (width - 7) / 2;
+        int chevronY = y + (height - 5) / 2;
+        int color = (pickerOpen || hovered) ? UiTheme.TEXT : UiTheme.TEXT_MUTED;
+        drawChevron(context, chevronX, chevronY, pickerOpen, color);
+    }
+
+    static void drawRowClearButton(GuiGraphicsExtractor context, int x, int y, int width, int height, boolean hovered) {
+        int bg = hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE;
+        int border = hovered ? UiTheme.DANGER : UiTheme.BORDER;
+        int crossColor = hovered ? UiTheme.DANGER : UiTheme.TEXT_MUTED;
+        context.fill(x, y, x + width, y + height, bg);
+        UiPanel.drawBorder(context, x, y, width, height, border);
+        int margin = 4;
+        int span = Math.max(2, Math.min(width, height) - margin * 2);
+        int startX = x + (width - span) / 2;
+        int startY = y + (height - span) / 2;
+        for (int i = 0; i < span; i++) {
+            context.fill(startX + i, startY + i, startX + i + 1, startY + i + 1, crossColor);
+            context.fill(startX + i, startY + span - 1 - i, startX + i + 1, startY + span - i, crossColor);
         }
     }
 
-    /** Kleines Häkchen per Pixel – zuverlässiger als Unicode-Zeichen in der MC-Schrift. */
-    private static void drawCheckmark(GuiGraphicsExtractor context, int boxX, int boxY) {
-        int color = 0xFFFFFFFF;
-        context.fill(boxX + 2, boxY + 5, boxX + 3, boxY + 6, color);
-        context.fill(boxX + 3, boxY + 6, boxX + 4, boxY + 7, color);
-        context.fill(boxX + 4, boxY + 5, boxX + 5, boxY + 6, color);
-        context.fill(boxX + 5, boxY + 4, boxX + 6, boxY + 5, color);
-        context.fill(boxX + 6, boxY + 3, boxX + 7, boxY + 4, color);
-        context.fill(boxX + 7, boxY + 2, boxX + 8, boxY + 3, color);
+    static void drawFooterButton(GuiGraphicsExtractor context, Font tr, int x, int y, int width, int height,
+                                 String label, boolean active, boolean hovered) {
+        int bg = !active
+                ? UiTheme.lerpColor(UiTheme.SURFACE, UiTheme.PANEL, 0.5f)
+                : (hovered ? UiTheme.SURFACE_HOVER : UiTheme.SURFACE);
+        int border = active ? UiTheme.BORDER : 0xFF252830;
+        int textColor = active ? UiTheme.TEXT : UiTheme.TEXT_MUTED;
+        context.fill(x, y, x + width, y + height, bg);
+        UiPanel.drawBorder(context, x, y, width, height, border);
+        String shown = trimToWidth(tr, label, Math.max(0, width - FIELD_PAD_X * 2));
+        int textX = x + (width - tr.width(shown)) / 2;
+        int textY = y + (height - tr.lineHeight) / 2;
+        context.text(tr, shown, textX, textY, textColor, false);
     }
 
-    static void drawCenteredButtonLabel(GuiGraphicsExtractor context, Font tr, String label, int x, int y, int width, int height) {
-        int textWidth = tr.width(label);
-        int textHeight = tr.lineHeight;
-        int textX = x + (width - textWidth) / 2;
-        int textY = y + (height - textHeight) / 2;
-        context.text(tr, label, textX, textY, 0xFFFFFFFF, false);
+    private static void drawChevron(GuiGraphicsExtractor context, int x, int y, boolean up, int color) {
+        if (up) {
+            context.fill(x + 3, y + 1, x + 4, y + 2, color);
+            context.fill(x + 2, y + 2, x + 5, y + 3, color);
+            context.fill(x + 1, y + 3, x + 6, y + 4, color);
+        } else {
+            context.fill(x + 1, y + 1, x + 6, y + 2, color);
+            context.fill(x + 2, y + 2, x + 5, y + 3, color);
+            context.fill(x + 3, y + 3, x + 4, y + 4, color);
+        }
     }
 
-    static void drawPanel(GuiGraphicsExtractor context, int x, int y, int width, int height) {
-        context.fill(x, y, x + width, y + height, 0xFF000000);
-        context.fill(x, y, x + width, y + 1, 0xFFFFFFFF);
-        context.fill(x, y + height - 1, x + width, y + height, 0xFFFFFFFF);
-        context.fill(x, y, x + 1, y + height, 0xFFFFFFFF);
-        context.fill(x + width - 1, y, x + width, y + height, 0xFFFFFFFF);
-    }
-
-    static void drawSmallButton(GuiGraphicsExtractor context, int x, int y, int width, int height, boolean hovered) {
-        context.fill(x, y, x + width, y + height, hovered ? 0xFF404040 : 0x80000000);
-        context.fill(x, y, x + width, y + 1, 0xFFFFFFFF);
-        context.fill(x, y + height - 1, x + width, y + height, 0xFFFFFFFF);
-        context.fill(x, y, x + 1, y + height, 0xFFFFFFFF);
-        context.fill(x + width - 1, y, x + width, y + height, 0xFFFFFFFF);
-    }
-
-    static void drawSmallButton(GuiGraphicsExtractor context, int x, int y, int size, boolean hovered) {
-        drawSmallButton(context, x, y, size, size, hovered);
+    static String trimToWidth(Font tr, String value, int maxWidth) {
+        if (value == null || maxWidth <= 0) {
+            return "";
+        }
+        if (tr.width(value) <= maxWidth) {
+            return value;
+        }
+        String ellipsis = "...";
+        int ellipsisW = tr.width(ellipsis);
+        if (maxWidth <= ellipsisW) {
+            return tr.plainSubstrByWidth(value, maxWidth);
+        }
+        return tr.plainSubstrByWidth(value, maxWidth - ellipsisW) + ellipsis;
     }
 }

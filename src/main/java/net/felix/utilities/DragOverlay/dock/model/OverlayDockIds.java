@@ -9,6 +9,7 @@ public final class OverlayDockIds {
 	public static final String COLLECTION = "collection";
 	public static final String MINING = "mining";
 	public static final String COIN = "coin";
+	public static final String SHREDS = "shreds";
 	public static final String KILLS = "kills";
 	public static final String MATERIAL = "material";
 	public static final String BOSS_HP = "bossHp";
@@ -25,7 +26,7 @@ public final class OverlayDockIds {
 	private static final String NPC_PREFIX = "npc:";
 
 	private static final Set<String> FIXED = Set.of(
-			CLIPBOARD, BLUEPRINT, COLLECTION, MINING, COIN, KILLS, MATERIAL,
+			CLIPBOARD, BLUEPRINT, COLLECTION, MINING, COIN, SHREDS, KILLS, MATERIAL,
 			BOSS_HP, FACTORY, ESSENCE, NPC_MAIN, CHAT_ASPECT, ASPECT, STAR_ASPECT,
 			CARDS, STATUES, MK_LEVEL);
 

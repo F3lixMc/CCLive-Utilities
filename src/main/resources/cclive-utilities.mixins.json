@@ -29,7 +29,14 @@
 		"HelpOverlayScreenMixin",
 		"InGameHudHelpOverlayMixin",
 		"InGameHudScoreboardMixin",
-		"MouseClickMixin"
+		"MouseClickMixin",
+		"StarforgedSlotClickMixin",
+		"StarforgedMouseInputMixin",
+		"StarforgedKeyboardInputMixin",
+		"PauseScreenMixin",
+		"ClientLevelMixin",
+		"CombatPacketMixin",
+		"CombatParticleMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

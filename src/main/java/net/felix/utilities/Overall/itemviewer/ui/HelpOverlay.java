@@ -2,11 +2,18 @@ package net.felix.utilities.Overall.itemviewer.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.CATEGORY_BUTTON_DEFS;
+import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.buildPopupLayout;
 import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.computeCategoryButtons;
+import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.computeCategoryButtonsHeight;
+import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.renderActiveTagPopup;
 import static net.felix.utilities.Overall.itemviewer.ui.CategoryButtons.renderCategoryButtons;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.activeCategoryOverlay;
 import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.helpScreenHovered;
@@ -20,38 +27,105 @@ import static net.felix.utilities.Overall.itemviewer.ui.ViewerState.lastMouseY;
  */
 public final class HelpOverlay {
 
-    private static final int BUTTON_HEIGHT = 16;
-    private static final int MAX_BUTTONS_PER_ROW = 4;
-    private static final int BUTTON_SPACING_Y = 20; // Muss mit computeCategoryButtons übereinstimmen
-    private static final int BASE_HEIGHT = 500; // Mindesthöhe der Box vor dem Button-Bereich
-    private static final int CLOSE_BUTTON_SIZE = 15;
+    private static final int PREFERRED_WIDTH = 420;
+    private static final int PREFERRED_MAX_HEIGHT = 460;
+    private static final int CARD_PADDING = UiTheme.PADDING;
+    private static final int CARD_GAP = UiTheme.GAP;
+    private static final int HEADER_BOTTOM_GAP = 4;
 
-    private static final String[] HELP_TEXT = {
-        "Grundlegende Suche:",
-        "• Suche nach Item-Namen",
-        "",
-        "Erweiterte Suche:",
-        "• #Tag - Tags (z.B. #Schuhe exakt, #Schuh als Vorschau mit Teiltreffern)",
-        "• @Stat>Wert - Stats (z.B. @Schaden>=100, @Rüstung<50)",
-        "• @Ebene>Wert - Ebenen (z.B. @Ebene>=50, @Ebene<30, >e5, e4)",
-        "• Operatoren: >, <, =, >=, <=",
-        "• +Modifier - Suche nach Modifiern (z.B. +Andere, +Andere:2)",
-        "• Kosten:Anzahl - Suche nach Kosten (z.B. amboss:0, material:<50, ressource:>100)",
-        "• material:Anzahl / material:Name - Ebenen-Material (z.B. material:51, material:Spinnfaden, material:<50). Operatoren: >, <, =, >=, <=",
-        "• Gültige Kategorien: material, ressource, ofen, amboss",
-        "• @Aspekt Name - Suche nach Aspekten (z.B. @Aspekt der Flamme)",
-        "",
-        "Sortierung:",
-        "• Standard - Sortiert nach Tags",
-        "• Name A-Z - Alphabetisch nach Namen",
-        "• Ebene Ebene 1-100 - Sortiert nach Ebene",
-        "",
-        "Navigation:",
-        "• Nutze die Pfeile unten für Seitenwechsel oder Scrollen",
-        "• ESC schließt das Hilfe-Overlay",
-        ""
+    private static final UiScrollArea SCROLL_AREA = new UiScrollArea();
+
+    private record HelpSection(String title, String[] lines) {
+    }
+
+    private record TextCardLayout(String title, List<String> wrappedLines, int y, int height) {
+    }
+
+    public record HelpPanelFrame(
+            int boxX, int boxY, int boxWidth, int boxHeight,
+            int viewX, int viewY, int contentWidth, int viewHeight,
+            int trackX, boolean scrollable, int totalContentHeight) {
+    }
+
+    private record ResolvedHelpLayout(
+            HelpPanelFrame frame,
+            List<TextCardLayout> textCards,
+            int categoryCardY,
+            int categoryCardHeight,
+            int categoryButtonsStartX,
+            int categoryButtonsStartY,
+            int categoryButtonsWidth) {
+    }
+
+    private static final HelpSection[] HELP_SECTIONS = {
+        new HelpSection("Grundlegende Suche:", new String[] {
+            "• Suche nach Item-Namen"
+        }),
+        new HelpSection("Erweiterte Suche:", new String[] {
+            "• #Tag - Tags (z.B. #Schuhe exakt, #Schuh als Vorschau mit Teiltreffern)",
+            "• @Stat>Wert - Stats (z.B. @Schaden>=100, @Rüstung<50)",
+            "• @Ebene>Wert - Ebenen (z.B. @Ebene>=50, @Ebene<30, >e5, e4)",
+            "• Operatoren: >, <, =, >=, <=",
+            "• +Modifier - Suche nach Modifiern (z.B. +Andere, +Andere:2)",
+            "• Kosten:Anzahl - Suche nach Kosten (z.B. amboss:0, material:<50, ressource:>100)",
+            "• material:Anzahl / material:Name - Ebenen-Material (z.B. material:51, material:Spinnfaden, material:<50). Operatoren: >, <, =, >=, <=",
+            "• Gültige Kategorien: material, ressource, ofen, amboss",
+            "• @Aspekt Name - Suche nach Aspekten (z.B. @Aspekt der Flamme)"
+        }),
+        new HelpSection("Sortierung:", new String[] {
+            "• Standard - Sortiert nach Tags",
+            "• Name A-Z - Alphabetisch nach Namen",
+            "• Ebene Ebene 1-100 - Sortiert nach Ebene"
+        }),
+        new HelpSection("Navigation:", new String[] {
+            "• Nutze die Pfeile unten für Seitenwechsel oder Scrollen",
+            "• ESC schließt das Hilfe-Overlay"
+        })
     };
+
     private HelpOverlay() {
+    }
+
+    /** Reine Layout-Berechnung für das Hilfe-Panel mit optionaler Scrollbar. */
+    public static HelpPanelFrame computePanelFrame(
+            int screenWidth, int screenHeight,
+            int contentHeightNoScroll, int contentHeightWithScroll) {
+        int boxWidth = UiPanel.fitSize(PREFERRED_WIDTH, screenWidth);
+        int maxBoxHeight = UiPanel.fitSize(PREFERRED_MAX_HEIGHT, screenHeight);
+        int chromeHeight = UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING * 2;
+        int maxViewHeight = Math.max(0, maxBoxHeight - chromeHeight);
+
+        boolean scrollable = contentHeightNoScroll > maxViewHeight;
+        int totalContentHeight = scrollable ? contentHeightWithScroll : contentHeightNoScroll;
+        int boxHeight = scrollable
+                ? maxBoxHeight
+                : Math.min(maxBoxHeight, chromeHeight + totalContentHeight);
+
+        int boxX = UiPanel.centeredOrigin(screenWidth, boxWidth);
+        int boxY = UiPanel.centeredOrigin(screenHeight, boxHeight);
+        int viewX = boxX + UiTheme.PADDING;
+        int viewY = boxY + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+        int viewHeight = Math.max(0, boxY + boxHeight - UiTheme.PADDING - viewY);
+        int scrollbarReserve = scrollable ? UiScrollArea.scrollbarWidth() + UiTheme.GAP : 0;
+        int contentWidth = Math.max(40, boxWidth - UiTheme.PADDING * 2 - scrollbarReserve);
+        int trackX = boxX + boxWidth - UiTheme.PADDING - UiScrollArea.scrollbarWidth();
+
+        return new HelpPanelFrame(
+                boxX, boxY, boxWidth, boxHeight,
+                viewX, viewY, contentWidth, viewHeight,
+                trackX, scrollable, totalContentHeight);
+    }
+
+    public static int computeTextCardHeight(int lineCount, int fontLineHeight) {
+        int lineStep = fontLineHeight + 3;
+        int headerHeight = fontLineHeight + HEADER_BOTTOM_GAP;
+        int linesHeight = lineCount > 0 ? lineCount * lineStep - 3 : 0;
+        return CARD_PADDING + headerHeight + linesHeight + CARD_PADDING;
+    }
+
+    public static int computeCategoryCardHeight(int buttonsHeight, int fontLineHeight) {
+        int headerHeight = fontLineHeight + HEADER_BOTTOM_GAP;
+        return CARD_PADDING + headerHeight + buttonsHeight + CARD_PADDING;
     }
 
     /**
@@ -72,9 +146,7 @@ public final class HelpOverlay {
      */
     public static boolean handleHelpOverlayEscape() {
         if (helpScreenOpen) {
-            helpScreenOpen = false;
-            activeCategoryOverlay = null;
-            helpScreenScrollOffset = 0; // Reset scroll when closing
+            closeHelpOverlay();
             return true;
         }
         return false;
@@ -86,7 +158,9 @@ public final class HelpOverlay {
     public static void closeHelpOverlay() {
         helpScreenOpen = false;
         activeCategoryOverlay = null;
-        helpScreenScrollOffset = 0; // Reset scroll when closing
+        helpScreenScrollOffset = 0;
+        SCROLL_AREA.setScrollOffset(0);
+        SCROLL_AREA.mouseReleased(0);
     }
 
     /**
@@ -94,6 +168,25 @@ public final class HelpOverlay {
      */
     public static boolean isHelpOverlayOpen() {
         return helpScreenOpen;
+    }
+
+    /** Verarbeitet Mausrad-Scrollen, solange das Hilfe-Overlay geöffnet ist. */
+    public static boolean handleHelpOverlayScroll(double mouseX, double mouseY, double vertical) {
+        if (!helpScreenOpen) {
+            return false;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getWindow() == null) {
+            return true;
+        }
+        ResolvedHelpLayout layout = resolveLayout(client);
+        HelpPanelFrame frame = layout.frame();
+        SCROLL_AREA.setViewHeight(frame.viewHeight());
+        SCROLL_AREA.setContentHeight(frame.totalContentHeight());
+        SCROLL_AREA.mouseScrolled(mouseX, mouseY, vertical,
+                frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight());
+        helpScreenScrollOffset = SCROLL_AREA.getScrollOffset();
+        return true;
     }
 
     /**
@@ -105,54 +198,59 @@ public final class HelpOverlay {
         }
 
         Minecraft client = Minecraft.getInstance();
-        if (client == null) {
+        if (client == null || client.getWindow() == null) {
             return false;
         }
 
-        HelpBox box = computeBox(client);
+        ResolvedHelpLayout layout = resolveLayout(client);
+        HelpPanelFrame frame = layout.frame();
+        SCROLL_AREA.setViewHeight(frame.viewHeight());
+        SCROLL_AREA.setContentHeight(frame.totalContentHeight());
 
-        // Klick auf Schließen-Button
-        if (isInside(mouseX, mouseY, box.closeButtonX(), box.closeButtonY(), CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE)) {
-            helpScreenOpen = false;
-            activeCategoryOverlay = null;
+        if (UiPanel.isCloseHovered(frame.boxX(), frame.boxY(), frame.boxWidth(), mouseX, mouseY)) {
+            closeHelpOverlay();
             return true;
         }
 
-        // Tag-Overlay (wenn geöffnet) VOR den Button-Checks, damit Overlay-Klicks Buttons nicht blockieren
-        if (isClickInsideTagOverlay(client, box, mouseX, mouseY)) {
+        if (isClickInsideTagOverlay(client, frame, mouseX, mouseY)) {
             return true;
         }
 
-        // Kategorie-Buttons (gleiche Position wie beim Rendering, aber ohne Mindest-Abstand zum Text)
-        int buttonY = computeButtonY(box);
-        int startX = box.x() + 15;
-        List<CategoryButton> buttons = computeCategoryButtons(client.font, box.x(), box.y(), box.width(), box.height(), buttonY, startX);
-        for (CategoryButton btn : buttons) {
-            if (isInside(mouseX, mouseY, btn.x, btn.y, btn.width, btn.height)) {
-                // Toggle aktuelles Overlay
-                if (activeCategoryOverlay != null && activeCategoryOverlay.name.equals(btn.name)) {
-                    activeCategoryOverlay = null;
-                } else {
-                    activeCategoryOverlay = btn;
+        if (frame.scrollable() && SCROLL_AREA.mouseClicked(mouseX, mouseY, 0,
+                frame.trackX(), frame.viewY(), frame.viewHeight())) {
+            helpScreenScrollOffset = SCROLL_AREA.getScrollOffset();
+            return true;
+        }
+
+        if (isInside(mouseX, mouseY, frame.viewX(), frame.viewY(), frame.contentWidth(), frame.viewHeight())) {
+            int scroll = SCROLL_AREA.getScrollOffset();
+            List<CategoryButton> buttons = computeCategoryButtons(
+                    client.font,
+                    layout.categoryButtonsStartX(),
+                    layout.categoryButtonsStartY() - scroll,
+                    layout.categoryButtonsWidth());
+            for (CategoryButton btn : buttons) {
+                if (isInside(mouseX, mouseY, btn.x, btn.y, btn.width, btn.height)) {
+                    if (activeCategoryOverlay != null && activeCategoryOverlay.name.equals(btn.name)) {
+                        activeCategoryOverlay = null;
+                    } else {
+                        activeCategoryOverlay = btn;
+                    }
+                    return true;
                 }
-                return true;
             }
         }
 
-        // Klick auf andere Bereiche innerhalb der Hilfe-Box schließt das Kategorie-Overlay (falls offen)
         if (activeCategoryOverlay != null) {
             activeCategoryOverlay = null;
             return true;
         }
 
-        // Klick außerhalb des Hilfe-Overlays schließt es
-        if (!isInside(mouseX, mouseY, box.x(), box.y(), box.width(), box.height())) {
-            helpScreenOpen = false;
-            activeCategoryOverlay = null;
+        if (!isInside(mouseX, mouseY, frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight())) {
+            closeHelpOverlay();
             return true;
         }
 
-        // Klick innerhalb des Overlays verhindert andere Klicks
         return true;
     }
 
@@ -160,90 +258,73 @@ public final class HelpOverlay {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
-    /** Position und Größe der Hilfe-Box (angepasst an Bildschirmgröße und Anzahl der Button-Zeilen). */
-    private record HelpBox(int x, int y, int width, int height) {
-        int closeButtonX() {
-            return x + width - 20;
-        }
-
-        int closeButtonY() {
-            return y + 5;
-        }
-    }
-
-    private static int numButtonRows() {
-        return (int) Math.ceil((double) CATEGORY_BUTTON_DEFS.size() / MAX_BUTTONS_PER_ROW);
-    }
-
-    /** Gleiche Logik für Rendering und Klick-Behandlung. */
-    private static HelpBox computeBox(Minecraft client) {
+    private static ResolvedHelpLayout resolveLayout(Minecraft client) {
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
+        Font font = client.font;
 
-        int numButtonRows = numButtonRows();
-        // Gesamte Button-Bereich-Höhe: Header + Abstand + (alle Zeilen * Button-Höhe) + (Abstände zwischen Zeilen)
-        int headerHeight = client.font.lineHeight;
-        int spacing = 4;
-        int buttonAreaHeight = headerHeight + spacing + (numButtonRows * BUTTON_HEIGHT) + ((numButtonRows - 1) * BUTTON_SPACING_Y);
-        // Zusätzliche Höhe: Button-Bereich + 20px Padding unten + 15px Abstand zum Text
-        int additionalHeight = buttonAreaHeight + 35;
+        int boxWidth = UiPanel.fitSize(PREFERRED_WIDTH, screenWidth);
+        int widthNoScroll = Math.max(40, boxWidth - UiTheme.PADDING * 2);
+        int widthWithScroll = Math.max(40, widthNoScroll - UiScrollArea.scrollbarWidth() - UiTheme.GAP);
 
-        int boxWidth = Math.min(400, screenWidth - 40); // Max 400px oder Bildschirmbreite - 40px
-        int boxHeight = Math.min(BASE_HEIGHT + additionalHeight, screenHeight - 40);
-        int boxX = (screenWidth - boxWidth) / 2;
-        int boxY = (screenHeight - boxHeight) / 2;
-        return new HelpBox(boxX, boxY, boxWidth, boxHeight);
+        int heightNoScroll = measureContentHeight(font, widthNoScroll);
+        int heightWithScroll = measureContentHeight(font, widthWithScroll);
+        HelpPanelFrame frame = computePanelFrame(screenWidth, screenHeight, heightNoScroll, heightWithScroll);
+
+        int innerWidth = Math.max(20, frame.contentWidth() - CARD_PADDING * 2);
+        List<TextCardLayout> textCards = new ArrayList<>(HELP_SECTIONS.length);
+        int cursorY = frame.viewY();
+        for (HelpSection section : HELP_SECTIONS) {
+            List<String> wrapped = wrapLines(font, section.lines(), innerWidth);
+            int cardHeight = computeTextCardHeight(wrapped.size(), font.lineHeight);
+            textCards.add(new TextCardLayout(section.title(), wrapped, cursorY, cardHeight));
+            cursorY += cardHeight + CARD_GAP;
+        }
+
+        int buttonsHeight = computeCategoryButtonsHeight(measureCategoryLabelWidths(font), innerWidth);
+        int categoryCardY = cursorY;
+        int categoryCardHeight = computeCategoryCardHeight(buttonsHeight, font.lineHeight);
+        int buttonsStartX = frame.viewX() + CARD_PADDING;
+        int buttonsStartY = categoryCardY + CARD_PADDING + font.lineHeight + HEADER_BOTTOM_GAP;
+
+        return new ResolvedHelpLayout(
+                frame, textCards, categoryCardY, categoryCardHeight,
+                buttonsStartX, buttonsStartY, innerWidth);
     }
 
-    /**
-     * Y-Position der Kategorie-Buttons, sodass alle Zeilen innerhalb der Box bleiben:
-     * die letzte Zeile endet bei boxY + boxHeight - 8.
-     */
-    private static int computeButtonY(HelpBox box) {
-        return box.y() + box.height() - 8 - ((numButtonRows() - 1) * BUTTON_SPACING_Y) - BUTTON_HEIGHT;
+    private static int measureContentHeight(Font font, int contentWidth) {
+        int innerWidth = Math.max(20, contentWidth - CARD_PADDING * 2);
+        int total = 0;
+        for (HelpSection section : HELP_SECTIONS) {
+            List<String> wrapped = wrapLines(font, section.lines(), innerWidth);
+            total += computeTextCardHeight(wrapped.size(), font.lineHeight) + CARD_GAP;
+        }
+        int buttonsHeight = computeCategoryButtonsHeight(measureCategoryLabelWidths(font), innerWidth);
+        total += computeCategoryCardHeight(buttonsHeight, font.lineHeight);
+        return total;
+    }
+
+    private static List<Integer> measureCategoryLabelWidths(Font font) {
+        List<Integer> widths = new ArrayList<>(CATEGORY_BUTTON_DEFS.size());
+        for (CategoryButton def : CATEGORY_BUTTON_DEFS) {
+            widths.add(font.width(def.name));
+        }
+        return widths;
     }
 
     /** Prüft, ob der Klick im geöffneten Tag-Overlay einer Kategorie liegt (verhindert dann andere Aktionen). */
-    private static boolean isClickInsideTagOverlay(Minecraft client, HelpBox box, double mouseX, double mouseY) {
+    private static boolean isClickInsideTagOverlay(Minecraft client, HelpPanelFrame frame, double mouseX, double mouseY) {
         CategoryButton overlay = activeCategoryOverlay;
         if (overlay == null || overlay.tags == null || overlay.tags.isEmpty()) {
             return false;
         }
-        int lineHeight = client.font.lineHeight + 2;
-        int maxTagsPerColumn = 10;
-        int numTags = overlay.tags.size();
-
-        // Jede Spalte hat maximal 10 Tags
-        int numColumns = (int) Math.ceil((double) numTags / maxTagsPerColumn);
-        int numRows = Math.min(maxTagsPerColumn, numTags);
-        int overlayHeight = numRows * lineHeight + 6;
-
-        // Gesamtbreite: Breite jeder Spalte (längster Tag + Padding) plus Abstand zwischen den Spalten
-        int columnSpacing = 8;
-        int overlayWidth = 0;
-        for (int col = 0; col < numColumns; col++) {
-            int columnWidth = 0;
-            int startIdx = col * maxTagsPerColumn;
-            int endIdx = Math.min(startIdx + maxTagsPerColumn, numTags);
-            for (int i = startIdx; i < endIdx; i++) {
-                columnWidth = Math.max(columnWidth, client.font.width(overlay.tags.get(i)));
-            }
-            columnWidth += 12; // Padding
-            overlayWidth += columnWidth;
-            if (col < numColumns - 1) {
-                overlayWidth += columnSpacing;
-            }
-        }
-
-        int ox = overlay.x;
-        int oy = overlay.y + overlay.height + 6;
-        if (oy + overlayHeight > box.y() + box.height() - 8) {
-            oy = overlay.y - overlayHeight - 6;
-        }
-        if (ox + overlayWidth > box.x() + box.width() - 8) {
-            ox = box.x() + box.width() - overlayWidth - 8;
-        }
-        return isInside(mouseX, mouseY, ox, oy, overlayWidth, overlayHeight);
+        int screenWidth = client.getWindow().getGuiScaledWidth();
+        int screenHeight = client.getWindow().getGuiScaledHeight();
+        CategoryButtons.TagPopupLayout popup = buildPopupLayout(
+                client.font, overlay,
+                frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight(),
+                screenWidth, screenHeight);
+        return isInside(mouseX, mouseY, popup.x(), popup.y(), popup.width(), popup.height());
     }
 
     /**
@@ -253,98 +334,92 @@ public final class HelpOverlay {
         int screenWidth = client.getWindow().getGuiScaledWidth();
         int screenHeight = client.getWindow().getGuiScaledHeight();
 
-        // Hintergrund-Overlay
-        context.fill(0, 0, screenWidth, screenHeight, 0x80000000);
-
-        HelpBox box = computeBox(client);
-
-        // Prüfe ob Maus über dem Hilfe-Overlay ist (für Scrolling)
-        helpScreenHovered = isInside(lastMouseX, lastMouseY, box.x(), box.y(), box.width(), box.height());
-
-        drawBoxBackground(context, box);
-        drawCloseButton(context, client, box);
-
-        // Titel
-        String title = "Item Viewer Hilfe";
-        int titleWidth = client.font.width(title);
-        context.text(client.font, title, box.x() + (box.width() - titleWidth) / 2, box.y() + 10, 0xFFFFFF00, true);
-
-        // Hilfe-Text mit Scrolling, oberhalb der Kategorie-Buttons
-        int textStartY = box.y() + 35;
-        int lineHeight = 11;
-        int buttonY = computeButtonY(box);
-        int minButtonYForText = textStartY + 15; // Mindestens 15px nach dem letzten Text
-        if (buttonY < minButtonYForText) {
-            buttonY = minButtonYForText;
+        ResolvedHelpLayout layout = resolveLayout(client);
+        HelpPanelFrame frame = layout.frame();
+        SCROLL_AREA.setViewHeight(frame.viewHeight());
+        SCROLL_AREA.setContentHeight(frame.totalContentHeight());
+        if (frame.scrollable() && client.mouseHandler.isLeftPressed()) {
+            SCROLL_AREA.mouseDragged(lastMouseX, lastMouseY, 0, frame.viewY(), frame.viewHeight());
+        } else {
+            SCROLL_AREA.mouseReleased(0);
         }
-        int availableTextHeight = buttonY - textStartY - 15;
+        int scroll = SCROLL_AREA.getScrollOffset();
+        helpScreenScrollOffset = scroll;
 
-        List<String> allTextLines = wrapLines(client, HELP_TEXT, box.width() - 30);
-        int totalTextHeight = allTextLines.size() * lineHeight;
+        UiPanel.drawBackdrop(context, screenWidth, screenHeight);
+        UiPanel.drawPanel(context, client.font, "Item Viewer Hilfe",
+                frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight(),
+                lastMouseX, lastMouseY);
 
-        // Begrenze Scroll-Offset
-        int maxScrollOffset = Math.max(0, totalTextHeight - availableTextHeight);
-        helpScreenScrollOffset = Math.min(helpScreenScrollOffset, maxScrollOffset);
+        helpScreenHovered = isInside(lastMouseX, lastMouseY, frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight());
 
-        int startLineIndex = helpScreenScrollOffset / lineHeight;
-        int visibleLines = (int) Math.ceil((double) availableTextHeight / lineHeight) + 1;
+        context.enableScissor(
+                frame.viewX(), frame.viewY(),
+                frame.viewX() + frame.contentWidth(), frame.viewY() + frame.viewHeight());
 
-        drawVisibleTextLines(context, client, box, allTextLines, textStartY, lineHeight, buttonY, startLineIndex, visibleLines);
-
-        if (helpScreenScrollOffset > 0) {
-            drawCenteredHint(context, client, box, String.format("↑ %d weitere (Scrollen)", startLineIndex), textStartY - 2);
+        int lineStep = client.font.lineHeight + 3;
+        int headerStep = client.font.lineHeight + HEADER_BOTTOM_GAP;
+        for (TextCardLayout card : layout.textCards()) {
+            int cardY = card.y() - scroll;
+            if (cardY + card.height() <= frame.viewY() || cardY >= frame.viewY() + frame.viewHeight()) {
+                continue;
+            }
+            drawSectionCard(context, client.font, frame.viewX(), cardY, frame.contentWidth(), card.height(), card.title());
+            int lineY = cardY + CARD_PADDING + headerStep;
+            int lineX = frame.viewX() + CARD_PADDING;
+            for (String line : card.wrappedLines()) {
+                if (!line.isEmpty()) {
+                    context.text(client.font, line, lineX, lineY, UiTheme.TEXT, false);
+                }
+                lineY += lineStep;
+            }
         }
 
-        drawCategorySection(context, client, box, buttonY, lineHeight, maxScrollOffset,
-                startLineIndex, visibleLines, allTextLines.size());
+        int categoryCardY = layout.categoryCardY() - scroll;
+        if (categoryCardY + layout.categoryCardHeight() > frame.viewY()
+                && categoryCardY < frame.viewY() + frame.viewHeight()) {
+            drawSectionCard(context, client.font,
+                    frame.viewX(), categoryCardY, frame.contentWidth(), layout.categoryCardHeight(),
+                    "Kategorien mit Tags");
+            renderCategoryButtons(
+                    context, client.font,
+                    layout.categoryButtonsStartX(),
+                    layout.categoryButtonsStartY() - scroll,
+                    layout.categoryButtonsWidth(),
+                    frame.viewX(), frame.viewY(), frame.contentWidth(), frame.viewHeight());
+        }
+
+        context.disableScissor();
+
+        if (frame.scrollable()) {
+            SCROLL_AREA.drawScrollbar(context, frame.trackX(), frame.viewY(), frame.viewHeight());
+        }
+
+        renderActiveTagPopup(
+                context, client.font,
+                frame.boxX(), frame.boxY(), frame.boxWidth(), frame.boxHeight(),
+                screenWidth, screenHeight);
     }
 
-    /** Box-Hintergrund mit weißem 1px-Rahmen. */
-    private static void drawBoxBackground(GuiGraphicsExtractor context, HelpBox box) {
-        int boxX = box.x();
-        int boxY = box.y();
-        int boxWidth = box.width();
-        int boxHeight = box.height();
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, 0xFF000000);
-        context.fill(boxX, boxY, boxX + boxWidth, boxY + 1, 0xFFFFFFFF);
-        context.fill(boxX, boxY + boxHeight - 1, boxX + boxWidth, boxY + boxHeight, 0xFFFFFFFF);
-        context.fill(boxX, boxY, boxX + 1, boxY + boxHeight, 0xFFFFFFFF);
-        context.fill(boxX + boxWidth - 1, boxY, boxX + boxWidth, boxY + boxHeight, 0xFFFFFFFF);
-    }
-
-    /** Schließen-Button (X oben rechts) mit Hover-Farbe, Rahmen und zentriertem "×". */
-    private static void drawCloseButton(GuiGraphicsExtractor context, Minecraft client, HelpBox box) {
-        int closeButtonX = box.closeButtonX();
-        int closeButtonY = box.closeButtonY();
-        int closeButtonSize = CLOSE_BUTTON_SIZE;
-        boolean closeHovered = isInside(lastMouseX, lastMouseY, closeButtonX, closeButtonY, closeButtonSize, closeButtonSize);
-
-        context.fill(closeButtonX, closeButtonY, closeButtonX + closeButtonSize, closeButtonY + closeButtonSize,
-                closeHovered ? 0xFF404040 : 0x80000000);
-        context.fill(closeButtonX, closeButtonY, closeButtonX + closeButtonSize, closeButtonY + 1, 0xFFFFFFFF);
-        context.fill(closeButtonX, closeButtonY + closeButtonSize - 1, closeButtonX + closeButtonSize, closeButtonY + closeButtonSize, 0xFFFFFFFF);
-        context.fill(closeButtonX, closeButtonY, closeButtonX + 1, closeButtonY + closeButtonSize, 0xFFFFFFFF);
-        context.fill(closeButtonX + closeButtonSize - 1, closeButtonY, closeButtonX + closeButtonSize, closeButtonY + closeButtonSize, 0xFFFFFFFF);
-
-        // +1 für bessere visuelle Zentrierung
-        String closeText = "×";
-        int closeTextX = closeButtonX + (closeButtonSize - client.font.width(closeText)) / 2 + 1;
-        int closeTextY = closeButtonY + (closeButtonSize - client.font.lineHeight) / 2 + 1;
-        context.text(client.font, closeText, closeTextX, closeTextY, 0xFFFFFFFF, true);
+    private static void drawSectionCard(GuiGraphicsExtractor context, Font font,
+                                        int x, int y, int width, int height, String title) {
+        context.fill(x, y, x + width, y + height, UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, width, height, UiTheme.BORDER);
+        context.text(font, title, x + CARD_PADDING, y + CARD_PADDING, UiTheme.ACCENT, false);
     }
 
     /** Bricht zu lange Zeilen an Wortgrenzen um; leere Zeilen und kurze Zeilen bleiben unverändert. */
-    private static List<String> wrapLines(Minecraft client, String[] lines, int maxTextWidth) {
+    private static List<String> wrapLines(Font font, String[] lines, int maxTextWidth) {
         List<String> wrapped = new ArrayList<>();
         for (String line : lines) {
-            if (client.font.width(line) <= maxTextWidth || line.isEmpty()) {
+            if (font.width(line) <= maxTextWidth || line.isEmpty()) {
                 wrapped.add(line);
                 continue;
             }
             String currentLine = "";
             for (String word : line.split(" ")) {
                 String testLine = currentLine.isEmpty() ? word : currentLine + " " + word;
-                if (client.font.width(testLine) > maxTextWidth) {
+                if (font.width(testLine) > maxTextWidth) {
                     if (!currentLine.isEmpty()) {
                         wrapped.add(currentLine);
                         currentLine = word;
@@ -360,51 +435,5 @@ public final class HelpOverlay {
             }
         }
         return wrapped;
-    }
-
-    /** Zeichnet die aktuell sichtbaren Textzeilen entsprechend dem Scroll-Offset. */
-    private static void drawVisibleTextLines(GuiGraphicsExtractor context, Minecraft client, HelpBox box,
-            List<String> allTextLines, int textStartY, int lineHeight, int buttonY, int startLineIndex, int visibleLines) {
-        int textX = box.x() + 15;
-        int textY = textStartY - (helpScreenScrollOffset % lineHeight);
-        for (int i = startLineIndex; i < allTextLines.size() && i < startLineIndex + visibleLines; i++) {
-            if (textY >= textStartY - lineHeight && textY < buttonY) {
-                context.text(client.font, allTextLines.get(i), textX, textY, 0xFFFFFFFF, true);
-            }
-            textY += lineHeight;
-        }
-    }
-
-    private static void drawCenteredHint(GuiGraphicsExtractor context, Minecraft client, HelpBox box, String text, int y) {
-        int textWidth = client.font.width(text);
-        context.text(client.font, text, box.x() + (box.width() - textWidth) / 2, y, 0xFFFFFF00, true);
-    }
-
-    /**
-     * Kategorie-Buttons ganz unten. Bei genug Platz (z.B. GUI Scale 3) immer sichtbar; bei wenig Platz
-     * (z.B. GUI Scale 4) erst nach dem Scrollen, davor erscheint ein Hinweis.
-     */
-    private static void drawCategorySection(GuiGraphicsExtractor context, Minecraft client, HelpBox box, int buttonY,
-            int lineHeight, int maxScrollOffset, int startLineIndex, int visibleLines, int totalLineCount) {
-        boolean hasEnoughSpace = (maxScrollOffset == 0);
-        if (hasEnoughSpace) {
-            renderCategoryButtons(context, client.font, box.x(), box.y(), box.width(), box.height(), buttonY);
-            return;
-        }
-
-        if (helpScreenScrollOffset > 0) {
-            // "↓ X weitere (Scrollen)" nur wenn noch mehr Text vorhanden ist
-            if (helpScreenScrollOffset < maxScrollOffset) {
-                int remainingLines = totalLineCount - (startLineIndex + visibleLines);
-                if (remainingLines > 0) {
-                    drawCenteredHint(context, client, box,
-                            String.format("↓ %d weitere (Scrollen)", remainingLines), buttonY - lineHeight - 2);
-                }
-            }
-            renderCategoryButtons(context, client.font, box.x(), box.y(), box.width(), box.height(), buttonY);
-        } else {
-            // Hinweis zum Scrollen in der untersten Zeile (15px tiefer)
-            drawCenteredHint(context, client, box, "↓ Scrollen für Kategorien mit Tags", buttonY - lineHeight - 2 + 15);
-        }
     }
 }

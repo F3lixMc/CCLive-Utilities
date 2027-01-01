@@ -8,6 +8,7 @@ import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.ColorControllerBuilder;
 import java.awt.Color;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -34,7 +35,7 @@ public final class AlertColorOptions {
     }
 
     static Screen createColorConfigScreen(Screen parent, String configKey) {
-        return YetAnotherConfigLib.createBuilder()
+        YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
                 .title(Component.literal("NPC Alerts Farben"))
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Farben"))
@@ -43,8 +44,8 @@ public final class AlertColorOptions {
                 .save(() -> {
                     CCLiveUtilitiesConfig.HANDLER.save();
                 })
-                .build()
-                .generateScreen(parent);
+                .build();
+        return UiConfigScreen.createOrFallback(lib, parent);
     }
 
     /**

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
 import net.felix.utilities.Overall.clipboard.storage.CollectedMaterialsResourcesStorage;
+import net.felix.utilities.Overall.stats.StatRecords;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
@@ -87,6 +88,7 @@ public final class LegendPlusSammlerCollector {
         Map<String, Long> collected = collapseByResource(PICKUP.observe(token, current, true, sammlerStack != null));
         if (!collected.isEmpty()) {
             CollectedMaterialsResourcesStorage.addResources(collected);
+            StatRecords.addSeasonResources(collected);
         }
     }
 
