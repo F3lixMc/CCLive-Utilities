@@ -98,4 +98,18 @@ class JsonConfigFilesTest {
 		assertEquals("{\"a\":50}", Files.readString(file));
 		assertEquals(1, writes.get());
 	}
+
+	@Test
+	void readSeesAnOpenDelayedSave() {
+		JsonConfigFiles.saveLater(file, "{\"a\":5}");
+		assertEquals(5, JsonConfigFiles.readObject(file).get("a").getAsInt());
+	}
+
+	@Test
+	void directWriteReplacesAnOpenDelayedSave() throws Exception {
+		JsonConfigFiles.saveLater(file, "{\"a\":1}");
+		JsonConfigFiles.writeDurably(file, "{}");
+		Thread.sleep(1_500L);
+		assertEquals("{}", Files.readString(file), "a reset must not be undone by an older save");
+	}
 }

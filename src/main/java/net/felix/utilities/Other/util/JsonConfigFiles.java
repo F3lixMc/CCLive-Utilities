@@ -19,6 +19,8 @@ import java.util.function.Supplier;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Locates the JSON config files and stores player data so that it survives a power loss.
@@ -47,10 +49,14 @@ public final class JsonConfigFiles {
 
 	/**
 	 * Replaces the file with the content, which is on the disk before the old file goes away. The previous state is
-	 * kept as {@code .bak} every few minutes. Waits for the disk: do not call it regularly on the render thread, see
-	 * {@link #saveLater}.
+	 * kept as {@code .bak} every few minutes. Replaces an open {@link #saveLater} of the file. Waits for the disk: do
+	 * not call it regularly on the render thread, use {@link #saveLater} there.
 	 */
 	public static void writeDurably(Path file, String content) throws IOException {
+		DelayedSaves.writeNow(file, content);
+	}
+
+	private static void writeWithBackup(Path file, String content) throws IOException {
 		Files.createDirectories(file.toAbsolutePath().getParent());
 		Path backup = sibling(file, ".bak");
 		if (Files.isRegularFile(file) && (!Files.isRegularFile(backup)
@@ -65,6 +71,7 @@ public final class JsonConfigFiles {
 	 * backup. Null if the file does not exist or neither the file nor the backup is usable.
 	 */
 	public static <T> T readWithBackup(Path file, Parser<T> parser) {
+		DelayedSaves.write(DelayedSaves.key(file));
 		if (!Files.isRegularFile(file)) {
 			return null;
 		}
@@ -94,12 +101,22 @@ public final class JsonConfigFiles {
 		return value;
 	}
 
+	/** {@link #readWithBackup} for a file that holds one JSON object. */
+	public static JsonObject readObject(Path file) {
+		return readWithBackup(file, content -> JsonParser.parseString(content).getAsJsonObject());
+	}
+
 	/**
 	 * Saves the file shortly after on a background thread. Further calls until then are covered by the same write;
 	 * an open save is finished when the game closes.
 	 */
+	public static void saveLater(Path file, String content) {
+		saveLater(file, () -> content);
+	}
+
+	/** Like {@link #saveLater(Path, String)}; the content is built on the background thread. */
 	public static void saveLater(Path file, Supplier<String> content) {
-		DelayedSaves.add(file, content);
+		DelayedSaves.add(DelayedSaves.key(file), content);
 	}
 
 	private static <T> T parse(Path file, Parser<T> parser) throws Exception {
@@ -153,7 +170,7 @@ public final class JsonConfigFiles {
 		return text.length() <= MAX_LOGGED_REASON ? text : text.substring(0, MAX_LOGGED_REASON) + "...";
 	}
 
-	/** Open saves of {@link #saveLater}; thread and shutdown hook only exist once something uses it. */
+	/** Open saves of {@link #saveLater} and the order of all writes. */
 	private static final class DelayedSaves {
 		private static final Map<Path, Supplier<String>> PENDING = new LinkedHashMap<>();
 		/** Held while writing, so an older state never replaces a newer one. */
@@ -166,6 +183,19 @@ public final class JsonConfigFiles {
 
 		static {
 			Runtime.getRuntime().addShutdownHook(new Thread(DelayedSaves::writeAll, "CCLive-DelayedSaves-Shutdown"));
+		}
+
+		static Path key(Path file) {
+			return file.toAbsolutePath().normalize();
+		}
+
+		static void writeNow(Path file, String content) throws IOException {
+			synchronized (WRITE_LOCK) {
+				synchronized (PENDING) {
+					PENDING.remove(key(file));
+				}
+				writeWithBackup(file, content);
+			}
 		}
 
 		static void add(Path file, Supplier<String> content) {
@@ -184,7 +214,7 @@ public final class JsonConfigFiles {
 			files.forEach(DelayedSaves::write);
 		}
 
-		private static void write(Path file) {
+		static void write(Path file) {
 			synchronized (WRITE_LOCK) {
 				Supplier<String> content;
 				synchronized (PENDING) {
@@ -194,7 +224,7 @@ public final class JsonConfigFiles {
 					return;
 				}
 				try {
-					writeDurably(file, content.get());
+					writeWithBackup(file, content.get());
 				} catch (IOException | RuntimeException e) {
 					LOGGER.warn("Could not save {}: {}", file, reason(e));
 				}
