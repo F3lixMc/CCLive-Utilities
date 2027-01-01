@@ -13,8 +13,10 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,8 +113,20 @@ class CollectedMaterialsResourcesStorageTest {
         assertEquals(1234, saved.getAsJsonObject("materials").get("Teststoff").getAsLong());
         assertEquals(56, saved.getAsJsonObject("resources").get("Testholz").getAsLong());
         try (var files = Files.list(directory)) {
-            assertEquals(1, files.count());
+            assertEquals(Set.of("materials.json", "materials.json.bak"),
+                    files.map(path -> path.getFileName().toString()).collect(Collectors.toSet()));
         }
+    }
+
+    @Test
+    void zeroedFileAfterPowerLossIsRestoredFromBackupAtStart() throws Exception {
+        assertEquals(true, invoke("saveReturningSuccess", new Class<?>[]{long.class}, generation().get()));
+        Files.write(file, new byte[920]);
+        for (String name : new String[]{"materials", "resources"}) {
+            ((Map<?, ?>) field(name).get(null)).clear();
+        }
+        invoke("loadAtStart", new Class<?>[0]);
+        assertBalances(1234, 56);
     }
 
     @Test
