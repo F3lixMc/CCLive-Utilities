@@ -4,10 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -29,6 +26,7 @@ import net.felix.Community.leaderboards.upload.FactoryLevelUpload;
 import net.felix.Community.leaderboards.LeaderboardManager;
 import net.felix.Community.leaderboards.sync.SeasonChangeGate;
 import net.felix.Community.leaderboards.upload.SmithSkillUpload;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 /**
  * Klassenwahl setzt den lokalen Season-Fortschritt zurück, ohne die globale Season zu ändern.
@@ -200,28 +198,16 @@ public final class PlayerFullReset {
     }
 
     private static void load() {
-        Path file = file();
-        if (!Files.isRegularFile(file)) {
-            return;
-        }
-        try {
-            JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
-            LEDGER.copyFrom(PlayerFullResetLedger.fromJson(root));
-        } catch (Exception ignored) {
+        PlayerFullResetLedger saved = JsonConfigFiles.readWithBackup(file(),
+                content -> PlayerFullResetLedger.fromJson(JsonParser.parseString(content).getAsJsonObject()));
+        if (saved != null) {
+            LEDGER.copyFrom(saved);
         }
     }
 
     private static boolean save() {
         try {
-            Path file = file();
-            Files.createDirectories(file.getParent());
-            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temporary, GSON.toJson(LEDGER.toJson()), StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException atomic) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            JsonConfigFiles.writeDurably(file(), GSON.toJson(LEDGER.toJson()));
             return true;
         } catch (IOException e) {
             return false;

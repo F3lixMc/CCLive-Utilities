@@ -4,12 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import com.google.gson.JsonParser;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +17,7 @@ import java.util.regex.Pattern;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.Community.leaderboards.collectors.SmithSkillCollector;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.felix.utilities.Overall.eventsound.chat.EventSoundMatcher;
 import net.felix.utilities.Overall.itemviewer.search.ForgingConditionCalculator;
 import net.minecraft.client.Minecraft;
@@ -413,38 +412,26 @@ public final class CraftTracker {
 			return;
 		}
 		loaded = true;
-		Path file = file();
-		if (!Files.isRegularFile(file)) {
-			return;
-		}
-		try {
-			JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
-			for (Map.Entry<String, JsonElement> account : root.getAsJsonObject("accounts").entrySet()) {
-				STATS.put(account.getKey(), CraftStats.fromJson(account.getValue().getAsJsonObject()));
-			}
-		} catch (IOException | RuntimeException e) {
-			LOGGER.warn("Could not read {}, keeping it as .broken", file, e);
-			try {
-				Files.copy(file, file.resolveSibling("craft-stats.json.broken"), StandardCopyOption.REPLACE_EXISTING);
-			} catch (IOException copyError) {
-				LOGGER.warn("Could not back up {}", file, copyError);
-			}
+		Map<String, CraftStats> saved = JsonConfigFiles.readWithBackup(file(), CraftTracker::parse);
+		if (saved != null) {
+			STATS.putAll(saved);
 		}
 	}
 
+	private static Map<String, CraftStats> parse(String content) {
+		Map<String, CraftStats> accounts = new HashMap<>();
+		JsonObject root = JsonParser.parseString(content).getAsJsonObject();
+		for (Map.Entry<String, JsonElement> account : root.getAsJsonObject("accounts").entrySet()) {
+			accounts.put(account.getKey(), CraftStats.fromJson(account.getValue().getAsJsonObject()));
+		}
+		return accounts;
+	}
+
 	private static void save() {
-		Path file = file();
 		JsonObject accounts = new JsonObject();
 		STATS.forEach((account, stats) -> accounts.add(account, stats.toJson()));
 		JsonObject root = new JsonObject();
 		root.add("accounts", accounts);
-		try {
-			Files.createDirectories(file.getParent());
-			Path temp = file.resolveSibling("craft-stats.json.tmp");
-			Files.writeString(temp, GSON.toJson(root), StandardCharsets.UTF_8);
-			Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-		} catch (IOException e) {
-			LOGGER.warn("Could not write {}", file, e);
-		}
+		JsonConfigFiles.saveLater(file(), GSON.toJson(root));
 	}
 }

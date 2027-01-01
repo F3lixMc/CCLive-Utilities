@@ -7,7 +7,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -128,12 +127,11 @@ public final class EssenceFarmData {
 	}
 
 	private static void loadObservations() {
-		Path path = observationsPath();
-		if (!Files.exists(path)) {
+		JsonObject root = JsonConfigFiles.readObject(observationsPath());
+		if (root == null) {
 			return;
 		}
-		try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+		try {
 			if (!root.has("version") || root.get("version").getAsInt() != OBSERVATIONS_VERSION) {
 				LOGGER.info("[EssenceFarm] Ignoring observations from an older format");
 				return;
@@ -162,14 +160,6 @@ public final class EssenceFarmData {
 		JsonObject root = new JsonObject();
 		root.addProperty("version", OBSERVATIONS_VERSION);
 		root.add("waves", waves);
-		Path path = observationsPath();
-		try {
-			Files.createDirectories(path.getParent());
-			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-				GSON.toJson(root, writer);
-			}
-		} catch (Exception e) {
-			LOGGER.warn("[EssenceFarm] Could not save observations: {}", e.getMessage());
-		}
+		JsonConfigFiles.saveLater(observationsPath(), GSON.toJson(root));
 	}
 }

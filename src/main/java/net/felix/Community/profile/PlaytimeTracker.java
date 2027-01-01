@@ -3,9 +3,7 @@ package net.felix.Community.profile;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +14,7 @@ import java.util.logging.Logger;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.Community.leaderboards.LeaderboardManager;
 import net.felix.Community.leaderboards.sync.SeasonChangeGate;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 
 final class PlaytimeTracker {
     private static final int CHECKPOINT_TICKS = 1200;
@@ -87,21 +86,12 @@ final class PlaytimeTracker {
     }
 
     private void load() {
-        try {
-            state = Files.exists(file) ? GSON.fromJson(Files.readString(file), State.class) : new State();
-            if (state == null || state.counters == null) {
-                throw new IOException("Invalid playtime file");
-            }
-        } catch (Exception e) {
-            LOG.warning("Spielzeitdatei konnte nicht geladen werden: " + e.getMessage());
-            // Preserve the original for recovery and use new counter IDs.
-            state = new State();
-            try {
-                Files.move(file, file.resolveSibling("playtime-corrupt-" + UUID.randomUUID() + ".json"));
-            } catch (IOException moveError) {
-                LOG.warning("Spielzeitdatei konnte nicht gesichert werden: " + moveError.getMessage());
-            }
-        }
+        State saved = JsonConfigFiles.readWithBackup(file, content -> {
+            State read = GSON.fromJson(content, State.class);
+            return read != null && read.counters != null ? read : null;
+        });
+        // Without a usable file or backup the new state gets new counter IDs.
+        state = saved != null ? saved : new State();
     }
 
     private void persist(Bucket bucket, int ticks, LeaderboardManager manager, String token) {
@@ -114,14 +104,7 @@ final class PlaytimeTracker {
         }
         counter.ticks += ticks;
         try {
-            Files.createDirectories(file.getParent());
-            Path temp = file.resolveSibling("playtime.json.tmp");
-            Files.writeString(temp, GSON.toJson(state));
-            try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            JsonConfigFiles.writeDurably(file, GSON.toJson(state));
         } catch (IOException e) {
             LOG.warning("Spielzeit konnte nicht gespeichert werden: " + e.getMessage());
             return;
