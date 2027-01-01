@@ -3,8 +3,6 @@ package net.felix.utilities.Town.recycler;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +17,7 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.felix.CCLiveUtilities;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
@@ -314,34 +313,20 @@ public final class RecyclerDecay {
 	}
 
 	private static void load() {
-		Path file = path();
-		if (!Files.exists(file)) {
-			return;
-		}
-		try {
-			Map<String, Double> read = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8),
-					new TypeToken<Map<String, Double>>() { }.getType());
-			if (read != null) {
-				synchronized (remaining) {
-					remaining.putAll(read);
-				}
+		Map<String, Double> read = JsonConfigFiles.readWithBackup(path(),
+				content -> GSON.fromJson(content, new TypeToken<Map<String, Double>>() { }.getType()));
+		if (read != null) {
+			synchronized (remaining) {
+				remaining.putAll(read);
 			}
-		} catch (Exception e) {
-			LOGGER.warn("[Recycler] Could not read {}: {}", FILE, e.getMessage());
 		}
 	}
 
 	private static void save() {
-		try {
-			Path file = path();
-			Files.createDirectories(file.getParent());
-			String json;
-			synchronized (remaining) {
-				json = GSON.toJson(new TreeMap<>(remaining));
-			}
-			Files.writeString(file, json, StandardCharsets.UTF_8);
-		} catch (Exception e) {
-			LOGGER.warn("[Recycler] Could not save {}: {}", FILE, e.getMessage());
+		String json;
+		synchronized (remaining) {
+			json = GSON.toJson(new TreeMap<>(remaining));
 		}
+		JsonConfigFiles.saveLater(path(), json);
 	}
 }
