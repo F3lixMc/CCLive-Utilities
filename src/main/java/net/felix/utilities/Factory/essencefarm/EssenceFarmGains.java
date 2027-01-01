@@ -4,12 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -19,6 +14,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.ToLongFunction;
 import net.felix.CCLiveUtilities;
+import net.felix.utilities.Other.util.JsonConfigFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -229,16 +225,14 @@ public final class EssenceFarmGains {
 
 	private Map<String, Entry> readFromDisk() {
 		Map<String, Entry> result = new LinkedHashMap<>();
-		if (file == null || !Files.exists(file)) {
+		if (file == null) {
 			return result;
 		}
-		try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			JsonElement parsed = JsonParser.parseReader(reader);
-			if (!parsed.isJsonObject()) {
-				LOGGER.warn("[EssenceFarm] Ignoring gains file with non-object root");
-				return result;
-			}
-			JsonObject root = parsed.getAsJsonObject();
+		JsonObject root = JsonConfigFiles.readObject(file);
+		if (root == null) {
+			return result;
+		}
+		try {
 			for (Map.Entry<String, JsonElement> item : root.entrySet()) {
 				Entry entry = parseEntry(item.getValue());
 				if (isValidEntry(item.getKey(), entry)) {
@@ -281,31 +275,10 @@ public final class EssenceFarmGains {
 		if (file == null) {
 			return;
 		}
-		Path temp = null;
 		try {
-			Path target = file.toAbsolutePath();
-			Path parent = target.getParent();
-			if (parent != null) {
-				Files.createDirectories(parent);
-			}
-			temp = Files.createTempFile(parent, target.getFileName() + "-", ".tmp");
-			Files.writeString(temp, GSON.toJson(root), StandardCharsets.UTF_8);
-			try {
-				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-			} catch (AtomicMoveNotSupportedException e) {
-				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-			}
-			temp = null;
+			JsonConfigFiles.writeDurably(file, GSON.toJson(root));
 		} catch (Exception e) {
 			LOGGER.warn("[EssenceFarm] Could not save gains: {}", e.getMessage());
-		} finally {
-			if (temp != null) {
-				try {
-					Files.deleteIfExists(temp);
-				} catch (Exception cleanupError) {
-					LOGGER.warn("[EssenceFarm] Could not delete temporary gains file: {}", cleanupError.getMessage());
-				}
-			}
 		}
 	}
 }
