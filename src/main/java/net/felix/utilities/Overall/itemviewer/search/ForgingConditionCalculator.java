@@ -1,6 +1,8 @@
 package net.felix.utilities.Overall.itemviewer.search;
 
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Overall.itemviewer.data.ItemCatalog;
+import net.felix.utilities.Overall.itemviewer.data.ItemData;
 import net.felix.utilities.Town.schmied.SchmiedTrackerUtility;
 
 /**
@@ -35,6 +37,12 @@ public final class ForgingConditionCalculator {
             }
         }
         return null;
+    }
+
+    /** True if the named item is known and its item score allows "Sternengeschmiedet". */
+    public static boolean canBeStarforged(String itemName) {
+        ItemData item = itemName == null ? null : ItemCatalog.findItemByNameFuzzy(itemName);
+        return item != null && TIERS[0].name.equals(resolveMaxForgingCondition(item.itemScore));
     }
 
     public static int getDisplayColorArgb(String forgingCondition) {

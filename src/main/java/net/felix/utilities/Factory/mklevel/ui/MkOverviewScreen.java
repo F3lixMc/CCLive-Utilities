@@ -1,15 +1,21 @@
 package net.felix.utilities.Factory.mklevel.ui;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
 import java.util.List;
 import net.felix.utilities.Factory.mklevel.data.MkLevelDatabase;
 import net.felix.utilities.Factory.mklevel.data.MkLevelState;
 import net.felix.utilities.Factory.mklevel.overlay.MkLevelOverlayRenderer;
 import net.felix.utilities.Factory.mklevel.overlay.MkLevelOverlayTab;
 import net.felix.utilities.Factory.mklevel.overlay.MkLevelRenderLine;
+import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiScrollArea;
+import net.felix.utilities.Overall.ui.UiSearchField;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -24,16 +30,18 @@ public final class MkOverviewScreen extends Screen {
     };
     private static final String[] TAB_LABELS = {"Einzelne", "Kombiniert", "Gesamt"};
 
+    private static final int PANEL_PREFERRED_WIDTH = 360;
+    private static final int PANEL_PREFERRED_HEIGHT = 420;
+    private static final int SEARCH_HEIGHT = 20;
+
     private static final int[] SAVED_SCROLL = new int[TABS.length];
     private static int savedTab;
-    private static final int SCROLLBAR_WIDTH = 6;
 
-    private EditBox search;
+    private final UiScrollArea scrollArea = new UiScrollArea();
+    private final List<UiButton> tabButtons = new ArrayList<>();
+    private UiSearchField search;
     private MkLevelOverlayTab tab = TABS[Math.floorMod(savedTab, TABS.length)];
-    private int scroll = SAVED_SCROLL[Math.floorMod(savedTab, TABS.length)];
     private String appliedSearch = "";
-    private boolean draggingScrollbar;
-    private int dragGrabOffset;
 
     public MkOverviewScreen() {
         super(Component.literal("Machtkristalle"));
@@ -41,99 +49,118 @@ public final class MkOverviewScreen extends Screen {
 
     @Override
     protected void init() {
+        super.init();
         MkLevelDatabase.loadMkLevelDatabase();
-        int panelX = panelX();
-        search = new EditBox(this.font, panelX + 8, panelY() + 28, panelWidth() - 16, 18, Component.literal("Suche"));
-        search.setHint(Component.empty());
-        search.setTextColor(0xFFFFFFFF);
+        clearWidgets();
+        tabButtons.clear();
+
+        int x = contentX();
+        int w = contentWidth();
+        int tabY = tabsY();
+        int tabW = Math.max(20, (w - UiTheme.GAP * (TABS.length - 1)) / TABS.length);
+        for (int index = 0; index < TABS.length; index++) {
+            int tabIndex = index;
+            int bx = x + index * (tabW + UiTheme.GAP);
+            int bw = index == TABS.length - 1 ? Math.max(20, w - (tabW + UiTheme.GAP) * index) : tabW;
+            UiButton.Variant variant = TABS[index] == tab ? UiButton.Variant.PRIMARY : UiButton.Variant.NORMAL;
+            UiButton tabBtn = new UiButton(bx, tabY, bw, UiTheme.BUTTON_HEIGHT,
+                Component.literal(TAB_LABELS[index]), variant, () -> selectTab(tabIndex));
+            tabButtons.add(tabBtn);
+            addRenderableWidget(tabBtn);
+        }
+
+        if (search == null) {
+            search = new UiSearchField(this.font, x, searchY(), w, SEARCH_HEIGHT, Component.literal("Suche"));
+            search.setPlaceholder("Suche");
+            search.setResponder(value -> rememberSearch());
+        } else {
+            search.setX(x);
+            search.setY(searchY());
+            search.setWidth(w);
+            search.setHeight(SEARCH_HEIGHT);
+        }
         addRenderableWidget(search);
+
+        scrollArea.setViewHeight(listHeight());
+        scrollArea.setContentHeight(lines().size() * lineHeight());
+        scrollArea.setScrollOffset(SAVED_SCROLL[tabIndex()]);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        int x = panelX();
-        int y = panelY();
-        int width = panelWidth();
-        graphics.fill(x, y, x + width, y + height, 0xC0101010);
-        graphics.outline(x, y, width, height, 0xFF555555);
+        UiPanel.drawBackdrop(graphics, this.width, this.height);
+        UiPanel.drawPanel(graphics, this.font, this.title.getString(), panelX(), panelY(), panelWidth(), panelHeight(), mouseX, mouseY);
+
         rememberSearch();
-        if (search != null) {
-            graphics.outline(search.getX() - 1, search.getY() - 1, search.getWidth() + 2, search.getHeight() + 2, 0xFFDDDDDD);
-            if (!search.isFocused() && search.getValue().isEmpty()) {
-                graphics.text(this.font, "Suche", search.getX() + 4, search.getY() + (search.getHeight() - 8) / 2, 0xFFFFFFFF, false);
-            }
-        }
-
-        int tabWidth = width / TABS.length;
-        for (int index = 0; index < TABS.length; index++) {
-            int tabX = x + index * tabWidth;
-            boolean active = TABS[index] == tab;
-            graphics.fill(tabX + 2, y + 4, tabX + tabWidth - 2, y + 22, active ? 0xFF3A5F3A : 0xFF2A2A2A);
-            String label = TAB_LABELS[index];
-            graphics.text(this.font, label, tabX + (tabWidth - this.font.width(label)) / 2, y + 8,
-                    active ? 0xFF55FFFF : 0xFFAAAAAA, false);
-        }
-
         List<MkLevelRenderLine> lines = lines();
-        ContentView view = contentView(lines.size());
-        int lineHeight = this.font.lineHeight + 2;
-        int textX = x + 10;
-        int textY = view.top;
-        for (int index = scroll; index < lines.size() && textY + this.font.lineHeight <= view.bottom; index++) {
+        int lineH = lineHeight();
+        int viewTop = listTop();
+        int viewH = listHeight();
+        int viewBottom = viewTop + viewH;
+        int x = contentX();
+        int w = contentWidth();
+        int rowW = Math.max(20, w - UiScrollArea.scrollbarWidth() - UiTheme.GAP);
+
+        scrollArea.setViewHeight(viewH);
+        scrollArea.setContentHeight(lines.size() * lineH);
+        scrollArea.setScrollOffset(scrollArea.getScrollOffset());
+        saveScroll();
+
+        graphics.enableScissor(x, viewTop, x + rowW, viewBottom);
+        int scroll = scrollArea.getScrollOffset();
+        for (int index = 0; index < lines.size(); index++) {
+            int textY = viewTop + index * lineH - scroll;
+            if (textY + lineH <= viewTop || textY >= viewBottom) {
+                continue;
+            }
             MkLevelRenderLine line = lines.get(index);
-            graphics.text(this.font, line.text, textX + line.xOffset, textY, line.color, false);
+            graphics.text(this.font, line.text, x + line.xOffset, textY, line.color, false);
             if (line.hasSecondPart && line.secondPartText != null) {
-                graphics.text(this.font, line.secondPartText, textX + line.secondPartXOffset, textY, line.secondPartColor, false);
+                graphics.text(this.font, line.secondPartText, x + line.secondPartXOffset, textY, line.secondPartColor, false);
             }
             if (line.hasThirdPart && line.thirdPartText != null) {
-                graphics.text(this.font, line.thirdPartText, textX + line.thirdPartXOffset, textY, line.thirdPartColor, false);
+                graphics.text(this.font, line.thirdPartText, x + line.thirdPartXOffset, textY, line.thirdPartColor, false);
             }
-            textY += lineHeight;
         }
-        drawScrollbar(graphics, view);
+        graphics.disableScissor();
+
+        scrollArea.drawScrollbar(graphics, x + w - UiScrollArea.scrollbarWidth(), viewTop, viewH);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
         double mouseX = event.x();
         double mouseY = event.y();
-        int x = panelX();
-        int y = panelY();
-        if (mouseX < x || mouseX > x + panelWidth() || mouseY < y || mouseY > y + panelHeight()) {
-            this.onClose();
+        int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0 && UiPanel.isCloseHovered(panelX(), panelY(), panelWidth(), mouseX, mouseY)) {
+            onClose();
             return true;
         }
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && beginScrollbarDrag(mouseX, mouseY)) {
+        if (!isInsidePanel(mouseX, mouseY)) {
+            onClose();
             return true;
+        }
+        if (button == 0) {
+            int trackX = contentX() + contentWidth() - UiScrollArea.scrollbarWidth();
+            if (scrollArea.mouseClicked(mouseX, mouseY, button, trackX, listTop(), listHeight())) {
+                if (search != null) {
+                    search.setFocused(false);
+                }
+                saveScroll();
+                return true;
+            }
         }
         boolean handled = super.mouseClicked(event, doubled);
         if (search != null && !search.isMouseOver(mouseX, mouseY)) {
             search.setFocused(false);
         }
-        if (handled) {
-            return true;
-        }
-        int tabWidth = panelWidth() / TABS.length;
-        if (mouseY >= y + 4 && mouseY <= y + 22) {
-            for (int index = 0; index < TABS.length; index++) {
-                int tabX = x + index * tabWidth;
-                if (mouseX >= tabX && mouseX < tabX + tabWidth) {
-                    saveScroll();
-                    tab = TABS[index];
-                    savedTab = index;
-                    scroll = SAVED_SCROLL[index];
-                    return true;
-                }
-            }
-        }
-        return false;
+        return handled;
     }
 
     @Override
-    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double deltaX, double deltaY) {
-        if (draggingScrollbar && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            applyDrag(event.y(), contentView(lines().size()));
+    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (scrollArea.mouseDragged(event.x(), event.y(), KeyBindingUtility.legacyMouseButton(event.button()), listTop(), listHeight())) {
             saveScroll();
             return true;
         }
@@ -141,9 +168,8 @@ public final class MkOverviewScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
-        if (draggingScrollbar && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            draggingScrollbar = false;
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (scrollArea.mouseReleased(KeyBindingUtility.legacyMouseButton(event.button()))) {
             saveScroll();
             return true;
         }
@@ -152,81 +178,37 @@ public final class MkOverviewScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        ContentView view = contentView(lines().size());
-        if (scrollY < 0) {
-            scroll = Math.min(view.maxScroll, scroll + 1);
-        } else if (scrollY > 0) {
-            scroll = Math.max(0, scroll - 1);
+        if (scrollArea.mouseScrolled(mouseX, mouseY, scrollY, contentX(), listTop(), contentWidth(), listHeight())) {
+            saveScroll();
+            return true;
         }
-        saveScroll();
-        return true;
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    private boolean beginScrollbarDrag(double mouseX, double mouseY) {
-        ContentView view = contentView(lines().size());
-        if (!view.canScroll() || mouseX < view.barX || mouseX > view.barX + SCROLLBAR_WIDTH
-                || mouseY < view.top || mouseY > view.bottom) {
-            return false;
-        }
-        int handleY = view.handleY(scroll);
-        int handleHeight = view.handleHeight();
-        if (search != null) {
-            search.setFocused(false);
-        }
-        if (mouseY >= handleY && mouseY < handleY + handleHeight) {
-            dragGrabOffset = (int) Math.round(mouseY - handleY);
-        } else {
-            dragGrabOffset = handleHeight / 2;
-            applyDrag(mouseY, view);
-        }
-        draggingScrollbar = true;
-        saveScroll();
-        return true;
-    }
-
-    private void applyDrag(double mouseY, ContentView view) {
-        int travel = Math.max(1, view.trackHeight() - view.handleHeight());
-        float progress = (float) (mouseY - view.top - dragGrabOffset) / travel;
-        progress = Math.max(0.0f, Math.min(1.0f, progress));
-        scroll = Math.round(progress * view.maxScroll);
-        scroll = Math.max(0, Math.min(scroll, view.maxScroll));
-    }
-
-    private void drawScrollbar(GuiGraphicsExtractor graphics, ContentView view) {
-        if (!view.canScroll()) {
+    private void selectTab(int index) {
+        if (index < 0 || index >= TABS.length) {
             return;
         }
-        int handleHeight = view.handleHeight();
-        int handleY = view.handleY(scroll);
-        graphics.fill(view.barX, view.top, view.barX + SCROLLBAR_WIDTH, view.bottom, 0xFF404040);
-        graphics.outline(view.barX, view.top, SCROLLBAR_WIDTH, view.trackHeight(), 0xFF808080);
-        int handleColor = draggingScrollbar ? 0xFF808080 : 0xFF606060;
-        graphics.fill(view.barX + 1, handleY, view.barX + SCROLLBAR_WIDTH - 1, handleY + handleHeight, handleColor);
-        graphics.outline(view.barX + 1, handleY, SCROLLBAR_WIDTH - 2, handleHeight, 0xFFC0C0C0);
-    }
-
-    private ContentView contentView(int lineCount) {
-        int top = panelY() + 52;
-        int bottom = panelY() + panelHeight() - 8;
-        int lineHeight = this.font.lineHeight + 2;
-        int visible = Math.max(1, (bottom - top) / lineHeight);
-        int maxScroll = Math.max(0, lineCount - visible);
-        if (scroll > maxScroll) {
-            scroll = maxScroll;
+        saveScroll();
+        tab = TABS[index];
+        savedTab = index;
+        scrollArea.setViewHeight(listHeight());
+        scrollArea.setContentHeight(lines().size() * lineHeight());
+        scrollArea.setScrollOffset(SAVED_SCROLL[index]);
+        for (int i = 0; i < tabButtons.size(); i++) {
+            tabButtons.get(i).setVariant(i == index ? UiButton.Variant.PRIMARY : UiButton.Variant.NORMAL);
         }
-        int barX = panelX() + panelWidth() - SCROLLBAR_WIDTH - 4;
-        return new ContentView(top, bottom, barX, visible, lineCount, maxScroll);
     }
 
     private void saveScroll() {
-        SAVED_SCROLL[tabIndex()] = scroll;
+        SAVED_SCROLL[tabIndex()] = scrollArea.getScrollOffset();
     }
 
     private void rememberSearch() {
         String value = search == null ? "" : search.getValue();
         if (!value.equals(appliedSearch)) {
             appliedSearch = value;
-            scroll = 0;
+            scrollArea.setScrollOffset(0);
             saveScroll();
         }
     }
@@ -258,41 +240,54 @@ public final class MkOverviewScreen extends Screen {
         }
     }
 
+    private int lineHeight() {
+        return this.font.lineHeight + 2;
+    }
+
+    private boolean isInsidePanel(double mouseX, double mouseY) {
+        int px = panelX();
+        int py = panelY();
+        return mouseX >= px && mouseX < px + panelWidth()
+            && mouseY >= py && mouseY < py + panelHeight();
+    }
+
     private int panelWidth() {
-        return Math.min(360, this.width - 40);
+        return UiPanel.fitSize(PANEL_PREFERRED_WIDTH, this.width);
     }
 
     private int panelHeight() {
-        return Math.min(420, this.height - 40);
+        return UiPanel.fitSize(PANEL_PREFERRED_HEIGHT, this.height);
     }
 
     private int panelX() {
-        return (this.width - panelWidth()) / 2;
+        return UiPanel.centeredOrigin(this.width, panelWidth());
     }
 
     private int panelY() {
-        return (this.height - panelHeight()) / 2;
+        return UiPanel.centeredOrigin(this.height, panelHeight());
     }
 
-    private record ContentView(int top, int bottom, int barX, int visible, int lineCount, int maxScroll) {
-        boolean canScroll() {
-            return maxScroll > 0 && trackHeight() > 0;
-        }
+    private int contentX() {
+        return panelX() + UiTheme.PADDING;
+    }
 
-        int trackHeight() {
-            return bottom - top;
-        }
+    private int contentWidth() {
+        return Math.max(20, panelWidth() - UiTheme.PADDING * 2);
+    }
 
-        int handleHeight() {
-            int height = Math.max(10, (int) (trackHeight() * (float) visible / Math.max(lineCount, 1)));
-            return Math.min(height, trackHeight());
-        }
+    private int tabsY() {
+        return panelY() + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+    }
 
-        int handleY(int scroll) {
-            int travel = Math.max(0, trackHeight() - handleHeight());
-            float progress = maxScroll > 0 ? (float) scroll / maxScroll : 0.0f;
-            progress = Math.max(0.0f, Math.min(1.0f, progress));
-            return top + Math.round(travel * progress);
-        }
+    private int searchY() {
+        return tabsY() + UiTheme.BUTTON_HEIGHT + UiTheme.GAP;
+    }
+
+    private int listTop() {
+        return searchY() + SEARCH_HEIGHT + UiTheme.GAP;
+    }
+
+    private int listHeight() {
+        return Math.max(0, panelY() + panelHeight() - UiTheme.PADDING - listTop());
     }
 }

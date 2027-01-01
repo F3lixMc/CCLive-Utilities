@@ -50,6 +50,19 @@ public class LeaderboardDraggableOverlay implements DraggableOverlay {
     }
 
     @Override
+    public float getScale() {
+        return LeaderboardInventoryOverlay.scale();
+    }
+
+    @Override
+    public void setScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return;
+        }
+        LeaderboardInventoryOverlay.applyScale(scale);
+    }
+
+    @Override
     public void renderInEditMode(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         if (!LeaderboardInventoryOverlay.hasAnchor()) {
             return;

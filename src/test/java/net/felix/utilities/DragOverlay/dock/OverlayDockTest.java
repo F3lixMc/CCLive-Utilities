@@ -205,6 +205,25 @@ class OverlayDockTest {
 		assertEquals(saved, links);
 	}
 
+	@Test
+	void dockingLinesUpWithNearCornersOnly() {
+		OverlayDockRect anchor = new OverlayDockRect(100, 100, 80, 40);
+		assertSnap(new OverlayDockRect(105, 143, 60, 20), anchor, OverlayDockSide.BOTTOM, 100, 140);
+		assertSnap(new OverlayDockRect(124, 143, 60, 20), anchor, OverlayDockSide.BOTTOM, 120, 140);
+		assertSnap(new OverlayDockRect(110, 143, 60, 20), anchor, OverlayDockSide.BOTTOM, 110, 140);
+	}
+
+	@Test
+	void cornerOccupiedByAnotherWidgetKeepsTheFreePosition() {
+		OverlayDockRect anchor = new OverlayDockRect(100, 100, 80, 40);
+		OverlayDockRect blocker = new OverlayDockRect(85, 141, 16, 20);
+		OverlayDockSnap.Candidate candidate = snap(new OverlayDockRect(104, 141, 60, 20), List.of(
+				new OverlayDockSnap.Participant("mining", anchor),
+				new OverlayDockSnap.Participant("other", blocker)), true);
+		assertEquals(OverlayDockSide.BOTTOM, candidate.side());
+		assertEquals(104, candidate.snappedX());
+	}
+
 	private static void assertSnap(
 			OverlayDockRect dragged,
 			OverlayDockRect anchor,

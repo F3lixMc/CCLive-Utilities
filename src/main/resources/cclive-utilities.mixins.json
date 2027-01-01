@@ -5,6 +5,10 @@
 	"mixins": [
 		"BossBarMixin",
 		"HandledScreenMixin",
+		"EquipmentLayerRendererMixin",
+		"GuiRendererMixin",
+		"ItemModelResolverMixin",
+		"ItemStackRenderStateMixin",
 		"MouseScrollMixin",
 		"SearchBarMixin",
 		"SearchBarInputMixin",
@@ -21,6 +25,7 @@
 		"PlayerNametagIconMixin",
 		"PlayerTextDisplayIconMixin",
 		"DrawContextMixin",
+		"ClientTextTooltipAccess",
 		"GuiRendererScissorMixin",
 		"ScreenMixin",
 		"ViewerSearchKeyboardMixin",
@@ -29,7 +34,14 @@
 		"HelpOverlayScreenMixin",
 		"InGameHudHelpOverlayMixin",
 		"InGameHudScoreboardMixin",
-		"MouseClickMixin"
+		"MouseClickMixin",
+		"StarforgedSlotClickMixin",
+		"StarforgedMouseInputMixin",
+		"StarforgedKeyboardInputMixin",
+		"PauseScreenMixin",
+		"ClientLevelMixin",
+		"CombatPacketMixin",
+		"CombatParticleMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

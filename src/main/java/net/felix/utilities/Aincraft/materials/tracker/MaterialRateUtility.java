@@ -187,6 +187,25 @@ public final class MaterialRateUtility {
         return session != null ? session.perMinute : 0.0;
     }
 
+    public record MaterialSessionSnapshot(String name, int initialCount, int currentCount, double perMinute, long sessionStartMs) {
+        public int gained() {
+            return Math.max(0, currentCount - initialCount);
+        }
+    }
+
+    public static java.util.List<MaterialSessionSnapshot> getSessionSnapshots() {
+        java.util.List<MaterialSessionSnapshot> out = new java.util.ArrayList<>(sessions.size());
+        for (MaterialSession session : sessions.values()) {
+            out.add(new MaterialSessionSnapshot(
+                    session.cleanName,
+                    session.initialCount,
+                    session.currentCount,
+                    session.perMinute,
+                    session.sessionStartMs));
+        }
+        return out;
+    }
+
     private static MaterialSession findSessionForScoreboardLine(Component lineText, int sortedMaterialIndex) {
         String clean = cleanDisplayText(lineText.getString());
         if (!isScoreboardMaterialLine(clean)) {

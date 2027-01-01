@@ -3,21 +3,11 @@ package net.felix.utilities.Factory.mklevel;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.felix.CCLiveUtilitiesConfig;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 
-/**
- * Grüner Rahmen um Machtkristalle in „Machtkristalle Verbessern“,
- * wenn XP-Fortschritt, Coins, jede Essenz und die XP-Kosten erfüllt sind.
- * Dieselbe Taste wie die Schmiedezustands-Rahmen blendet ihn aus.
- */
-public final class MkUpgradeFrames {
+/** Reads from a crystal's lore in "Machtkristalle Verbessern" whether it can be upgraded. */
+public final class MkUpgradeCosts {
 
-    private static final int SLOT_SIZE = 16;
     private static final Pattern PROGRESS = Pattern.compile(
             "(?i)^.*?(\\d[\\d.,]*)\\s*/\\s*(\\d[\\d.,]*)\\s+XP\\s*\\[[^\\]]+\\]\\s*$");
     private static final Pattern COINS = Pattern.compile(
@@ -27,36 +17,14 @@ public final class MkUpgradeFrames {
     private static final Pattern XP_COST = Pattern.compile(
             "(?i).*\\bXP\\s*:\\s*\\(\\s*(\\d[\\d.,]*)\\s*/\\s*(\\d[\\d.,]*)\\s*\\).*");
 
-    private MkUpgradeFrames() {
-    }
-
-    public static void render(GuiGraphicsExtractor context, AbstractContainerScreen<?> screen, int screenX, int screenY) {
-        if (context == null || screen == null || screen.getMenu() == null || screen.getTitle() == null) {
-            return;
-        }
-        if (!net.felix.utilities.Town.schmied.SchmiedTrackerUtility.areStateFramesVisible()) {
-            return;
-        }
-        String title = net.felix.utilities.Aincraft.information.tooltip.TooltipTextCleaner
-                .getPlainTextFromText(screen.getTitle());
-        if (title == null || !title.contains("Machtkristalle Verbessern")) {
-            return;
-        }
-        boolean background = CCLiveUtilitiesConfig.HANDLER.instance().schmiedTrackerItemDisplayMode
-                == net.felix.utilities.Town.schmied.SchmiedItemDisplayMode.BACKGROUND;
-        int color = CCLiveUtilitiesConfig.HANDLER.instance().titangeschmiedetColor.getRGB();
-        for (Slot slot : screen.getMenu().slots) {
-            if (slot.hasItem() && costsFulfilled(tooltipOf(slot.getItem()))) {
-                drawFrame(context, screenX + slot.x, screenY + slot.y, color, background);
-            }
-        }
+    private MkUpgradeCosts() {
     }
 
     /**
      * Erfüllt, wenn jede vorhandene Zielmenge erreicht ist:
      * XP-Fortschritt, Coins, jede Essenz und die XP-Kosten. Aktuell zählt ab dem Ziel.
      */
-    static boolean costsFulfilled(List<Component> tooltip) {
+    public static boolean costsFulfilled(List<Component> tooltip) {
         if (tooltip == null || tooltip.isEmpty()) {
             return false;
         }
@@ -130,28 +98,5 @@ public final class MkUpgradeFrames {
         return line.replaceAll("§[0-9a-fk-or]", "")
                 .replaceAll("[\\u3400-\\u4DBF]", "")
                 .trim();
-    }
-
-    /** Dieselbe Geometrie wie die Schmiedegrad-Rahmen. */
-    private static void drawFrame(GuiGraphicsExtractor context, int x, int y, int color, boolean background) {
-        if (background) {
-            int backgroundColor = (color & 0x00FFFFFF) | 0x80000000;
-            context.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, backgroundColor);
-            return;
-        }
-        context.fill(x - 1, y - 1, x + SLOT_SIZE + 1, y, color);
-        context.fill(x - 1, y + SLOT_SIZE, x + SLOT_SIZE + 1, y + SLOT_SIZE + 1, color);
-        context.fill(x - 1, y - 1, x, y + SLOT_SIZE + 1, color);
-        context.fill(x + SLOT_SIZE, y - 1, x + SLOT_SIZE + 1, y + SLOT_SIZE + 1, color);
-    }
-
-    private static List<Component> tooltipOf(ItemStack stack) {
-        java.util.ArrayList<Component> tooltip = new java.util.ArrayList<>();
-        tooltip.add(stack.getHoverName());
-        var lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
-        if (lore != null) {
-            tooltip.addAll(lore.lines());
-        }
-        return tooltip;
     }
 }

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.felix.CCLiveUtilitiesConfig;
+import net.felix.utilities.Overall.ui.UiConfigScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -35,14 +36,14 @@ public final class TrackerColorScreen {
                     .controller(ColorControllerBuilder::create)
                     .build());
         }
-        return YetAnotherConfigLib.createBuilder()
+        YetAnotherConfigLib lib = YetAnotherConfigLib.createBuilder()
                 .title(Component.literal(title))
                 .category(ConfigCategory.createBuilder()
                         .name(Component.literal("Farben"))
                         .group(group.build())
                         .build())
                 .save(CCLiveUtilitiesConfig.HANDLER::save)
-                .build()
-                .generateScreen(parent);
+                .build();
+        return UiConfigScreen.createOrFallback(lib, parent);
     }
 }

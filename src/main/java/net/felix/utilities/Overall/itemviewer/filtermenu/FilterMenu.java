@@ -6,7 +6,12 @@ import net.minecraft.client.Minecraft;
 
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterCatalog.rebuildGroups;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.focusedInputKey;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.mainScroll;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.openPickerKey;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownH;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownW;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownX;
+import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.pickerDropdownY;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.scrollOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.scrollbarDragOffset;
 import static net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenuState.scrollbarDragging;
@@ -36,6 +41,11 @@ public final class FilterMenu {
         if (!open) {
             return false;
         }
+        if (openPickerKey != null
+                && mouseX >= pickerDropdownX && mouseX < pickerDropdownX + pickerDropdownW
+                && mouseY >= pickerDropdownY && mouseY < pickerDropdownY + pickerDropdownH) {
+            return true;
+        }
         Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return false;
@@ -53,6 +63,10 @@ public final class FilterMenu {
         restoreSelectionDrafts();
         open = true;
         scrollOffset = 0;
+        mainScroll.setScrollOffset(0);
+        mainScroll.mouseReleased(0);
+        scrollbarDragging = false;
+        scrollbarDragOffset = 0;
         focusedInputKey = null;
         openPickerKey = null;
         resetPickerScrollbarState();
@@ -65,6 +79,8 @@ public final class FilterMenu {
         }
         open = false;
         scrollOffset = 0;
+        mainScroll.setScrollOffset(0);
+        mainScroll.mouseReleased(0);
         scrollbarDragging = false;
         scrollbarDragOffset = 0;
         focusedInputKey = null;

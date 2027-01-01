@@ -1,6 +1,7 @@
 package net.felix.mixin;
 
 import net.felix.utilities.Other.glyphs.ZeichenUtility;
+import net.felix.utilities.Overall.smithingaura.SmithingAura;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -21,6 +22,7 @@ public abstract class HandledScreenMixin {
     @Shadow protected int topPos;
     @Shadow protected int imageWidth;
     @Shadow protected int imageHeight;
+    @Shadow protected Slot hoveredSlot;
     
     /**
      * Injects at the very end of the render method to ensure our overlays are drawn last
@@ -38,6 +40,14 @@ public abstract class HandledScreenMixin {
         net.felix.Community.leaderboards.panel.LeaderboardInventoryOverlay.render(
             context, mouseX, mouseY, leftPos, topPos, imageHeight);
         context.nextStratum();
+    }
+
+    /** The survival inventory is skipped in onRender, its hovered slot is still needed for tooltips. */
+    @Inject(method = "extractContents", at = @At("TAIL"))
+    private void cclive$trackInventorySlot(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if ((Object) this instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen screen) {
+            net.felix.utilities.Overall.itemviewer.ui.ViewerState.updateHoveredSlot(screen, this.hoveredSlot);
+        }
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
@@ -81,7 +91,6 @@ public abstract class HandledScreenMixin {
         if (isSmithingInventory()) {
             renderSmithingFrames(context);
         }
-        renderMkUpgradeFrames(context);
         
         // Render the Hide Uncraftable button ONLY in blueprint inventories
         if (isBlueprintInventory()) {
@@ -195,6 +204,38 @@ public abstract class HandledScreenMixin {
         }
     }
     
+    @Inject(method = "extractSlots", at = @At("HEAD"))
+    private void cclive$smithingAuraBack(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        if (!cclive$slotsHidden()) {
+            SmithingAura.drawSlotsBack(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+            net.felix.utilities.Overall.pricklets.PrickletDisplay.drawSlotsBack(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+        }
+    }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void cclive$smithingAuraFront(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        if (!cclive$slotsHidden()) {
+            SmithingAura.drawSlotsFront(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+            net.felix.utilities.Overall.pricklets.PrickletDisplay.drawSlotsFront(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().slots);
+        }
+    }
+
+    @Inject(method = "extractCarriedItem", at = @At("HEAD"))
+    private void cclive$smithingAuraCarriedBack(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        SmithingAura.drawCarried(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().getCarried(), mouseX, mouseY, false);
+    }
+
+    @Inject(method = "extractCarriedItem", at = @At("TAIL"))
+    private void cclive$smithingAuraCarriedFront(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        SmithingAura.drawCarried(context, ((AbstractContainerScreen<?>) (Object) this).getMenu().getCarried(), mouseX, mouseY, true);
+    }
+
+    /** Same condition as {@link #blockSlotRenderingInInventoryScreen}. */
+    private boolean cclive$slotsHidden() {
+        return (Object) this instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
+                && net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls.isOverlayOpen();
+    }
+
     /**
      * Blockiert das Rendern der Items in InventoryScreen, wenn das Hilfe-Overlay offen ist
      * Injiziert in die drawSlot-Methode, um das Rendern der Items zu blockieren
@@ -207,6 +248,11 @@ public abstract class HandledScreenMixin {
             net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls.isOverlayOpen()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "extractSlots", at = @At("TAIL"))
+    private void cclive$drawItemMarkers(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+        net.felix.utilities.Overall.ItemMarkers.draw(context, (AbstractContainerScreen<?>) (Object) this);
     }
     
     
@@ -565,6 +611,11 @@ public abstract class HandledScreenMixin {
                 // System.out.println("[ClipboardPin-DEBUG] 📍 Slot-Tracking: Slot gefunden (Index: " + hoveredSlot.id + ", Maus: " + mouseX + "," + mouseY + ", Screen: " + x + "," + y + ")");
             }
             
+            // Between two slots the vanilla hover area is 1 pixel larger and the tooltip stays visible
+            if (hoveredSlot == null) {
+                hoveredSlot = this.hoveredSlot;
+            }
+
             // Update hovered slot in ItemViewerUtility
             net.felix.utilities.Overall.itemviewer.ui.ViewerState.updateHoveredSlot(screen, hoveredSlot);
         } catch (Exception e) {
@@ -703,16 +754,6 @@ public abstract class HandledScreenMixin {
         }
     }
     
-    /** Gleicher 1px-Rahmen wie die Schmiedegrade, in der Farbe von Titangeschmiedet. */
-    private void renderMkUpgradeFrames(GuiGraphicsExtractor context) {
-        try {
-            AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
-            net.felix.utilities.Factory.mklevel.MkUpgradeFrames.render(context, screen, leftPos, topPos);
-        } catch (Exception e) {
-            // Ignore rendering errors
-        }
-    }
-
     /**
      * Checks if the current screen is a smithing-related inventory that should show colored frames
      */

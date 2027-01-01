@@ -1,6 +1,8 @@
 package net.felix.utilities.Overall.itemviewer.search;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -83,24 +85,13 @@ public class ItemSearchParser {
         }
 
         // Normale Suche ohne Komma
-        String remaining = searchText.trim();
-        remaining = parseFloorComparisons(remaining, query);
-        // Aspekt-Suche MUSS VOR STAT_PATTERN geparst werden
-        remaining = parseAspectAtSearch(remaining, query);
-        remaining = parseStatFilters(remaining, query);
-        remaining = parseTags(remaining, query);
-        remaining = parseFloorExactSearch(remaining, query);
-        remaining = parseModifierFilters(remaining, query);
-        remaining = parseCostFilters(remaining, query);
-        remaining = parseAspectKeyword(remaining, query);
-
-        query.nameSearch = remaining;
-        return query;
+        return parseSingleQuery(searchText.trim());
     }
 
     /** Fügt die Ergebnisse eines Teils einer kommagetrennten Suche in die Gesamtsuche ein. */
     private static void mergePartQuery(SearchQuery query, SearchQuery partQuery) {
         query.tags.addAll(partQuery.tags);
+        query.tagAlternatives.addAll(partQuery.tagAlternatives);
         query.statFilters.addAll(partQuery.statFilters);
         query.modifierFilters.addAll(partQuery.modifierFilters);
         query.costFilters.addAll(partQuery.costFilters);
@@ -132,6 +123,10 @@ public class ItemSearchParser {
         }
 
         String remaining = searchText.trim();
+        if (remaining.startsWith("#") && (remaining.indexOf('|') >= 0 || remaining.indexOf('&') >= 0)) {
+            parseTagExpressionPart(remaining, query);
+            return query;
+        }
         remaining = parseFloorComparisons(remaining, query);
         // Stat-Filter mit Operator und Wert vor der Aspekt-Suche
         remaining = parseStatFilters(remaining, query);
@@ -219,6 +214,39 @@ public class ItemSearchParser {
             }
         }
         return remaining;
+    }
+
+    /**
+     * Parses a #-prefixed part containing '|' (OR) and/or '&' (AND) tag expressions.
+     */
+    private static void parseTagExpressionPart(String text, SearchQuery query) {
+        List<List<String>> alternatives = new ArrayList<>();
+        String[] rawAlternatives = text.split("\\|", -1);
+        for (String rawAlt : rawAlternatives) {
+            String trimmedAlt = rawAlt.trim();
+            if (trimmedAlt.isEmpty()) {
+                continue;
+            }
+            List<String> conjTags = new ArrayList<>();
+            String[] rawTerms = trimmedAlt.split("&", -1);
+            for (String rawTerm : rawTerms) {
+                Matcher matcher = TAG_PATTERN.matcher(rawTerm.trim());
+                while (matcher.find()) {
+                    String tag = matcher.group(1).toLowerCase(Locale.ROOT);
+                    if (!tag.isEmpty()) {
+                        conjTags.add(SearchSuggestions.normalizeSearchTag(tag));
+                    }
+                }
+            }
+            if (!conjTags.isEmpty()) {
+                alternatives.add(conjTags);
+            }
+        }
+        if (alternatives.size() > 1) {
+            query.tagAlternatives.add(alternatives);
+        } else if (alternatives.size() == 1) {
+            query.tags.addAll(alternatives.get(0));
+        }
     }
 
     /**

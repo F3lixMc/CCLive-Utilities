@@ -69,6 +69,19 @@ public class DrawContextMixin {
         net.felix.utilities.Overall.itemviewer.tooltip.ItemTooltipPresenter.render((GuiGraphicsExtractor) (Object) this);
     }
 
+    /** Every tooltip ends up here, so the modern design replaces the vanilla drawing at this point. */
+    @Inject(method = "tooltip", at = @At("HEAD"), cancellable = true)
+    private void cclive$drawModernTooltip(
+        Font font, List<net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent> components, int x, int y,
+        net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner positioner,
+        net.minecraft.resources.Identifier style, boolean extraSpace, CallbackInfo ci
+    ) {
+        if (net.felix.utilities.Overall.tooltip.ModernTooltip.draw(
+                (GuiGraphicsExtractor) (Object) this, font, components, x, y, positioner)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "setComponentTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Ljava/util/List;II)V", at = @At("HEAD"), cancellable = true)
     private void blockItemTooltipsWhenHelpOverlayOpen(Font textRenderer, List<Component> lines, int x, int y, CallbackInfo ci) {
         // Blockiere nur wenn Hilfe-Overlay offen ist

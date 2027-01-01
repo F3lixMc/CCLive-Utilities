@@ -3,6 +3,8 @@ package net.felix.utilities.DragOverlay.editor;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.felix.CCLiveUtilitiesConfig;
 import net.felix.utilities.Overall.language.ModTexts;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -11,11 +13,10 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /**
- * F6-Regler mit gelbem Rahmen. Linksklick ist in 26.3 die Taste 1.
+ * F6-Regler im UI-Kit-Stil. Linksklick ist in 26.3 die Taste 1.
  */
 public final class F6TransparencySlider extends AbstractWidget {
 
-    private static final int FRAME = 0xFFFFFF00;
     private boolean dragging;
 
     public F6TransparencySlider(int x, int y, int width, int height) {
@@ -75,25 +76,34 @@ public final class F6TransparencySlider extends AbstractWidget {
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        graphics.outline(getX(), getY(), getWidth(), getHeight(), FRAME);
+        int x = getX();
+        int y = getY();
+        int w = getWidth();
+        int h = getHeight();
+        graphics.fill(x, y, x + w, y + h, UiTheme.PANEL);
+        UiPanel.drawBorder(graphics, x, y, w, h, isFocused() ? UiTheme.ACCENT : UiTheme.BORDER);
         Minecraft client = Minecraft.getInstance();
         if (client == null) {
             return;
         }
         int percent = currentPercent();
-        graphics.text(client.font, ModTexts.get("cclive.f6.transparency"), getX() + 4, getY() + 3, 0xFFFFFFFF, true);
-        int trackLeft = getX() + 4;
-        int trackRight = getX() + getWidth() - 32;
-        int trackY = getY() + getHeight() - 7;
-        graphics.fill(trackLeft, trackY - 1, Math.max(trackLeft + 8, trackRight), trackY + 1, 0xFF8A8A8A);
+        graphics.text(client.font, ModTexts.get("cclive.f6.transparency"), x + 4, y + 3, UiTheme.TEXT, false);
+        int trackLeft = x + 4;
+        int trackRight = x + w - 32;
+        int trackY = y + h - 7;
+        int trackEnd = Math.max(trackLeft + 8, trackRight);
+        graphics.fill(trackLeft, trackY - 1, trackEnd, trackY + 1, UiTheme.SURFACE_HOVER);
         int span = Math.max(1, trackRight - trackLeft - 4);
         int handleX = trackLeft + (int) Math.round(percent / 100.0 * span);
-        graphics.fill(handleX, trackY - 5, handleX + 4, trackY + 5, 0xFFFFFFFF);
-        graphics.text(client.font, percent + "%", trackRight + 4, trackY - 4, 0xFFFFFFFF, true);
+        graphics.fill(trackLeft, trackY - 1, Math.min(trackEnd, handleX + 2), trackY + 1, UiTheme.ACCENT);
+        int handleColor = (dragging || isHoveredOrFocused()) ? UiTheme.ACCENT_HOVER : UiTheme.TEXT;
+        graphics.fill(handleX, trackY - 5, handleX + 4, trackY + 5, handleColor);
+        graphics.text(client.font, percent + "%", trackRight + 4, trackY - 4, UiTheme.TEXT_MUTED, false);
     }
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {
+        this.defaultButtonNarrationText(output);
     }
 
     private void apply(double mouseX) {

@@ -4,9 +4,11 @@ import java.time.Duration;
 import net.felix.CCLiveUtilities;
 import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
 import net.felix.utilities.Overall.eventsound.sound.EventSoundPlayer;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -21,17 +23,16 @@ final class EventSoundUi {
     private EventSoundUi() {
     }
 
-    static int fit(int available, int preferred, int margin) {
-        return Math.min(preferred, Math.max(0, available - margin));
+    static UiButton button(String label, Runnable onPress, int x, int y, int width, int height) {
+        return button(label, UiButton.Variant.NORMAL, onPress, x, y, width, height, null);
     }
 
-    static Button button(String label, Button.OnPress onPress, int x, int y, int width, int height) {
-        return button(label, onPress, x, y, width, height, null);
+    static UiButton button(String label, Runnable onPress, int x, int y, int width, int height, String tooltip) {
+        return button(label, UiButton.Variant.NORMAL, onPress, x, y, width, height, tooltip);
     }
 
-    static Button button(String label, Button.OnPress onPress, int x, int y, int width, int height, String tooltip) {
-        Button button = Button.builder(Component.literal(label), onPress).bounds(x, y, width, height).build();
-        button.setOverrideRenderHighlightedSprite(button::isHovered);
+    static UiButton button(String label, UiButton.Variant variant, Runnable onPress, int x, int y, int width, int height, String tooltip) {
+        UiButton button = new UiButton(x, y, width, height, Component.literal(label), variant, onPress);
         if (tooltip != null && !tooltip.isBlank()) {
             button.setTooltip(Tooltip.create(Component.literal(tooltip)));
             button.setTooltipDelay(Duration.ZERO);
@@ -39,8 +40,8 @@ final class EventSoundUi {
         return button;
     }
 
-    static Button stopButton(int x, int y) {
-        return button("Stop", ignored -> EventSoundPlayer.stopAll(), x, y, 56, 20, "Stoppt alle gerade laufenden Event-Sounds");
+    static UiButton stopButton(int x, int y) {
+        return button("Stop", UiButton.Variant.NORMAL, EventSoundPlayer::stopAll, x, y, 56, UiTheme.BUTTON_HEIGHT, "Stoppt alle gerade laufenden Event-Sounds");
     }
 
     static void hoverTip(GuiGraphicsExtractor context, Font font, String text, int mouseX, int mouseY) {
@@ -64,20 +65,17 @@ final class EventSoundUi {
         try {
             context.blit(RenderPipelines.GUI_TEXTURED, GEAR, x, y, 0.0f, 0.0f, size, size, size, size);
         } catch (RuntimeException ignored) {
-            context.fill(x + 2, y + 2, x + size - 2, y + size - 2, 0xFFFFFFFF);
+            context.fill(x + 2, y + 2, x + size - 2, y + size - 2, UiTheme.TEXT);
         }
     }
 
     static void dim(GuiGraphicsExtractor context, int width, int height) {
-        context.fill(0, 0, width, height, 0xC0101010);
+        UiPanel.drawBackdrop(context, width, height);
     }
 
-    static void panel(GuiGraphicsExtractor context, int x, int y, int width, int height) {
-        context.fill(x, y, x + width, y + height, 0xF0121820);
-        context.fill(x, y, x + width, y + 2, 0xFFFFAA00);
-        context.fill(x, y + height - 1, x + width, y + height, 0xFF808080);
-        context.fill(x, y, x + 1, y + height, 0xFF808080);
-        context.fill(x + width - 1, y, x + width, y + height, 0xFF808080);
+    static void surfaceBox(GuiGraphicsExtractor context, int x, int y, int width, int height) {
+        context.fill(x, y, x + width, y + height, UiTheme.PANEL);
+        UiPanel.drawBorder(context, x, y, width, height, UiTheme.BORDER);
     }
 
     static void text(GuiGraphicsExtractor context, Font font, String value, int x, int y, int color) {
@@ -96,42 +94,16 @@ final class EventSoundUi {
         return font.plainSubstrByWidth(value, Math.max(0, width - font.width(ellipsis))) + ellipsis;
     }
 
-    static void scrollbar(GuiGraphicsExtractor context, int x, int y, int height, int content, int scroll) {
-        int range = content - height;
-        if (range <= 0 || height <= 0) {
-            return;
-        }
-        int thumb = Math.min(height, Math.max(12, height * height / content));
-        int thumbY = y + (int) ((long) (height - thumb) * Math.max(0, Math.min(scroll, range)) / range);
-        context.fill(x, y, x + 4, y + height, 0xFF1A2330);
-        context.fill(x, thumbY, x + 4, thumbY + thumb, 0xFFFFAA00);
-    }
-
-    static int scrollFromMouse(double mouseY, int y, int height, int content) {
-        int range = content - height;
-        if (range <= 0 || height <= 0) {
-            return 0;
-        }
-        int thumb = Math.min(height, Math.max(12, height * height / content));
-        int travel = Math.max(1, height - thumb);
-        double ratio = (mouseY - y - thumb / 2.0) / travel;
-        ratio = Math.max(0.0, Math.min(1.0, ratio));
-        return (int) Math.round(ratio * range);
-    }
-
     static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
         return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
     }
 
     static void drawBlueprintMessage(GuiGraphicsExtractor context, Font font, int x, int y, int width, String name, int nameColor) {
-        context.fill(x, y, x + width, y + 22, 0xFF0E141C);
-        context.fill(x, y, x + width, y + 1, 0xFF3DDCFF);
-        context.fill(x, y + 21, x + width, y + 22, 0xFF3DDCFF);
-        context.fill(x, y, x + 1, y + 22, 0xFF3DDCFF);
-        context.fill(x + width - 1, y, x + width, y + 22, 0xFF3DDCFF);
+        context.fill(x, y, x + width, y + 22, UiTheme.SURFACE);
+        UiPanel.drawBorder(context, x, y, width, 22, UiTheme.BORDER);
         boolean empty = name == null || name.isBlank();
         String shownName = empty ? "<Name>" : name;
-        int color = empty ? 0xFF8A97A6 : nameColor;
+        int color = empty ? UiTheme.TEXT_MUTED : nameColor;
         int fixed = font.width("[Legend] Du erhältst  - [Bauplan]");
         String shown = trim(font, shownName, Math.max(8, width - 16 - fixed));
         int textX = x + 8;

@@ -819,6 +819,18 @@ public class KillsUtility {
 	public static boolean hasKills() {
 		return newKills > 0 || currentKills > 0;
 	}
+
+	public static long getSessionStartTime() {
+		return sessionStartTime;
+	}
+
+	public static int getKillsUntilNextLevel() {
+		return killsUntilNextLevel;
+	}
+
+	public static boolean isTrackingKills() {
+		return isTrackingKills;
+	}
 	
 	/**
 	 * Get current overlay width based on actual text content

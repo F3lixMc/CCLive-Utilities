@@ -49,11 +49,6 @@ public class SchmiedTrackerUtility {
 	
 	// Frame Toggle State
 	private static boolean framesVisible = true; // Standardmäßig sichtbar
-
-	/** Schmiedezustände und erfüllte Machtkristall-Kosten. */
-	public static boolean areStateFramesVisible() {
-		return framesVisible;
-	}
 	private static KeyMapping toggleFramesKeyMapping;
 	private static boolean framesKeyMigrationChecked;
 
@@ -850,6 +845,11 @@ public class SchmiedTrackerUtility {
 			return;
 		}
 		
+		// The smithing aura already decorates these slots
+		if (net.felix.utilities.Overall.smithingaura.SmithingAura.isEnabled()) {
+			return;
+		}
+
 		// Prüfe ob Rahmen sichtbar sein sollen (kann per Hotkey getoggelt werden)
 		if (!framesVisible) {
 			return;

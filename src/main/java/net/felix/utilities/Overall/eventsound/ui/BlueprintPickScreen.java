@@ -1,14 +1,14 @@
 package net.felix.utilities.Overall.eventsound.ui;
 
-import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
-import net.felix.utilities.Overall.eventsound.chat.EventSoundMatcher;
-import net.felix.utilities.Overall.eventsound.data.EventSoundRule;
-import net.felix.utilities.Overall.eventsound.config.EventSoundStore;
 import net.felix.utilities.Other.keybinding.KeyBindingUtility;
+import net.felix.utilities.Overall.eventsound.chat.EventSoundMatcher;
+import net.felix.utilities.Overall.eventsound.config.EventSoundStore;
+import net.felix.utilities.Overall.eventsound.data.EventSoundKind;
+import net.felix.utilities.Overall.eventsound.data.EventSoundRule;
 import net.felix.utilities.Overall.itemviewer.data.ItemCatalog;
 import net.felix.utilities.Overall.itemviewer.data.ItemData;
-import net.felix.utilities.Overall.itemviewer.tooltip.TooltipColors;
 import net.felix.utilities.Overall.itemviewer.filtermenu.FilterMenu;
+import net.felix.utilities.Overall.itemviewer.tooltip.TooltipColors;
 import net.felix.utilities.Overall.itemviewer.ui.FilterOverlayControls;
 import net.felix.utilities.Overall.itemviewer.ui.HelpOverlay;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerInputHandler;
@@ -16,6 +16,9 @@ import net.felix.utilities.Overall.itemviewer.ui.ViewerLayout;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerPosition;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerRenderer;
 import net.felix.utilities.Overall.itemviewer.ui.ViewerState;
+import net.felix.utilities.Overall.ui.UiButton;
+import net.felix.utilities.Overall.ui.UiPanel;
+import net.felix.utilities.Overall.ui.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -30,7 +33,7 @@ public final class BlueprintPickScreen extends Screen {
     private final Screen backScreen;
     private final EventSoundRule editing;
     private String selectedName = "";
-    private int selectedColor = 0xFF8A97A6;
+    private int selectedColor = UiTheme.TEXT_MUTED;
     private String status = "";
 
     public BlueprintPickScreen(Screen listScreen, Screen backScreen) {
@@ -46,6 +49,8 @@ public final class BlueprintPickScreen extends Screen {
 
     @Override
     protected void init() {
+        super.init();
+        clearWidgets();
         if (selectedName.isEmpty() && editing != null && editing.target != null && !editing.target.isBlank()) {
             ItemData known = ItemCatalog.findItemByName(editing.target);
             if (known != null && "blueprints".equals(known.category)) {
@@ -56,21 +61,30 @@ public final class BlueprintPickScreen extends Screen {
         }
         BlueprintSoundPick.start(this::choose);
         int[] card = cardBounds();
-        int buttonW = Math.max(1, Math.min(80, (card[2] - 26) / 2));
-        addRenderableWidget(EventSoundUi.button("Speichern", button -> save(), card[0] + 10, card[1] + card[3] - 28, buttonW, 20));
-        addRenderableWidget(EventSoundUi.button("Zurück", button -> onClose(), card[0] + 16 + buttonW, card[1] + card[3] - 28, buttonW, 20));
+        int inner = Math.max(20, card[2] - UiTheme.PADDING * 2);
+        int buttonW = Math.max(1, Math.min(90, (inner - UiTheme.GAP) / 2));
+        int buttonY = card[1] + card[3] - UiTheme.PADDING - UiTheme.BUTTON_HEIGHT;
+        addRenderableWidget(EventSoundUi.button("Speichern", UiButton.Variant.PRIMARY, this::save,
+            card[0] + UiTheme.PADDING, buttonY, buttonW, UiTheme.BUTTON_HEIGHT, null));
+        addRenderableWidget(EventSoundUi.button("Zurück", UiButton.Variant.NORMAL, this::onClose,
+            card[0] + UiTheme.PADDING + buttonW + UiTheme.GAP, buttonY, buttonW, UiTheme.BUTTON_HEIGHT, null));
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        EventSoundUi.dim(context, this.width, this.height);
+        UiPanel.drawBackdrop(context, this.width, this.height);
         int[] card = cardBounds();
-        EventSoundUi.panel(context, card[0], card[1], card[2], card[3]);
-        EventSoundUi.text(context, this.font, "Bauplan auswählen", card[0] + 10, card[1] + 8, 0xFFFFFFFF);
-        EventSoundUi.text(context, this.font, "Wähle einen Bauplan aus.", card[0] + 10, card[1] + 22, 0xFFB7C3D0);
-        EventSoundUi.drawBlueprintMessage(context, this.font, card[0] + 10, card[1] + 76, card[2] - 20, selectedName, selectedColor);
+        UiPanel.drawPanel(context, this.font, "Bauplan auswählen", card[0], card[1], card[2], card[3], mouseX, mouseY);
+        int contentX = card[0] + UiTheme.PADDING;
+        int contentW = Math.max(20, card[2] - UiTheme.PADDING * 2);
+        int subtitleY = card[1] + UiPanel.TITLE_BAR_HEIGHT + UiTheme.PADDING;
+        EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, "Wähle einen Bauplan aus.", contentW),
+            contentX, subtitleY, UiTheme.TEXT_MUTED);
+        int messageY = subtitleY + this.font.lineHeight + UiTheme.PADDING;
+        EventSoundUi.drawBlueprintMessage(context, this.font, contentX, messageY, contentW, selectedName, selectedColor);
         if (!status.isEmpty()) {
-            EventSoundUi.text(context, this.font, status, card[0] + 10, card[1] + 102, 0xFFFF5555);
+            EventSoundUi.text(context, this.font, EventSoundUi.trim(this.font, status, contentW),
+                contentX, messageY + 26, UiTheme.DANGER);
         }
         Minecraft client = Minecraft.getInstance();
         if (client != null) {
@@ -85,6 +99,13 @@ public final class BlueprintPickScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = KeyBindingUtility.legacyMouseButton(event.button());
+        if (button == 0) {
+            int[] card = cardBounds();
+            if (UiPanel.isCloseHovered(card[0], card[1], card[2], mouseX, mouseY)) {
+                onClose();
+                return true;
+            }
+        }
         if (HelpOverlay.isHelpOverlayOpen()) {
             HelpOverlay.handleHelpOverlayClick(mouseX, mouseY, button);
             return true;
@@ -177,20 +198,20 @@ public final class BlueprintPickScreen extends Screen {
 
     private int[] cardBounds() {
         ViewerPosition viewer = ViewerLayout.calculateViewerPositionBesideCenteredInventory(this);
-        int width = Math.min(420, Math.max(0, this.width - 16));
+        int width = UiPanel.fitSize(420, this.width);
         int beside = viewer.viewerX - 28;
         if (beside > 0) {
             width = Math.min(width, beside);
         }
-        int height = Math.min(168, Math.max(0, this.height - 16));
+        int height = UiPanel.fitSize(168, this.height);
         int x = 8;
-        int y = Math.max(8, (this.height - height) / 2);
+        int y = UiPanel.centeredOrigin(this.height, height);
         if (viewer.viewerX < width + 24) {
-            x = Math.max(8, (this.width - width) / 2);
+            x = UiPanel.centeredOrigin(this.width, width);
             y = Math.max(8, this.height - height - 8);
         }
-        x = Math.min(x, Math.max(4, this.width - width - 4));
-        y = Math.min(y, Math.max(4, this.height - height - 4));
+        x = Math.min(x, Math.max(8, this.width - width - 8));
+        y = Math.min(y, Math.max(8, this.height - height - 8));
         return new int[] { x, y, width, height };
     }
 }
